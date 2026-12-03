@@ -59,6 +59,12 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Free runner disk before the image build
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost || true
+          df -h /
+
       - uses: docker/setup-buildx-action@v4
 
       - name: Build ct-erpnext:v16.61.0
