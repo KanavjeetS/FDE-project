@@ -1,0 +1,134 @@
+# P2P Control Tower: the single entry point for local work (CLAUDE.md "Commands").
+# `make help` lists every target. Targets for later phases stop with "not built until Phase N".
+
+SHELL := bash
+.SHELLFLAGS := -eu -o pipefail -c
+.DEFAULT_GOAL := help
+
+COMPOSE := docker compose --env-file .env -f infra/docker-compose.yml
+ALL_PROFILES := --profile core --profile erp --profile foundry
+ERP_TAG ?= v16.61.0
+ENV ?=
+SITE ?=
+CONFIRM ?=
+
+# Services that must be ready before a target finishes (see infra/scripts/wait_stack.sh).
+CORE_WAIT := healthy:postgres healthy:seaweedfs exit0:create-bucket
+ERP_WAIT := healthy:db healthy:redis-cache healthy:redis-queue exit0:configurator exit0:create-site \
+            healthy:backend running:websocket running:scheduler running:queue-short running:queue-long \
+            running:frontend
+FOUNDRY_WAIT := healthy:postgresql exit0:openfga-migrate healthy:openfga healthy:keycloak healthy:redis \
+                healthy:api-gateway healthy:cel-evaluator
+
+.PHONY: help env up up-core up-erp up-foundry down ps stats build-erp foundry-init db-migrate reset-db reset \
+        lint test test-py test-web smoke e2e \
+        ingest-demo dq-report bridge \
+        seed bench eval deploy reset-learner
+
+help: ## List every target and what it does
+	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+# ─── local stack (Phase 0) ───────────────────────────────────────────────────
+
+env: ## Create .env from .env.example and fill local-only secrets (never overwrites values)
+	bash infra/scripts/local_env.sh
+
+build-erp: env ## Build ct-erpnext:$(ERP_TAG) (ERPNext layered image plus ct_hooks)
+	ERP_TAG=$(ERP_TAG) bash erpnext/build.sh
+
+up: env ## Start the whole local stack: core, erp and foundry profiles
+	@docker image inspect ct-erpnext:$(ERP_TAG) >/dev/null 2>&1 || $(MAKE) build-erp
+	$(COMPOSE) $(ALL_PROFILES) up -d
+	bash infra/scripts/wait_stack.sh 1200 $(CORE_WAIT) $(ERP_WAIT) $(FOUNDRY_WAIT)
+	$(MAKE) foundry-init
+	$(MAKE) db-migrate
+	@echo "up: ERPNext http://localhost:$${ERP_PORT:-8080}  open-foundry http://localhost:$${API_PORT:-4000}  S3 http://localhost:$${S3_PORT:-8333}"
+
+up-core: env ## Start only the core profile (Postgres and SeaweedFS)
+	$(COMPOSE) --profile core up -d
+	bash infra/scripts/wait_stack.sh 300 $(CORE_WAIT)
+	$(MAKE) db-migrate
+
+up-erp: env ## Start core and erp (ERPNext on MariaDB and Redis)
+	@docker image inspect ct-erpnext:$(ERP_TAG) >/dev/null 2>&1 || $(MAKE) build-erp
+	$(COMPOSE) --profile core --profile erp up -d
+	bash infra/scripts/wait_stack.sh 900 $(CORE_WAIT) $(ERP_WAIT)
+
+up-foundry: env ## Start core and foundry (open-foundry in production mode)
+	$(COMPOSE) --profile core --profile foundry up -d
+	bash infra/scripts/wait_stack.sh 900 $(CORE_WAIT) $(FOUNDRY_WAIT)
+	$(MAKE) foundry-init
+
+foundry-init: env ## Create the OpenFGA store for open-foundry and write its id to .env
+	bash infra/scripts/foundry_init.sh
+
+db-migrate: ## Apply infra/postgres/migrations/*.sql to the core Postgres (idempotent; needs core up)
+	@for f in infra/postgres/migrations/*.sql; do \
+		echo "applying $$f"; \
+		$(COMPOSE) --profile core exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < "$$f" || exit 1; \
+	done
+
+down: ## Stop the local stack (keeps volumes)
+	$(COMPOSE) $(ALL_PROFILES) down
+
+ps: ## Show service status
+	$(COMPOSE) $(ALL_PROFILES) ps
+
+stats: ## One-off memory and CPU snapshot of the running stack (task 0.14)
+	docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}'
+
+reset-db: ## Drop the local Postgres volume so schemas re-initialise (needs CONFIRM=yes)
+	@if [ "$(CONFIRM)" != "yes" ]; then echo "refused: this deletes the local Postgres volume. Run: make reset-db CONFIRM=yes"; exit 1; fi
+	-$(COMPOSE) --profile core rm -sf postgres
+	-docker volume rm ct_pg_data
+
+# ─── quality gates ──────────────────────────────────────────────────────────
+
+lint: ## Ruff, ruff format check, mypy strict, and ESLint for web/
+	uv run ruff check .
+	uv run ruff format --check .
+	uv run mypy
+	cd web && corepack pnpm@9.15.4 lint
+
+test: test-py test-web ## Python and web unit tests (run `make smoke` after `make up` for the stack)
+
+test-py: ## Python unit tests across the uv workspace (coverage gate 85%)
+	uv run pytest -q --cov --cov-report=term-missing
+
+test-web: ## Web unit tests (Vitest)
+	cd web && corepack pnpm@9.15.4 test
+
+smoke: ## Stack smoke tests: needs `make up` first (tests/smoke)
+	uv run pytest -q tests/smoke
+
+e2e: ## Playwright end-to-end tests for the workbench (grows with Phase 6)
+	cd web && corepack pnpm@9.15.4 e2e
+
+# ─── later phases (kept so `make help` and the CLAUDE.md commands stay complete) ──
+
+reset: ## Reset local data (not built yet; use reset-db for the core Postgres database)
+	@echo "make reset: not built until Phase 1 (use: make reset-db CONFIRM=yes for the core database)"; exit 1
+
+ingest-demo: ## Load one fixture of every source format into stg and print the counts (Phase 1)
+	@echo "make ingest-demo: not built until Phase 1 (see docs/BUILD_PLAN.md)"; exit 1
+
+dq-report: ## HTML data-quality report: counts, duplicates linked, dead letters, ACL coverage (Phase 1)
+	@echo "make dq-report: not built until Phase 1 (see docs/BUILD_PLAN.md)"; exit 1
+
+bridge: ## Map stg tables to open-foundry objects with provenance (Phase 2)
+	@echo "make bridge: not built until Phase 2 (see docs/BUILD_PLAN.md)"; exit 1
+
+seed: ## Load pack seeds and the synthetic layer (Phase 3)
+	@echo "make seed: not built until Phase 3 (see docs/BUILD_PLAN.md)"; exit 1
+
+bench: ## Knowledge-layer before/after benchmark report (Phase 8)
+	@echo "make bench: not built until Phase 8 (see docs/BUILD_PLAN.md)"; exit 1
+
+eval: ## Assistant evaluation set, 54 cases, run in CI (Phase 7)
+	@echo "make eval: not built until Phase 7 (see docs/BUILD_PLAN.md)"; exit 1
+
+deploy: ## Deploy to staging or prod: make deploy ENV=staging|prod (Phase 9)
+	@echo "make deploy: not built until Phase 9 (ENV=$(ENV); see docs/BUILD_PLAN.md)"; exit 1
+
+reset-learner: ## Restore a learner site from its golden backup and rotate keys: make reset-learner SITE=... (Phase 3)
+	@echo "make reset-learner: not built until Phase 3 (SITE=$(SITE); see docs/BUILD_PLAN.md)"; exit 1

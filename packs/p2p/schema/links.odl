@@ -1,0 +1,4 @@
+extend schema @namespace(name: "ct.p2p", version: "0.1.0")
+type BilledBy @linkType(from: "Invoice", to: "Supplier", cardinality: MANY_TO_ONE) {
+  id: ID! @primary
+}

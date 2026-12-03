@@ -1,0 +1,75 @@
+[project]
+name = "ct-workspace"
+version = "0.0.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = [
+  "dataplane",
+  "loader",
+  "logic",
+  "logic/conformance",
+  "actions",
+  "assistant",
+  "knowledge",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "pytest-cov>=5.0",
+  "ruff>=0.6",
+  "mypy>=1.11",
+  "psycopg[binary]>=3.2",
+  "boto3>=1.35",
+  "pre-commit>=4.7",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["dataplane/src", "loader/src", "logic/src", "logic/conformance/src", "actions/src", "assistant/src", "knowledge/src"]
+# Not ours to lint: upstream submodules, the throwaway spike (kept as a record), data, and the
+# kit's dataset downloader (kept byte-for-byte as delivered by the kit).
+extend-exclude = [
+  "erpnext/frappe_docker",
+  "platform",
+  "spike",
+  "data",
+  "web",
+  "infra/scripts/fetch_datasets.py",
+  "infra/scripts/test_fetch_datasets.py",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "S", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S101"]
+# Infra tests run the repo's own bash scripts with fixed argv, and use fake PG_PASSWORD fixtures.
+"tests/infra/**" = ["S603", "S607", "S105"]
+"infra/scripts/test_*.py" = ["S101"]
+# Kit downloader: fixed https URLs from DATASETS.md, md5 for file integrity (not security), generic retry helper.
+"infra/scripts/*.py" = ["S310", "S324", "UP047", "S101"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+files = ["dataplane/src", "loader/src", "logic/src", "logic/conformance/src", "actions/src", "assistant/src", "knowledge/src"]
+
+[tool.pytest.ini_options]
+testpaths = ["dataplane/tests", "loader/tests", "logic/tests", "logic/conformance/tests", "actions/tests", "assistant/tests", "knowledge/tests", "tests/mocks", "tests/infra"]
+addopts = "--strict-markers"
+
+[tool.coverage.run]
+branch = true
+source = ["ct_dataplane", "ct_loader", "ct_logic", "ct_conformance", "ct_actions", "ct_assistant", "ct_knowledge"]
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true
+skip_covered = false

@@ -1,0 +1,24 @@
+# syntax=docker/dockerfile:1
+#
+# Layer ct_hooks (our empty Frappe app) on the pinned ERPNext image built from
+# erpnext/apps.json. ct_hooks has no git remote yet, so apps.json cannot name it;
+# this stage copies it from the build context instead (see erpnext/README.md).
+#
+# Build with erpnext/build.sh, not by hand.
+
+ARG BASE_IMAGE=ct-erpnext-base:v16.61.0
+FROM ${BASE_IMAGE}
+
+USER frappe
+
+COPY --chown=frappe:0 ct_hooks /home/frappe/frappe-bench/apps/ct_hooks
+
+RUN cd /home/frappe/frappe-bench \
+  && env/bin/pip install --no-deps --editable apps/ct_hooks \
+  && if ! grep -qx ct_hooks sites/apps.txt; then \
+       if [ -n "$(tail -c1 sites/apps.txt)" ]; then echo >> sites/apps.txt; fi; \
+       echo ct_hooks >> sites/apps.txt; \
+     fi \
+  && chmod -R g=u /home/frappe/frappe-bench/apps/ct_hooks
+
+WORKDIR /home/frappe/frappe-bench

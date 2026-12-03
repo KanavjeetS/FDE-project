@@ -9,6 +9,9 @@ gets an entry below. An accepted ADR is changed only by a new ADR that supersede
 | ADR-0 | Development environment: WSL2 Ubuntu 24.04 | Accepted | 2 Dec 2026 |
 | ADR-6 | Postgres `ont` is the system of record; open-foundry holds the operational slice | Accepted | 2 Dec 2026 |
 | ADR-7 | One write path: open-foundry triggers `actions/`, which alone writes to ERPNext | Accepted | 2 Dec 2026 |
+| ADR-8 | Local object storage: SeaweedFS replaces MinIO | Accepted | 2 Dec 2026 |
+| ADR-9 | CI runs integration on the standard GitHub runner | Accepted | 2 Dec 2026 |
+| ADR-10 | Resolutions of the prompt-versus-docs gaps for the data-sources layer | Gaps 1–4 accepted; 5–13 proposed | 3 Dec 2026 |
 
 Build order (not an ADR, recorded for traceability): P2P first. Phases 0–7, then Phase 8
 (knowledge layer), then Phase 9. Decided 2 Dec 2026.
@@ -177,3 +180,52 @@ in the PR. A larger runner is a paid service, so it needs a separate decision.
 
 **Consequences.** Gate evidence for `foundry` items is attached by hand until a larger runner
 is approved.
+
+---
+
+## ADR-10 — Resolutions of the prompt-versus-docs gaps for the data-sources layer
+
+**Status:** Gaps 1–4 accepted by the project owner on 3 Dec 2026 (BUILD_PLAN order, ADR-6,
+ADR-8, pinned fork). Gaps 5–13 are proposed and stay open until the owner confirms them.
+
+**Context.** A later brief (the "data sources layer" prompt) restates Phase 0 and Phases 1–7
+with different names, numbering and storage. Where it conflicts with `docs/DESIGN.md`,
+`docs/BUILD_PLAN.md`, `docs/OPEN_FOUNDRY.md` or an accepted ADR, the documents win until an
+ADR supersedes them.
+
+**Decisions.**
+
+| # | Brief says | Decision | Status |
+| --- | --- | --- | --- |
+| 1 | Fork is `syzygyhack/open-foundry` | Pinned fork is `KanavjeetS/open-foundry` at `v0.4.1` (`OPEN_FOUNDRY.md`); `syzygyhack` is the upstream remote only | Accepted |
+| 2 | Local S3 is MinIO | SeaweedFS (ADR-8) | Accepted |
+| 3 | Schemas `raw, stg, ont_bridge, kl` | `raw, stg, ont, feat, ops, kl` (DESIGN §4); `ont` is the system of record (ADR-6) | Accepted |
+| 4 | open-foundry patches in Phase 6, after the data work | BUILD_PLAN order: patches and bridge in Phase 2, loader in Phase 3; the brief's Phases 1–5 map to BUILD_PLAN Phase 1 sub-gates | Accepted |
+| 5 | Four provenance classes | Add the fifth class `planted` (trainer only, DESIGN §4); CI checks every column against `ont.property` | Proposed |
+| 6 | Link chunks at embedding similarity ≥ 0.97 | Link only, never collapse. Add a numbers-and-dates signature check before any link, because 0.97 alone merged 1,982 of 2,000 hard negatives (DESIGN §11) | Proposed |
+| 7 | Gate 0 needs CI green with open-foundry `/graphql` | ADR-9: CI runs `core` and `erp`; open-foundry checks run locally and go in the PR | Proposed |
+| 8 | Makefile targets `ingest-demo dq-report bridge reset` | Add as stubs that say which phase builds them; keep `reset-db` and `reset-learner` | Proposed |
+| 9 | "Write the code yourself" | `CLAUDE.md` model routing: Opus plans and reviews, Haiku codes, Sonnet wires, reviews are separate | Proposed |
+| 10 | One `phase-N` branch per phase | `CLAUDE.md`: one feature per branch, one PR per phase built from feature branches | Proposed |
+| 11 | `postgres_cdc` via logical replication | Add `wal_level=logical` when the CDC connector lands (Phase 4); watermark fallback first | Proposed |
+| 12 | `make env` sets up `.env` | `make env` adds keys missing from an existing `.env`, clears comments that leaked into values, and never overwrites a real value | Implemented in Phase 0 |
+| 13 | Target layout | `CLAUDE.md` layout, plus `dataplane/quality/` and `dataplane/cli.py` | Proposed |
+
+**Findings recorded during Phase 0 (not in the brief).**
+
+- The open-foundry Postgres and the core Postgres both mounted the top-level volume
+  `pg_data`. The foundry database started on the core cluster and could not authenticate its
+  own user. The foundry Postgres now has its own volume, `foundry_pg_data`. The core volume
+  `pg_data` is unchanged.
+- `docker compose up --wait` counts a one-shot job that exits 0 as a failure. The Makefile now
+  starts the stack detached and calls `infra/scripts/wait_stack.sh`.
+- An inline `# comment` after `KEY=` in `.env.example` becomes part of the value. The example
+  now puts comments on their own line, and the scripts treat a leaked comment as unset.
+- Frappe picks the site from the `Host` header, so the backend healthcheck sends
+  `Host: $ERPNEXT_SITE`.
+- The production GraphQL endpoint refuses introspection, so the smoke test checks `__typename`
+  with a token and checks that a request without a token gets no data.
+
+**Consequences.** Decisions 1–4 change nothing already built. Decisions 5–13 are open; each
+becomes an accepted ADR, or is dropped, when the project owner answers.
+

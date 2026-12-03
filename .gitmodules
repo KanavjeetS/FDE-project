@@ -1,0 +1,6 @@
+[submodule "platform/open-foundry"]
+	path = platform/open-foundry
+	url = https://github.com/KanavjeetS/open-foundry.git
+[submodule "erpnext/frappe_docker"]
+	path = erpnext/frappe_docker
+	url = https://github.com/frappe/frappe_docker.git
