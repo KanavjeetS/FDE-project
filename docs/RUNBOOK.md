@@ -77,8 +77,54 @@ CI runs `core` and `erp` only (ADR-9). The `foundry` profile is verified locally
 
 ## Projection probe (task 0.13)
 
-Status: pending. Findings go here once the probe has run against the stack.
+Status: run once on 2026-12-03 against the local stack. The probe exited 0, created 0 POs, and
+the scratch site `probe.localhost` was dropped. The probe code is throwaway (`loader/probe/probe_50.py`);
+it is not committed to `ct_hooks`.
+
+How it was run: the probe was copied into `ct_hooks` in `ct-backend-1`, the first 50 MB of the XES
+(enough for 50 traces) was copied to `/tmp` in that container, and the site was created through the
+create-site job's environment so no DB password appears in a command. Then
+`bench --site probe.localhost execute ct_hooks.probe_50.run`, then `bench drop-site probe.localhost --force`.
+
+Findings, in order of how they stop the run:
+
+| # | Step | Error | What it means |
+| --- | --- | --- | --- |
+| 1 | Company and fiscal years | `Could not find Warehouse Type: Transit` | A fresh v16 site has no `Transit` warehouse type, so Company creation fails. Fiscal years are not reached. |
+| 2 | Supplier, for all 50 POs | `Could not find Supplier Group: All Supplier Groups` | The default supplier group name is not seeded on a fresh v16 site. Each PO stops here. |
+| 3 | Not reached | Item, PO and submit validation | Each PO stops at step 2, so the item, UOM, and submit checks have not run. Expect more errors once 1 and 2 are fixed. |
+
+XES shape, first 50 traces and 1,776 events:
+
+- Trace attributes (16, present on all 50): Spend area text, Company, Document Type, Sub spend area
+  text, Purchasing Document, Purch. Doc. Category name, Vendor, Item Type, Item Category, Spend
+  classification text, Source, Name, GR-Based Inv. Verif., Item, concept:name, Goods Receipt.
+- Event attributes (5, present on all 1,776 events): User, org:resource, concept:name, Cumulative net
+  worth (EUR), time:timestamp.
+- The XES events have no `Item` and no `Quantity`. The probe reads item codes from event attributes, so
+  its item mapping is wrong for this file. In the real loader the item code comes from the trace
+  attribute `Item`, and quantity and unit price come from the synthetic layer (DESIGN section 1),
+  not from the XES. Fix this in Phase 1.
+
+Consequence for Phase 1 and 3: the company and supplier-group setup must be seeded explicitly for v16
+before any PO is created. The probe has done its job, so it is deleted or folded into Phase 3 as the
+loader's setup step.
 
 ## Peak memory (task 0.14)
 
-Status: pending. Numbers go here after `make up` is measured with `make stats`.
+Status: a single snapshot, not a peak. Taken with `make stats` (`docker stats --no-stream`) right after
+the probe, with the full stack up (all profiles). Total memory across the 24 containers is about
+2.8 GiB (2,873 MiB). Largest consumers:
+
+| Container | Memory | Likely role |
+| --- | --- | --- |
+| ct-debezium-1 | 652 MiB | open-foundry CDC |
+| ct-keycloak-1 | 623 MiB | OIDC |
+| ct-redpanda-1 | 326 MiB | open-foundry event bus |
+| ct-db-1 | 299 MiB | ERPNext MariaDB |
+| ct-backend-1 | 187 MiB | ERPNext backend |
+| ct-otel-collector-1 | 123 MiB | telemetry |
+
+A true peak needs sampling during the probe or a load test, not one reading after the work. That
+sampling is still open. The container limit shown by `docker stats` (11.68 GiB) is the Docker VM
+memory, not a per-container cap.
