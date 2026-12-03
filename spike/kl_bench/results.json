@@ -1,0 +1,138 @@
+{
+  "config": {
+    "dim": 384,
+    "unique_documents": 250000,
+    "hard_negative_documents": 2000,
+    "total_chunks_with_redundancy": 364500,
+    "exact_dup_rate": 0.3,
+    "near_dup_rate": 0.15,
+    "broad_permission_groups": 8,
+    "narrow_permission_groups": 64,
+    "queries": 400,
+    "k": 10,
+    "threads_per_query": 1,
+    "cores_for_builds": 2,
+    "engine": "faiss 1.16.0"
+  },
+  "dedup": {
+    "chunks_before": 364500,
+    "after_exact_hash": 289500,
+    "after_near_dup_collapse": 250361,
+    "reduction_pct": 31.3,
+    "near_dup_chunks_planted": 37500,
+    "near_dup_recall_pct": 99.1,
+    "residual_duplicates": 343,
+    "hard_negatives_wrongly_merged": 1982,
+    "hard_negatives_total": 2000,
+    "ordinary_documents_wrongly_merged": 0,
+    "exact_hash_seconds": 0.85,
+    "near_dup_seconds": 61.3
+  },
+  "ablation_broad_permissions": [
+    {
+      "label": "A. Exact scan of every chunk, filter after",
+      "p50_ms": 52.097,
+      "p95_ms": 54.916,
+      "avg_results": 10.0,
+      "distinct_documents_in_top10": 8.88,
+      "document_recall_at_10": 0.882,
+      "index_mb": 559.9
+    },
+    {
+      "label": "B. + approximate index (HNSW)",
+      "p50_ms": 0.221,
+      "p95_ms": 0.326,
+      "avg_results": 10.0,
+      "distinct_documents_in_top10": 8.88,
+      "document_recall_at_10": 0.881,
+      "index_mb": 659.1
+    },
+    {
+      "label": "C. + de-duplicate at ingest",
+      "p50_ms": 0.272,
+      "p95_ms": 0.38,
+      "avg_results": 9.97,
+      "distinct_documents_in_top10": 9.97,
+      "document_recall_at_10": 0.997,
+      "index_mb": 452.7
+    },
+    {
+      "label": "D. + filter first (index per permission group)",
+      "p50_ms": 0.224,
+      "p95_ms": 0.39,
+      "avg_results": 10.0,
+      "distinct_documents_in_top10": 10.0,
+      "document_recall_at_10": 1.0,
+      "index_mb": 452.8
+    },
+    {
+      "label": "E. + int8 quantisation",
+      "p50_ms": 0.136,
+      "p95_ms": 0.228,
+      "avg_results": 10.0,
+      "distinct_documents_in_top10": 10.0,
+      "document_recall_at_10": 0.986,
+      "index_mb": 164.5
+    }
+  ],
+  "narrow_permissions_1_of_64": [
+    {
+      "label": "Exact scan, filter after (fetch 200)",
+      "p50_ms": 35.494,
+      "avg_results": 3.07,
+      "queries_with_fewer_than_10": 399
+    },
+    {
+      "label": "HNSW, filter after (fetch 40)",
+      "p50_ms": 0.25,
+      "avg_results": 0.66,
+      "queries_with_fewer_than_10": 400
+    },
+    {
+      "label": "HNSW, filter first",
+      "p50_ms": 0.483,
+      "avg_results": 10.0,
+      "queries_with_fewer_than_10": 0
+    }
+  ],
+  "scaling": [
+    {
+      "chunks": 25000,
+      "exact_p50_ms": 2.225,
+      "hnsw_p50_ms": 0.565
+    },
+    {
+      "chunks": 50000,
+      "exact_p50_ms": 3.131,
+      "hnsw_p50_ms": 0.538
+    },
+    {
+      "chunks": 100000,
+      "exact_p50_ms": 13.644,
+      "hnsw_p50_ms": 0.598
+    },
+    {
+      "chunks": 200000,
+      "exact_p50_ms": 28.666,
+      "hnsw_p50_ms": 0.473
+    },
+    {
+      "chunks": 364500,
+      "exact_p50_ms": 53.868,
+      "hnsw_p50_ms": 0.447
+    }
+  ],
+  "structured_question": {
+    "question": "Total value of invoices on hold for vendor V0042?",
+    "rows_in_table": 2000000,
+    "matching_rows": 58,
+    "sql_answer_eur": 530137.83,
+    "sql_p50_ms": 34.735
+  },
+  "illustrations": {
+    "topk10_share_of_matching_rows_visible": 0.172,
+    "resync_naive_reembed_chunks": 364500,
+    "resync_hash_aware_reembed_chunks_if_2pct_unique_content_changes": 5040,
+    "resync_reduction_x": 72.3
+  }
+}

@@ -1,0 +1,28 @@
+objects:
+  - type: Supplier
+    ref: sup-0550
+    fields:
+      vendorCode: "vendorID_0550"
+      name: "Synthetic Coatings BV"
+  - type: Invoice
+    ref: inv-1
+    fields:
+      erpName: "ACC-PINV-2026-00001"
+      billNo: "INV-77801"
+      amountEur: 1200.0
+      outstandingEur: 1200.0
+      status: SUBMITTED
+      onHold: false
+  - type: Invoice
+    ref: inv-2
+    fields:
+      erpName: "ACC-PINV-2026-00002"
+      billNo: "INV-77802"
+      amountEur: 300.0
+      outstandingEur: 0.0
+      status: PAID
+      onHold: false
+links:
+  - type: BilledBy
+    from: inv-1
+    to: sup-0550

@@ -1,0 +1,30 @@
+# Template for %UserProfile%\.wslconfig  (for example C:\Users\<you>\.wslconfig)
+#
+# Copy this file to %UserProfile%\.wslconfig, create the D:\WSL folder first,
+# then run `wsl --shutdown` from Windows and start Ubuntu again to apply it.
+# Settings apply to all WSL2 distros, and Docker Desktop's WSL2 backend uses
+# this same VM.
+
+[wsl2]
+# The machine has 16 GB RAM in total. Giving WSL 12 GB leaves about 4 GB for
+# Windows itself (plus Docker Desktop's UI, the browser and the editor).
+memory=12GB
+
+# Logical CPUs available to the WSL2 VM.
+processors=8
+
+# Swap inside the VM. Keeps heavy jobs (docker builds, ERPNext, Postgres)
+# from being OOM-killed; the file lives on D: to spare the system drive.
+swap=4GB
+# Backslashes must be doubled in .wslconfig. The D:\WSL folder must exist.
+swapFile=D:\\WSL\\swap.vhdx
+
+[experimental]
+# Return unused page cache to Windows gradually instead of the VM holding
+# on to its full memory allotment after a big build.
+autoMemoryReclaim=gradual
+
+# Let the virtual disk (ext4.vhdx) shrink automatically when files are
+# deleted. Applies to newly created distros; for an existing one run
+# `wsl --manage Ubuntu-24.04 --set-sparse true` from Windows.
+sparseVhd=true

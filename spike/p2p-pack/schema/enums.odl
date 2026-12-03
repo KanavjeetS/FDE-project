@@ -1,0 +1,6 @@
+extend schema @namespace(name: "ct.p2p", version: "0.1.0")
+enum InvoiceStatus {
+  DRAFT
+  SUBMITTED
+  PAID
+}

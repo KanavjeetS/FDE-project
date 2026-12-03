@@ -1,0 +1,8 @@
+extend schema @namespace(name: "ct.p2p", version: "0.1.0")
+type Supplier @objectType {
+  id: ID! @primary
+  vendorCode: String! @unique @indexed
+  name: String! @indexed @searchable(weight: 2.0)
+  lei: String @indexed
+  invoices: [Invoice!]! @link(type: "BilledBy", direction: INBOUND)
+}

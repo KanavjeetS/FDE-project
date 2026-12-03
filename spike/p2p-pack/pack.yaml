@@ -1,0 +1,19 @@
+name: p2p
+version: 0.1.0
+namespace: ct.p2p
+description: "P2P control tower spike: Supplier, Invoice, HoldInvoice with ERPNext write-back"
+dependencies:
+  openfoundry.core: ">=1.0.0"
+schema:
+  - schema/enums.odl
+  - schema/supplier.odl
+  - schema/invoice.odl
+  - schema/links.odl
+  - schema/actions.odl
+actions:
+  - actions/hold-invoice.yaml
+  - actions/release-invoice.yaml
+permissions:
+  - permissions/p2p-roles.fga
+seed:
+  - seeds/sample.yaml

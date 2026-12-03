@@ -1,0 +1,31 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(make:*)", "Bash(uv:*)", "Bash(pytest:*)", "Bash(ruff:*)", "Bash(mypy:*)",
+      "Bash(pnpm:*)", "Bash(npx:*)", "Bash(node:*)", "Bash(go build:*)", "Bash(go test:*)",
+      "Bash(docker compose:*)", "Bash(docker ps:*)", "Bash(docker logs:*)", "Bash(docker exec:*)",
+      "Bash(git status)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git add:*)", "Bash(git commit:*)",
+      "Bash(git checkout:*)", "Bash(git switch:*)", "Bash(git branch:*)", "Bash(git submodule:*)",
+      "Bash(gh pr:*)", "Bash(gh issue:*)", "Bash(psql:*)", "Bash(terraform plan:*)",
+      "Bash(terraform validate)", "Bash(terraform fmt:*)", "Bash(aws sts get-caller-identity)"
+    ],
+    "ask": [
+      "Bash(git push:*)", "Bash(terraform apply:*)", "Bash(aws:*)", "Bash(docker volume rm:*)",
+      "Bash(docker system prune:*)"
+    ],
+    "deny": [
+      "Read(./.env)", "Read(./.env.*)", "Read(./trainer/answer_key*.json)",
+      "Bash(terraform destroy:*)", "Bash(git push --force:*)", "Bash(rm -rf /:*)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          { "type": "command", "command": "scripts/hooks/format_changed.sh" }
+        ]
+      }
+    ]
+  }
+}
