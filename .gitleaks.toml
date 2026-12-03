@@ -1,0 +1,18 @@
+# gitleaks config (task 0.11). Read by the gitleaks pre-commit hook and by CI.
+# Default rules stay on. The only allow-list is for the spike placeholder token.
+
+title = "P2P Control Tower"
+
+[extend]
+useDefault = true
+
+# The spike token in packs/p2p/actions/hold-invoice.yaml is a documented placeholder
+# ("spike_key:spike_secret"), not a credential. This allow-list matches ONLY that file AND that
+# exact value (condition AND). It is removed in Phase 2 (ADR-7), when the action reads its
+# credentials from the environment and the spike file is replaced.
+[[allowlists]]
+id = "spike-hold-invoice-token"
+description = "Spike placeholder token in hold-invoice.yaml (removed in Phase 2, ADR-7)"
+condition = "AND"
+paths = ['''^packs/p2p/actions/hold-invoice\.yaml$''']
+regexes = ['''token spike_key:spike_secret''']
