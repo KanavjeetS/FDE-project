@@ -1,0 +1,13 @@
+action: ReleaseInvoice
+version: 1
+reversible: true
+preconditions:
+  - expr: "invoice.onHold == true"
+    error: "Invoice is not on hold"
+effects:
+  - type: updateObject
+    target: "invoice"
+    set:
+      onHold: false
+rollback:
+  onSideEffectFailure: LOG_AND_CONTINUE

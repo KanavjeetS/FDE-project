@@ -1,0 +1,56 @@
+[project]
+name = "ct-workspace"
+version = "0.0.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = [
+  "dataplane",
+  "loader",
+  "logic",
+  "logic/conformance",
+  "actions",
+  "assistant",
+  "knowledge",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "pytest-cov>=5.0",
+  "ruff>=0.6",
+  "mypy>=1.11",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["dataplane/src", "loader/src", "logic/src", "logic/conformance/src", "actions/src", "assistant/src", "knowledge/src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "S", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S101"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+files = ["dataplane/src", "loader/src", "logic/src", "logic/conformance/src", "actions/src", "assistant/src", "knowledge/src"]
+
+[tool.pytest.ini_options]
+testpaths = ["dataplane/tests", "loader/tests", "logic/tests", "logic/conformance/tests", "actions/tests", "assistant/tests", "knowledge/tests", "tests/smoke"]
+addopts = "--strict-markers"
+
+[tool.coverage.run]
+branch = true
+source = ["ct_dataplane", "ct_loader", "ct_logic", "ct_conformance", "ct_actions", "ct_assistant", "ct_knowledge"]
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true
+skip_covered = false

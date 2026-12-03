@@ -1,0 +1,8 @@
+extend schema @namespace(name: "ct.p2p", version: "0.1.0")
+type HoldInvoice @actionType(permission: "can_hold") {
+  invoice: Invoice! @param
+  reason: String! @param
+}
+type ReleaseInvoice @actionType(permission: "can_release") {
+  invoice: Invoice! @param
+}

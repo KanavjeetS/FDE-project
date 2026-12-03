@@ -1,0 +1,20 @@
+model
+  schema 1.1
+
+type user
+
+type invoice
+  relations
+    define ap_clerk: [user]
+    define ap_manager: [user]
+    define admin: [user]
+    define viewer: [user] or ap_clerk or ap_manager or admin
+    define editor: ap_clerk or ap_manager or admin
+    define can_hold: ap_clerk or ap_manager or admin
+    define can_release: ap_manager or admin
+
+type supplier
+  relations
+    define admin: [user]
+    define viewer: [user] or admin
+    define editor: admin
