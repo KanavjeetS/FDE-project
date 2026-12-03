@@ -18,7 +18,8 @@ import psycopg
 
 REQUIRED_SCHEMAS = {"raw", "stg", "ont", "feat", "ops", "kl"}
 REQUIRED_EXTENSIONS = {"vector", "pg_trgm"}
-INTROSPECTION = "{ __schema { queryType { name } } }"
+# Production mode disables introspection (Apollo), so the smoke query is __typename.
+GRAPHQL_PING = "{ __typename }"
 OIDC_CONNECT_PATH = "/auth/realms/openfoundry/protocol/openid-connect/token"
 TEST_USER = "admin-test"
 
@@ -96,7 +97,7 @@ def test_erpnext_login_page_answers_200(settings: dict[str, str]) -> None:
     assert status == 200
 
 
-def test_openfoundry_graphql_introspection_with_keycloak_token(
+def test_openfoundry_graphql_answers_with_keycloak_token_and_refuses_without(
     settings: dict[str, str], repo_root: Path
 ) -> None:
     form = urllib.parse.urlencode(
@@ -122,10 +123,19 @@ def test_openfoundry_graphql_introspection_with_keycloak_token(
         "POST",
         f"{api}/graphql",
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
-        body=json.dumps({"query": INTROSPECTION}).encode("utf-8"),
+        body=json.dumps({"query": GRAPHQL_PING}).encode("utf-8"),
     )
     assert status == 200, body[:300]
-    assert "__schema" in json.loads(body)["data"]
+    assert json.loads(body)["data"]["__typename"] == "Query"
+
+    # Same query without a token must not be answered with data.
+    status, body = _request(
+        "POST",
+        f"{api}/graphql",
+        headers={"Content-Type": "application/json"},
+        body=json.dumps({"query": GRAPHQL_PING}).encode("utf-8"),
+    )
+    assert status in (401, 403), body[:300]
 
 
 def test_bucket_ct_raw_exists_on_local_s3(settings: dict[str, str]) -> None:

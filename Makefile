@@ -12,8 +12,17 @@ ENV ?=
 SITE ?=
 CONFIRM ?=
 
-.PHONY: help env up up-core up-erp up-foundry down ps stats build-erp foundry-init reset-db \
+# Services that must be ready before a target finishes (see infra/scripts/wait_stack.sh).
+CORE_WAIT := healthy:postgres healthy:seaweedfs exit0:create-bucket
+ERP_WAIT := healthy:db healthy:redis-cache healthy:redis-queue exit0:configurator exit0:create-site \
+            healthy:backend running:websocket running:scheduler running:queue-short running:queue-long \
+            running:frontend
+FOUNDRY_WAIT := healthy:postgresql exit0:openfga-migrate healthy:openfga healthy:keycloak healthy:redis \
+                healthy:api-gateway healthy:cel-evaluator
+
+.PHONY: help env up up-core up-erp up-foundry down ps stats build-erp foundry-init db-migrate reset-db reset \
         lint test test-py test-web smoke e2e \
+        ingest-demo dq-report bridge \
         seed bench eval deploy reset-learner
 
 help: ## List every target and what it does
@@ -29,23 +38,35 @@ build-erp: env ## Build ct-erpnext:$(ERP_TAG) (ERPNext layered image plus ct_hoo
 
 up: env ## Start the whole local stack: core, erp and foundry profiles
 	@docker image inspect ct-erpnext:$(ERP_TAG) >/dev/null 2>&1 || $(MAKE) build-erp
-	$(COMPOSE) $(ALL_PROFILES) up -d --wait --wait-timeout 1200
+	$(COMPOSE) $(ALL_PROFILES) up -d
+	bash infra/scripts/wait_stack.sh 1200 $(CORE_WAIT) $(ERP_WAIT) $(FOUNDRY_WAIT)
 	$(MAKE) foundry-init
+	$(MAKE) db-migrate
 	@echo "up: ERPNext http://localhost:$${ERP_PORT:-8080}  open-foundry http://localhost:$${API_PORT:-4000}  S3 http://localhost:$${S3_PORT:-8333}"
 
 up-core: env ## Start only the core profile (Postgres and SeaweedFS)
-	$(COMPOSE) --profile core up -d --wait --wait-timeout 300
+	$(COMPOSE) --profile core up -d
+	bash infra/scripts/wait_stack.sh 300 $(CORE_WAIT)
+	$(MAKE) db-migrate
 
 up-erp: env ## Start core and erp (ERPNext on MariaDB and Redis)
 	@docker image inspect ct-erpnext:$(ERP_TAG) >/dev/null 2>&1 || $(MAKE) build-erp
-	$(COMPOSE) --profile core --profile erp up -d --wait --wait-timeout 900
+	$(COMPOSE) --profile core --profile erp up -d
+	bash infra/scripts/wait_stack.sh 900 $(CORE_WAIT) $(ERP_WAIT)
 
 up-foundry: env ## Start core and foundry (open-foundry in production mode)
-	$(COMPOSE) --profile core --profile foundry up -d --wait --wait-timeout 900
+	$(COMPOSE) --profile core --profile foundry up -d
+	bash infra/scripts/wait_stack.sh 900 $(CORE_WAIT) $(FOUNDRY_WAIT)
 	$(MAKE) foundry-init
 
 foundry-init: env ## Create the OpenFGA store for open-foundry and write its id to .env
 	bash infra/scripts/foundry_init.sh
+
+db-migrate: ## Apply infra/postgres/migrations/*.sql to the core Postgres (idempotent; needs core up)
+	@for f in infra/postgres/migrations/*.sql; do \
+		echo "applying $$f"; \
+		$(COMPOSE) --profile core exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < "$$f" || exit 1; \
+	done
 
 down: ## Stop the local stack (keeps volumes)
 	$(COMPOSE) $(ALL_PROFILES) down
@@ -84,6 +105,18 @@ e2e: ## Playwright end-to-end tests for the workbench (grows with Phase 6)
 	cd web && corepack pnpm@9.15.4 e2e
 
 # ─── later phases (kept so `make help` and the CLAUDE.md commands stay complete) ──
+
+reset: ## Reset local data (not built yet; use reset-db for the core Postgres database)
+	@echo "make reset: not built until Phase 1 (use: make reset-db CONFIRM=yes for the core database)"; exit 1
+
+ingest-demo: ## Load one fixture of every source format into stg and print the counts (Phase 1)
+	@echo "make ingest-demo: not built until Phase 1 (see docs/BUILD_PLAN.md)"; exit 1
+
+dq-report: ## HTML data-quality report: counts, duplicates linked, dead letters, ACL coverage (Phase 1)
+	@echo "make dq-report: not built until Phase 1 (see docs/BUILD_PLAN.md)"; exit 1
+
+bridge: ## Map stg tables to open-foundry objects with provenance (Phase 2)
+	@echo "make bridge: not built until Phase 2 (see docs/BUILD_PLAN.md)"; exit 1
 
 seed: ## Load pack seeds and the synthetic layer (Phase 3)
 	@echo "make seed: not built until Phase 3 (see docs/BUILD_PLAN.md)"; exit 1

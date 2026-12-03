@@ -8,12 +8,23 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 TARGET="$ROOT/.env"
 [ -f "$TARGET" ] || { echo ".env missing: run make env first" >&2; exit 1; }
 
+# A value that starts with '#' is a comment that leaked into the value, so it counts as unset.
 current_value() {
-  grep -E "^$1=" "$TARGET" | tail -n1 | cut -d= -f2- || true
+  local value
+  value="$(grep -E "^$1=" "$TARGET" | tail -n1 | cut -d= -f2- || true)"
+  value="${value#"${value%%[![:space:]]*}"}"
+  case "$value" in
+    '#'*) value="" ;;
+  esac
+  printf '%s' "$value"
 }
 
 set_value() {
   local key="$1" value="$2" tmp
+  if ! grep -qE "^${key}=" "$TARGET"; then
+    printf '%s=%s\n' "$key" "$value" >> "$TARGET"
+    return
+  fi
   tmp="$(mktemp)"
   awk -v k="$key" -v v="$value" 'BEGIN{FS=OFS="="} $1==k{print k"="v; next} {print}' "$TARGET" > "$tmp"
   cat "$tmp" > "$TARGET"

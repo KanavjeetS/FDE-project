@@ -18,20 +18,53 @@ random_value() {
   head -c 64 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9' | head -c 32
 }
 
-# Read the current value of KEY from .env (empty if unset).
+# Read the current value of KEY from .env (empty if unset). A value that starts with '#' is a
+# comment that leaked into the value (an inline comment after KEY=), so it counts as unset.
 current_value() {
-  local key="$1"
-  grep -E "^${key}=" "$TARGET" | tail -n1 | cut -d= -f2- || true
+  local key="$1" value
+  value="$(grep -E "^${key}=" "$TARGET" | tail -n1 | cut -d= -f2- || true)"
+  value="${value#"${value%%[![:space:]]*}"}"
+  case "$value" in
+    '#'*) value="" ;;
+  esac
+  printf '%s' "$value"
 }
 
-# Set KEY to VALUE in .env (in place, keeps the rest of the file).
+# Set KEY to VALUE in .env (in place, keeps the rest of the file). Appends KEY if it is absent.
 set_value() {
   local key="$1" value="$2" tmp
+  if ! grep -qE "^${key}=" "$TARGET"; then
+    printf '%s=%s\n' "$key" "$value" >> "$TARGET"
+    return
+  fi
   tmp="$(mktemp)"
   awk -v k="$key" -v v="$value" 'BEGIN{FS=OFS="="} $1==k{print k"="v; next} {print}' "$TARGET" > "$tmp"
   cat "$tmp" > "$TARGET"
   rm -f "$tmp"
 }
+
+# Add every key that .env.example has and .env lacks, so keys added to the example reach an
+# existing .env. The added line is the example's line (blank for keys you supply yourself).
+# Existing values are kept, except a comment that leaked into a value, which is reset.
+if [ -s "$TARGET" ] && [ -n "$(tail -c1 "$TARGET")" ]; then
+  echo >> "$TARGET"
+fi
+while IFS= read -r line || [ -n "$line" ]; do
+  case "$line" in
+    '' | '#'*) continue ;;
+  esac
+  key="${line%%=*}"
+  if [ "$key" = "$line" ]; then
+    continue
+  fi
+  if ! grep -qE "^${key}=" "$TARGET"; then
+    printf '%s\n' "$line" >> "$TARGET"
+    echo "added missing $key from .env.example"
+  elif grep -qE "^${key}=[[:space:]]*#" "$TARGET"; then
+    set_value "$key" "${line#*=}"
+    echo "reset $key: cleared a comment that had leaked into its value"
+  fi
+done < "$EXAMPLE"
 
 LOCAL_KEYS="$(grep -E '^LOCAL_SECRET_KEYS=' "$EXAMPLE" | cut -d= -f2-)"
 for key in $LOCAL_KEYS; do

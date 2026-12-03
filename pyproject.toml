@@ -50,6 +50,8 @@ select = ["E", "F", "I", "UP", "B", "SIM", "S", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["S101"]
+# Infra tests run the repo's own bash scripts with fixed argv, and use fake PG_PASSWORD fixtures.
+"tests/infra/**" = ["S603", "S607", "S105"]
 "infra/scripts/test_*.py" = ["S101"]
 # Kit downloader: fixed https URLs from DATASETS.md, md5 for file integrity (not security), generic retry helper.
 "infra/scripts/*.py" = ["S310", "S324", "UP047", "S101"]
@@ -60,7 +62,7 @@ python_version = "3.12"
 files = ["dataplane/src", "loader/src", "logic/src", "logic/conformance/src", "actions/src", "assistant/src", "knowledge/src"]
 
 [tool.pytest.ini_options]
-testpaths = ["dataplane/tests", "loader/tests", "logic/tests", "logic/conformance/tests", "actions/tests", "assistant/tests", "knowledge/tests", "tests/mocks"]
+testpaths = ["dataplane/tests", "loader/tests", "logic/tests", "logic/conformance/tests", "actions/tests", "assistant/tests", "knowledge/tests", "tests/mocks", "tests/infra"]
 addopts = "--strict-markers"
 
 [tool.coverage.run]

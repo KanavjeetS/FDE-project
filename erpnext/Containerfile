@@ -15,7 +15,10 @@ COPY --chown=frappe:0 ct_hooks /home/frappe/frappe-bench/apps/ct_hooks
 
 RUN cd /home/frappe/frappe-bench \
   && env/bin/pip install --no-deps --editable apps/ct_hooks \
-  && if ! grep -qx ct_hooks sites/apps.txt; then echo ct_hooks >> sites/apps.txt; fi \
+  && if ! grep -qx ct_hooks sites/apps.txt; then \
+       if [ -n "$(tail -c1 sites/apps.txt)" ]; then echo >> sites/apps.txt; fi; \
+       echo ct_hooks >> sites/apps.txt; \
+     fi \
   && chmod -R g=u /home/frappe/frappe-bench/apps/ct_hooks
 
 WORKDIR /home/frappe/frappe-bench

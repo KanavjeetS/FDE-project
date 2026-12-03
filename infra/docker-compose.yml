@@ -185,8 +185,11 @@ services:
         condition: service_completed_successfully
     volumes:
       - sites:/home/frappe/frappe-bench/sites
+    environment:
+      ERPNEXT_SITE: ${ERPNEXT_SITE:-erp.localhost}
+    # Frappe picks the site from the Host header, so the ping must send the site name.
     healthcheck:
-      test: ["CMD-SHELL", "/home/frappe/frappe-bench/env/bin/python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/method/ping', timeout=3)\""]
+      test: ["CMD-SHELL", "/home/frappe/frappe-bench/env/bin/python -c \"import urllib.request; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8000/api/method/ping', headers={'Host': '$$ERPNEXT_SITE'}), timeout=3)\""]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -280,6 +283,10 @@ services:
     # Host port 5433: our core Postgres keeps 5432 (finding F2 in PHASE_0_PLAN).
     ports:
       - "${POSTGRES_PORT:-5433}:5432"
+    # Own volume. Upstream mounts `pg_data`, which our core Postgres also uses, so the foundry
+    # database would start on the core cluster and fail to authenticate its own user.
+    volumes:
+      - foundry_pg_data:/var/lib/postgresql/data
 
   redpanda:
     extends:
@@ -375,6 +382,7 @@ services:
 
 volumes:
   pg_data:
+  foundry_pg_data:
   seaweed_data:
   db_data:
   redis_queue_data:
