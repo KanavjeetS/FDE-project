@@ -1,0 +1,4 @@
+frappe_docker/
+build.sh
+README.md
+apps.json

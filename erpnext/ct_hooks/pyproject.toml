@@ -1,0 +1,15 @@
+[build-system]
+requires = ["flit_core >=3.4,<4"]
+build-backend = "flit_core.buildapi"
+
+[project]
+name = "ct_hooks"
+authors = [{ name = "P2P Control Tower contributors" }]
+description = "Empty hook app for ERPNext v16 (P2P Control Tower). Phase 0 placeholder; hooks arrive in Phase 2."
+requires-python = ">=3.12"
+readme = "README.md"
+dynamic = ["version"]
+dependencies = []
+
+[tool.flit.module]
+name = "ct_hooks"
