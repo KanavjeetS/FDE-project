@@ -16,11 +16,16 @@ yourself (models, GitHub, AWS, SharePoint) stay blank until you provide them.
 | `make up-core` | Postgres 17 + pgvector and SeaweedFS (bucket `ct-raw`) |
 | `make up-erp` | core plus ERPNext on MariaDB 11.8 and Redis, with the `create-site` job |
 | `make up-foundry` | core plus open-foundry (production mode), then `make foundry-init` |
-| `make up` | all three profiles, then `make foundry-init` |
+| `make up` | all three profiles, then `make foundry-init` and `make db-migrate` |
+| `make db-migrate` | apply `infra/postgres/migrations/*.sql` to core Postgres (idempotent; needs core up) |
 | `make smoke` | stack smoke tests (needs the stack up) |
 | `make stats` | one-off memory and CPU snapshot (`docker stats`) |
 | `make down` | stop everything, keep volumes |
-| `make reset-db CONFIRM=yes` | drop the local Postgres volume so `infra/postgres/init` runs again |
+| `make reset-db CONFIRM=yes` | drop the core Postgres volume (`pg_data`) so `infra/postgres/init` runs again. It does not touch open-foundry's `foundry_pg_data` |
+
+Migrations: `infra/postgres/migrations/NNNN_name.sql`, applied in name order, each idempotent
+(`IF NOT EXISTS`). `infra/postgres/init` runs only on a fresh volume, so schema changes go in
+migrations. Phase 0 has one migration: `0001_ont_property.sql`, the provenance catalog.
 
 Ports on the host:
 
@@ -51,6 +56,24 @@ docker compose --env-file .env -f infra/docker-compose.yml --profile core --prof
 - `ct_hooks` is layered on the ERPNext image from `erpnext/Containerfile`, not from `apps.json`,
   because it has no git remote yet. Once the repository is pushed, it can move into `apps.json`.
 - Init SQL in `infra/postgres/init` runs once, on the first start of the volume.
+
+## Gate 0 evidence
+
+Run these in order after a clean `make env`. Paste the output into the PR description, not here.
+
+| Check | Command | Pass when |
+| --- | --- | --- |
+| Stack up | `make up` | exits 0 with the "up:" line printed |
+| Stack smoke | `make smoke` | all tests pass (schemas, extensions, ERPNext ping and login, open-foundry `__typename` with a token and a refusal without, `ct-raw` bucket, compose names documented, catalog) |
+| Catalog | `uv run pytest -q tests/smoke/test_catalog_live.py` | 3 passed |
+| Python | `make test-py` | all pass; coverage at least 85% |
+| Infra | `uv run pytest -q tests/infra` | all pass |
+| Lint | `make lint` | ruff, ruff format, mypy and ESLint clean |
+| Hooks | `pre-commit run --all-files` | all hooks pass (ruff, mypy, eslint, gitleaks) |
+| Idempotence | `make env` twice; `make db-migrate` twice | second run changes nothing |
+
+CI runs `core` and `erp` only (ADR-9). The `foundry` profile is verified locally by `make up` and
+`make smoke`.
 
 ## Projection probe (task 0.13)
 

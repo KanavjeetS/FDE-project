@@ -1,0 +1,71 @@
+# Connectors
+
+Status: **skeleton** (Phase 0, task 0.8). Phase 1 builds every connector to this contract.
+Sources: `docs/BUILD_PLAN.md` (Phase 1), `docs/DESIGN.md` (data flow, "Connectors"),
+`docs/EXECUTION_PLAN.md` (build order). The `connector-authoring` skill holds the code patterns.
+
+## The envelope
+
+Every connector emits the same record, `Envelope` (`dataplane/src/ct_dataplane/envelope.py`, Phase 1):
+
+| Field | Meaning |
+| --- | --- |
+| `source_system` | Connector name, for example `s3`, `erpnext`, `gleif` |
+| `source_uri` | Where the record came from (object key, table row key, URL, file path) |
+| `source_version` | ETag, revision or modified marker; empty when the source has none |
+| `content_hash` | SHA-256 of the payload bytes |
+| `mime_type` | Payload type |
+| `modified_at` | Source modification time, UTC |
+| `acl_principals` | Access-control principals on the source record. Never dropped |
+| `payload` or `blob_ref` | Inline payload for small records, or a pointer into object storage |
+| `ingested_at`, `load_id` | Set by the loader, not the connector |
+
+## The connector protocol
+
+```text
+discover() -> Iterable[SourceRef]              list what exists, cheaply (no payload reads)
+read_incremental(cursor) -> (Iterable[Envelope], next_cursor)
+checkpoint(cursor) -> None                     persist the cursor in ops.cursor
+```
+
+Rules every connector follows:
+
+1. **Incremental only.** A run reads from the stored cursor. A full re-scan happens only through an
+   explicit backfill command, never by default.
+2. **Checkpoint after the batch lands.** `checkpoint` runs after the envelopes are written to `raw`.
+   A crash before that point repeats the batch, and the de-duplication step absorbs the repeat.
+3. **Never delete copies.** Duplicates are linked by content hash and kept (`stg`), not removed.
+4. **Retries with backoff.** Transient errors retry with jittered backoff. A record that still fails
+   goes to `ops.dead_letter` with the error and the cursor position. The run continues.
+5. **Secrets from the environment only.** No credentials in code, fixtures or logs. `.env` is local.
+6. **Keep the ACL.** `acl_principals` is copied as the source gives it. A connector that cannot read
+   the ACL records that as a dead-letter reason, not an empty list.
+7. **Guard outbound calls.** The REST connector refuses private and link-local addresses (SSRF guard).
+
+Tables the protocol uses (Phase 1 migrations): `raw.manifest`, `stg.*`, `ops.cursor`, `ops.dead_letter`.
+
+## Build order and status
+
+Order from `docs/EXECUTION_PLAN.md`. Each connector is an independent task with fixture tests in
+`tests/fixtures/<connector>/`.
+
+| # | Connector | Reads | Status |
+| --- | --- | --- | --- |
+| 1 | `tabular` | CSV and Excel files | not started |
+| 2 | `local_files` | Files on disk | not started |
+| 3 | `s3` | S3 (SeaweedFS locally, AWS in staging) via boto3; SQS events in staging only | not started |
+| 4 | `documents` | PDF and images through Docling | not started |
+| 5 | `xes_ocel` | XES and OCEL event logs | not started |
+| 6 | `gleif` | GLEIF LEI extract (synthetic LEIs are tagged `assigned_for_teaching`) | not started |
+| 7 | `postgres_cdc` | Logical replication (Phase 4; watermark fallback first, ADR-10 gap 11) | not started |
+| 8 | `mysql_mariadb` | Legacy MySQL/MariaDB source | not started |
+| 9 | `erpnext` | ERPNext v16 through its REST API | not started |
+| 10 | `rest_api` | Generic REST with the SSRF guard | not started |
+| 11 | `sharepoint` | Microsoft Graph delta queries (mocked in tests) | not started |
+
+## Adding a connector
+
+1. Write the fixture and a failing test first (TDD, CLAUDE.md rule 1).
+2. Implement the protocol above. Keep the connector free of ontology logic: it emits envelopes only.
+3. Add a row to the table with the test command that proves it.
+4. Run `make test-py` and `make lint` before asking for review.
