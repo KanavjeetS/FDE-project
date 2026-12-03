@@ -1,0 +1,65 @@
+# PR pipeline (task 0.12, ADR-9 / D3): lint, types, unit tests, secret scan, and the ct-erpnext image build.
+# Runs on the standard GitHub runner. The full stack and integration checks run on main (integration.yml).
+name: ci
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: lint, types, unit tests, secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.nvmrc
+
+      - name: Install toolchain
+        run: |
+          corepack enable
+          uv sync --locked
+          cd web && corepack pnpm@9.15.4 install --frozen-lockfile
+
+      - name: pre-commit (ruff, ruff-format, mypy, eslint, gitleaks)
+        run: uv run pre-commit run --all-files --show-diff-on-failure
+
+      - name: Python unit tests with coverage gate (85%)
+        run: uv run pytest -q --cov --cov-report=term-missing
+
+      - name: Web unit tests and build
+        run: |
+          cd web
+          corepack pnpm@9.15.4 test
+          corepack pnpm@9.15.4 build
+
+  build-erpnext-image:
+    name: build ct-erpnext image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build ct-erpnext:v16.61.0
+        run: bash erpnext/build.sh

@@ -1,0 +1,53 @@
+# Integration on main (task 0.12, ADR-9 / D3): the core and erp profiles on the standard runner, then the
+# stack smoke tests that do not need open-foundry. The foundry checks run locally at each gate, because
+# the full stack does not fit the standard runner (PHASE_0_PLAN F4).
+name: integration
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-main
+  cancel-in-progress: false
+
+jobs:
+  core-and-erp:
+    name: core + erp stack and smoke tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+
+      - name: Install Python toolchain
+        run: uv sync --locked
+
+      - name: Generate local-only secrets (.env)
+        run: make env
+
+      - name: Build ct-erpnext image
+        run: make build-erp
+
+      - name: Start core and erp profiles
+        run: make up-erp
+
+      - name: Smoke tests (no open-foundry)
+        run: uv run pytest -q tests/smoke -k "not openfoundry"
+
+      - name: Dump logs on failure
+        if: failure()
+        run: docker compose --env-file .env -f infra/docker-compose.yml --profile core --profile erp logs --no-color --tail=200
+
+      - name: Tear down
+        if: always()
+        run: docker compose --env-file .env -f infra/docker-compose.yml --profile core --profile erp down -v
