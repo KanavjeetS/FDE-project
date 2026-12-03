@@ -53,11 +53,13 @@ up-erp: env ## Start core and erp (ERPNext on MariaDB and Redis)
 	@docker image inspect ct-erpnext:$(ERP_TAG) >/dev/null 2>&1 || $(MAKE) build-erp
 	$(COMPOSE) --profile core --profile erp up -d
 	bash infra/scripts/wait_stack.sh 900 $(CORE_WAIT) $(ERP_WAIT)
+	$(MAKE) db-migrate
 
 up-foundry: env ## Start core and foundry (open-foundry in production mode)
 	$(COMPOSE) --profile core --profile foundry up -d
 	bash infra/scripts/wait_stack.sh 900 $(CORE_WAIT) $(FOUNDRY_WAIT)
 	$(MAKE) foundry-init
+	$(MAKE) db-migrate
 
 foundry-init: env ## Create the OpenFGA store for open-foundry and write its id to .env
 	bash infra/scripts/foundry_init.sh
