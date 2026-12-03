@@ -1,0 +1,388 @@
+# P2P Control Tower: local stack (Phase 0, task 0.7).
+#
+# Profiles (start only what a phase needs; see docs/RUNBOOK.md "Local stack"):
+#   core     Postgres 17 + pgvector (data plane, ont, kl) and SeaweedFS as local S3 (bucket ct-raw)
+#   erp      ERPNext v16.61.0 (our ct-erpnext image) on MariaDB 11.8 + Redis, plus a create-site job
+#   foundry  open-foundry in production mode (Keycloak OIDC, OpenFGA, CEL), its own AGE Postgres on 5433
+#
+# Upstream definitions are reused with `extends` (frappe_docker and open-foundry are pinned submodules),
+# so we add profiles, healthchecks and our env wiring here without forking their compose files.
+#
+# Run from the repo root (the Makefile does this for you):
+#   docker compose --env-file .env -f infra/docker-compose.yml --profile core up -d --wait
+#
+# Secrets come only from .env (names in .env.example). Nothing secret is written in this file.
+name: ct
+
+x-erp-image: &erp_image
+  image: ${ERP_IMAGE:-ct-erpnext:v16.61.0}
+  pull_policy: never
+
+services:
+  # ─── core ────────────────────────────────────────────────────────────────
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg17-bookworm
+    profiles: [core]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${PG_DB:?set PG_DB in .env}
+      POSTGRES_USER: ${PG_USER:?set PG_USER in .env}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:?set PG_PASSWORD in .env}
+    ports:
+      - "${PG_PORT:-5432}:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      # Runs once, on first init of the volume. Re-init with `make reset-db`.
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.56
+    profiles: [core]
+    restart: unless-stopped
+    # Writes the S3 identity from .env at start, then runs one `weed server` with the S3 gateway.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        mkdir -p /etc/seaweedfs &&
+        printf '{"identities":[{"name":"ct","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}' "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" > /etc/seaweedfs/s3.json &&
+        exec weed server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in .env}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env}
+    ports:
+      - "${S3_PORT:-8333}:8333"
+    volumes:
+      - seaweed_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9333/cluster/status || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  create-bucket:
+    image: amazon/aws-cli:2.43.1
+    profiles: [core]
+    restart: "no"
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        aws --endpoint-url http://seaweedfs:8333 s3api head-bucket --bucket "$$S3_BUCKET" >/dev/null 2>&1 ||
+        aws --endpoint-url http://seaweedfs:8333 s3api create-bucket --bucket "$$S3_BUCKET"
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in .env}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env}
+      AWS_DEFAULT_REGION: us-east-1
+      S3_BUCKET: ${S3_BUCKET:-ct-raw}
+
+  # ─── erp ─────────────────────────────────────────────────────────────────
+  db:
+    image: mariadb:11.8
+    profiles: [erp]
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --skip-character-set-client-handshake
+      - --innodb-snapshot-isolation=OFF
+    environment:
+      MARIADB_ROOT_PASSWORD: ${ERPNEXT_DB_ROOT_PASSWORD:?set ERPNEXT_DB_ROOT_PASSWORD in .env}
+      MARIADB_AUTO_UPGRADE: 1
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      start_period: 10s
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis-cache:
+    image: redis:8.6-alpine
+    profiles: [erp]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis-queue:
+    image: redis:8.6-alpine
+    profiles: [erp]
+    restart: unless-stopped
+    volumes:
+      - redis_queue_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  configurator:
+    extends:
+      file: ../erpnext/frappe_docker/compose.yaml
+      service: configurator
+    <<: *erp_image
+    profiles: [erp]
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      REDIS_CACHE: redis-cache:6379
+      REDIS_QUEUE: redis-queue:6379
+    depends_on:
+      db:
+        condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+      redis-queue:
+        condition: service_healthy
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+
+  create-site:
+    <<: *erp_image
+    profiles: [erp]
+    restart: "no"
+    entrypoint: ["/bin/bash", "-c"]
+    # Idempotent: creates the site once, installs erpnext and ct_hooks, then exits 0 on later runs.
+    command:
+      - >
+        if [ -d "sites/$$ERPNEXT_SITE" ]; then echo "site $$ERPNEXT_SITE exists"; exit 0; fi;
+        bench new-site "$$ERPNEXT_SITE" --mariadb-user-host-login-scope='%' --db-root-username root --db-root-password "$$MARIADB_ROOT_PASSWORD" --admin-password "$$ERPNEXT_ADMIN_PASSWORD" --install-app erpnext --install-app ct_hooks
+    environment:
+      ERPNEXT_SITE: ${ERPNEXT_SITE:-erp.localhost}
+      ERPNEXT_ADMIN_PASSWORD: ${ERPNEXT_ADMIN_PASSWORD:?set ERPNEXT_ADMIN_PASSWORD in .env}
+      MARIADB_ROOT_PASSWORD: ${ERPNEXT_DB_ROOT_PASSWORD:?set ERPNEXT_DB_ROOT_PASSWORD in .env}
+      DB_HOST: db
+      DB_PORT: "3306"
+    depends_on:
+      configurator:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+
+  backend:
+    extends:
+      file: ../erpnext/frappe_docker/compose.yaml
+      service: backend
+    <<: *erp_image
+    profiles: [erp]
+    depends_on:
+      configurator:
+        condition: service_completed_successfully
+      create-site:
+        condition: service_completed_successfully
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+    healthcheck:
+      test: ["CMD-SHELL", "/home/frappe/frappe-bench/env/bin/python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/method/ping', timeout=3)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  websocket:
+    extends:
+      file: ../erpnext/frappe_docker/compose.yaml
+      service: websocket
+    <<: *erp_image
+    profiles: [erp]
+    depends_on:
+      configurator:
+        condition: service_completed_successfully
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+    healthcheck:
+      test: ["CMD-SHELL", "/home/frappe/frappe-bench/env/bin/python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:9000/socket.io/?EIO=4&transport=polling', timeout=3)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  queue-short:
+    extends:
+      file: ../erpnext/frappe_docker/compose.yaml
+      service: queue-short
+    <<: *erp_image
+    profiles: [erp]
+    depends_on:
+      configurator:
+        condition: service_completed_successfully
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+
+  queue-long:
+    extends:
+      file: ../erpnext/frappe_docker/compose.yaml
+      service: queue-long
+    <<: *erp_image
+    profiles: [erp]
+    depends_on:
+      configurator:
+        condition: service_completed_successfully
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+
+  scheduler:
+    extends:
+      file: ../erpnext/frappe_docker/compose.yaml
+      service: scheduler
+    <<: *erp_image
+    profiles: [erp]
+    depends_on:
+      configurator:
+        condition: service_completed_successfully
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+
+  frontend:
+    extends:
+      file: ../erpnext/frappe_docker/compose.yaml
+      service: frontend
+    <<: *erp_image
+    profiles: [erp]
+    # Fixed site name so the ERPNext site answers on localhost:8080 (no reverse proxy locally).
+    environment:
+      FRAPPE_SITE_NAME_HEADER: ${ERPNEXT_SITE:-erp.localhost}
+    ports:
+      - "${ERP_PORT:-8080}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+      websocket:
+        condition: service_started
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+    healthcheck:
+      test: ["CMD-SHELL", "/home/frappe/frappe-bench/env/bin/python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/method/ping', timeout=3)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  # ─── foundry (open-foundry production mode; definitions from platform/open-foundry/deploy) ───
+  postgresql:
+    extends:
+      file: ../platform/open-foundry/deploy/docker-compose.yaml
+      service: postgresql
+    profiles: [foundry]
+    # Host port 5433: our core Postgres keeps 5432 (finding F2 in PHASE_0_PLAN).
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+
+  redpanda:
+    extends:
+      file: ../platform/open-foundry/deploy/docker-compose.yaml
+      service: redpanda
+    profiles: [foundry]
+
+  openfga-migrate:
+    extends:
+      file: ../platform/open-foundry/deploy/docker-compose.yaml
+      service: openfga-migrate
+    profiles: [foundry]
+
+  openfga:
+    extends:
+      file: ../platform/open-foundry/deploy/docker-compose.yaml
+      service: openfga
+    profiles: [foundry]
+    # No healthcheck: OpenFGA is distroless (no shell or HTTP client). Dependents use service_started.
+
+  keycloak:
+    extends:
+      file: ../platform/open-foundry/deploy/docker-compose.yaml
+      service: keycloak
+    profiles: [foundry]
+
+  debezium:
+    extends:
+      file: ../platform/open-foundry/deploy/docker-compose.yaml
+      service: debezium
+    profiles: [foundry]
+
+  redis:
+    extends:
+      file: ../platform/open-foundry/deploy/docker-compose.yaml
+      service: redis
+    profiles: [foundry]
+
+  otel-collector:
+    extends:
+      file: ../platform/open-foundry/deploy/docker-compose.yaml
+      service: otel-collector
+    profiles: [foundry]
+    # No healthcheck: the collector image is distroless (upstream comment in its compose file).
+
+  cel-evaluator:
+    extends:
+      file: ../platform/open-foundry/deploy/docker-compose.yaml
+      service: cel-evaluator
+    profiles: [foundry]
+
+  api-gateway:
+    extends:
+      file: ../platform/open-foundry/deploy/docker-compose.yaml
+      service: api-gateway
+    profiles: [foundry]
+    # The same values as platform/open-foundry/deploy/docker-compose.prod-test.yaml, plus the p2p pack.
+    environment:
+      NODE_ENV: production
+      OIDC_ISSUER: "http://localhost:8180/auth/realms/openfoundry"
+      OIDC_CLIENT_ID: openfoundry
+      OIDC_JWKS_URI: "http://keycloak:8080/auth/realms/openfoundry/protocol/openid-connect/certs"
+      OPENFGA_STORE_ID: ${OPENFGA_STORE_ID:?set OPENFGA_STORE_ID (run make foundry-init)}
+      FHIR_BASE_URL: "http://localhost:4000/fhir"
+      DOMAIN_PACKS: p2p
+      DOMAIN_PACKS_EXTRA_DIRS: /ct-packs
+    volumes:
+      - ../packs:/ct-packs:ro
+
+  ontology-engine:
+    extends:
+      file: ../platform/open-foundry/deploy/docker-compose.yaml
+      service: ontology-engine
+    profiles: [foundry]
+
+  action-executor:
+    extends:
+      file: ../platform/open-foundry/deploy/docker-compose.yaml
+      service: action-executor
+    profiles: [foundry]
+
+  sync-engine:
+    extends:
+      file: ../platform/open-foundry/deploy/docker-compose.yaml
+      service: sync-engine
+    profiles: [foundry]
+
+  security-service:
+    extends:
+      file: ../platform/open-foundry/deploy/docker-compose.yaml
+      service: security-service
+    profiles: [foundry]
+
+volumes:
+  pg_data:
+  seaweed_data:
+  db_data:
+  redis_queue_data:
+  sites:
+  redpanda_data:
+  redis_data:
+
+networks:
+  foundry:
+    driver: bridge
