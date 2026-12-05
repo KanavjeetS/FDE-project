@@ -93,7 +93,7 @@ reset-db: ## Drop the local Postgres volume so schemas re-initialise (needs CONF
 
 # ─── quality gates ──────────────────────────────────────────────────────────
 
-lint: ## Ruff, ruff format check, mypy strict, and ESLint for web/
+lint: web-install ## Ruff, ruff format check, mypy strict, and ESLint for web/
 	uv run ruff check .
 	uv run ruff format --check .
 	uv run mypy
@@ -104,7 +104,10 @@ test: test-py test-web smoke ## Python and web unit tests, then the stack smoke 
 test-py: ## Python unit tests across the uv workspace (coverage gate 85%)
 	uv run pytest -q --cov --cov-report=term-missing
 
-test-web: ## Web unit tests (Vitest)
+web-install: ## Install web/ dependencies from the lockfile (Node 24; run by lint and test-web)
+	cd web && corepack pnpm@9.15.4 install --frozen-lockfile
+
+test-web: web-install ## Web unit tests (Vitest)
 	cd web && corepack pnpm@9.15.4 test
 
 smoke: ## Stack smoke tests: needs `make up` first (tests/smoke)
