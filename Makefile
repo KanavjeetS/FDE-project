@@ -98,7 +98,7 @@ reset-db: ## Drop the local Postgres volume so schemas re-initialise (needs CONF
 
 # ─── quality gates ──────────────────────────────────────────────────────────
 
-lint: web-install ## Ruff, ruff format check, mypy strict, and ESLint for web/
+lint: py-install web-install ## Ruff, ruff format check, mypy strict, and ESLint for web/
 	uv run ruff check .
 	uv run ruff format --check .
 	uv run mypy
@@ -106,7 +106,10 @@ lint: web-install ## Ruff, ruff format check, mypy strict, and ESLint for web/
 
 test: test-py test-web smoke ## Python and web unit tests, then the stack smoke tests (needs make up first)
 
-test-py: ## Python unit tests across the uv workspace (coverage gate 85%)
+py-install: ## Sync every uv workspace member from uv.lock (run by lint and test-py)
+	uv sync --locked --all-packages
+
+test-py: py-install ## Python unit tests across the uv workspace (coverage gate 85%)
 	uv run pytest -q --cov --cov-report=term-missing
 
 web-install: ## Install web/ dependencies from the lockfile (Node 24; run by lint and test-web)
