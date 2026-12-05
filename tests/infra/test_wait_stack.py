@@ -108,3 +108,17 @@ def test_unknown_kind_is_rejected(fake_docker: tuple[Path, Path]) -> None:
     result = run_wait(fake_docker, {}, "30", "bogus:postgres")
     assert result.returncode == 2
     assert "unknown kind" in result.stderr
+
+
+def test_service_that_exits_fails_at_once(fake_docker: tuple[Path, Path]) -> None:
+    states = {"ct-db-1": {"status": "exited", "exit": 137}}
+    result = run_wait(fake_docker, states, "600", "healthy:db")
+    assert result.returncode == 1
+    assert "db exited with 137" in result.stderr
+
+
+def test_crash_loop_fails_before_the_timeout(fake_docker: tuple[Path, Path]) -> None:
+    states = {"ct-api-gateway-1": {"status": "restarting", "health": "starting"}}
+    result = run_wait(fake_docker, states, "600", "healthy:api-gateway")
+    assert result.returncode == 1
+    assert "api-gateway keeps restarting" in result.stderr

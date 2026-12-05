@@ -5,6 +5,9 @@
 -- tests/smoke/test_catalog_live.py fails when one is missing. provenance_class is one of the five
 -- classes; a property has exactly one.
 
+-- The init script creates schema ont on a fresh volume only; this makes the migration self-contained.
+CREATE SCHEMA IF NOT EXISTS ont;
+
 CREATE TABLE IF NOT EXISTS ont.property (
     object_type      text NOT NULL,
     name             text NOT NULL,

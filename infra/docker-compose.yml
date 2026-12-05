@@ -29,7 +29,7 @@ services:
       POSTGRES_USER: ${PG_USER:?set PG_USER in .env}
       POSTGRES_PASSWORD: ${PG_PASSWORD:?set PG_PASSWORD in .env}
     ports:
-      - "${PG_PORT:-5432}:5432"
+      - "127.0.0.1:${PG_PORT:-5432}:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
       # Runs once, on first init of the volume. Re-init with `make reset-db`.
@@ -56,7 +56,7 @@ services:
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in .env}
       S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env}
     ports:
-      - "${S3_PORT:-8333}:8333"
+      - "127.0.0.1:${S3_PORT:-8333}:8333"
     volumes:
       - seaweed_data:/data
     healthcheck:
@@ -259,7 +259,7 @@ services:
     environment:
       FRAPPE_SITE_NAME_HEADER: ${ERPNEXT_SITE:-erp.localhost}
     ports:
-      - "${ERP_PORT:-8080}:8080"
+      - "127.0.0.1:${ERP_PORT:-8080}:8080"
     depends_on:
       backend:
         condition: service_healthy
@@ -280,9 +280,10 @@ services:
       file: ../platform/open-foundry/deploy/docker-compose.yaml
       service: postgresql
     profiles: [foundry]
-    # Host port 5433: our core Postgres keeps 5432 (finding F2 in PHASE_0_PLAN).
-    ports:
-      - "${POSTGRES_PORT:-5433}:5432"
+    # Host port 5433: our core Postgres keeps 5432 (finding F2 in PHASE_0_PLAN). !override replaces the
+    # upstream 0.0.0.0:5433 mapping, which would otherwise clash with the loopback mapping below.
+    ports: !override
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
     # Own volume. Upstream mounts `pg_data`, which our core Postgres also uses, so the foundry
     # database would start on the core cluster and fail to authenticate its own user.
     volumes:

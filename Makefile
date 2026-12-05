@@ -17,8 +17,10 @@ CORE_WAIT := healthy:postgres healthy:seaweedfs exit0:create-bucket
 ERP_WAIT := healthy:db healthy:redis-cache healthy:redis-queue exit0:configurator exit0:create-site \
             healthy:backend running:websocket running:scheduler running:queue-short running:queue-long \
             running:frontend
-FOUNDRY_WAIT := healthy:postgresql exit0:openfga-migrate healthy:openfga healthy:keycloak healthy:redis \
-                healthy:api-gateway healthy:cel-evaluator
+# Split in two. api-gateway refuses to start until foundry-init writes a real OPENFGA_STORE_ID, so
+# the gateway and the services after it are waited on only after the store exists (see `up`).
+FOUNDRY_PRE_WAIT := healthy:postgresql exit0:openfga-migrate healthy:openfga
+FOUNDRY_POST_WAIT := healthy:keycloak healthy:redis healthy:api-gateway healthy:cel-evaluator
 
 .PHONY: help env up up-core up-erp up-foundry down ps stats build-erp foundry-init db-migrate reset-db reset \
         lint test test-py test-web smoke e2e \
@@ -39,8 +41,11 @@ build-erp: env ## Build ct-erpnext:$(ERP_TAG) (ERPNext layered image plus ct_hoo
 up: env ## Start the whole local stack: core, erp and foundry profiles
 	@docker image inspect ct-erpnext:$(ERP_TAG) >/dev/null 2>&1 || $(MAKE) build-erp
 	$(COMPOSE) $(ALL_PROFILES) up -d
-	bash infra/scripts/wait_stack.sh 1200 $(CORE_WAIT) $(ERP_WAIT) $(FOUNDRY_WAIT)
+	bash infra/scripts/wait_stack.sh 1200 $(CORE_WAIT) $(ERP_WAIT) $(FOUNDRY_PRE_WAIT)
 	$(MAKE) foundry-init
+	# Second pass: compose recreates the services whose .env values changed (api-gateway gets the real store id).
+	$(COMPOSE) $(ALL_PROFILES) up -d
+	bash infra/scripts/wait_stack.sh 1200 $(FOUNDRY_POST_WAIT)
 	$(MAKE) db-migrate
 	@echo "up: ERPNext http://localhost:$${ERP_PORT:-8080}  open-foundry http://localhost:$${API_PORT:-4000}  S3 http://localhost:$${S3_PORT:-8333}"
 
@@ -57,8 +62,10 @@ up-erp: env ## Start core and erp (ERPNext on MariaDB and Redis)
 
 up-foundry: env ## Start core and foundry (open-foundry in production mode)
 	$(COMPOSE) --profile core --profile foundry up -d
-	bash infra/scripts/wait_stack.sh 900 $(CORE_WAIT) $(FOUNDRY_WAIT)
+	bash infra/scripts/wait_stack.sh 900 $(CORE_WAIT) $(FOUNDRY_PRE_WAIT)
 	$(MAKE) foundry-init
+	$(COMPOSE) --profile core --profile foundry up -d
+	bash infra/scripts/wait_stack.sh 900 $(FOUNDRY_POST_WAIT)
 	$(MAKE) db-migrate
 
 foundry-init: env ## Create the OpenFGA store for open-foundry and write its id to .env
@@ -92,7 +99,7 @@ lint: ## Ruff, ruff format check, mypy strict, and ESLint for web/
 	uv run mypy
 	cd web && corepack pnpm@9.15.4 lint
 
-test: test-py test-web ## Python and web unit tests (run `make smoke` after `make up` for the stack)
+test: test-py test-web smoke ## Python and web unit tests, then the stack smoke tests (needs make up first)
 
 test-py: ## Python unit tests across the uv workspace (coverage gate 85%)
 	uv run pytest -q --cov --cov-report=term-missing

@@ -3,6 +3,8 @@
 # Local development only. It never touches keys you must supply yourself (models, GitHub, AWS).
 # Existing non-empty values are never overwritten. Run via `make env`.
 set -euo pipefail
+# .env holds secrets: any file this script creates is readable by its owner only.
+umask 077
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 EXAMPLE="$ROOT/.env.example"
@@ -12,6 +14,8 @@ if [ ! -f "$TARGET" ]; then
   cp "$EXAMPLE" "$TARGET"
   echo "created .env from .env.example"
 fi
+
+chmod 600 "$TARGET"
 
 # Random local-only value: 32 alphanumeric characters.
 random_value() {
