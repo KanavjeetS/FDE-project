@@ -1,0 +1,2 @@
+{"lsn": "0/16B3748", "table": "orders", "op": "update", "row": {"order_id": "PO-1001", "amount": "1250.00"}, "updated_at": "2026-11-02T09:00:00Z"}
+{"lsn": "0/16B3800", "table": "orders", "op": "insert", "row": {"order_id": "PO-1004", "amount": "55.00"}, "updated_at": "2026-11-06T08:15:00Z"}

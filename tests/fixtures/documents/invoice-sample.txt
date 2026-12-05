@@ -1,0 +1,4 @@
+INVOICE INV-7781
+Supplier: Acme GmbH
+Total: EUR 1250.00
+Payment terms: net 30 days

@@ -1,0 +1,1 @@
+{"objectTypes": [{"name": "order"}], "eventTypes": [{"name": "Create Purchase Order"}], "objects": [{"id": "PO-1001", "type": "order", "attributes": []}], "events": [{"id": "e1", "type": "Create Purchase Order", "time": "2026-11-02T09:00:00+00:00", "relationships": [{"objectId": "PO-1001", "qualifier": "order"}]}]}

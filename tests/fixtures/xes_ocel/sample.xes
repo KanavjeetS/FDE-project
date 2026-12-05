@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<log xes.version="1.0" xmlns="http://www.xes-standard.org/">
+  <trace>
+    <string key="concept:name" value="PO-1001"/>
+    <event>
+      <string key="concept:name" value="Create Purchase Order"/>
+      <date key="time:timestamp" value="2026-11-02T09:00:00.000+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Receive Goods"/>
+      <date key="time:timestamp" value="2026-11-09T14:30:00.000+00:00"/>
+    </event>
+  </trace>
+</log>

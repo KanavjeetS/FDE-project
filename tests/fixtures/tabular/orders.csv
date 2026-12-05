@@ -1,0 +1,4 @@
+order_id,supplier,amount,currency,order_date
+PO-1001,Acme GmbH,1250.00,EUR,2026-11-02
+PO-1002,Globex Ltd,980.50,GBP,2026-11-03
+PO-1003,Initech SA,410.00,EUR,1948-01-26
