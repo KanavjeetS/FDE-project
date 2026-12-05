@@ -111,3 +111,20 @@ def test_discover_lists_csv_files_only(tmp_path: Path) -> None:
 def test_an_empty_acl_is_refused_at_construction() -> None:
     with pytest.raises(ValueError, match="acl_principals"):
         TabularConnector(FIXTURES, acl_principals=(), load_id="load-1", ingested_at=INGESTED)
+
+
+def _single_error(tmp_path: Path, text: str) -> RecordError:
+    root = tmp_path / "tabular"
+    root.mkdir()
+    (root / "one.csv").write_text(text, encoding="utf-8")
+    _, errors = _split(_connector(root).read_incremental(None))
+    assert len(errors) == 1
+    return errors[0]
+
+
+def test_an_empty_file_is_dead_lettered_for_having_no_header(tmp_path: Path) -> None:
+    assert "no header row" in _single_error(tmp_path, "").error
+
+
+def test_a_duplicate_header_name_is_dead_lettered(tmp_path: Path) -> None:
+    assert "non-blank and unique" in _single_error(tmp_path, "a,a\n1,2\n").error

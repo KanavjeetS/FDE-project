@@ -5,8 +5,8 @@ file's SHA-256 as content_hash. A file whose rows do not match its header is dea
 with the line number, and the other files still load. Column types are not checked here: typed
 landing into stg is a later step, so a value such as "abc" in an amount column is kept as given.
 
-Cursor: "<mtime_ns>|<relative path>" of the last file handled. Files are read in that order, so a
-changed file is picked up again and an unchanged one is not.
+Cursor and listing order come from filemarks: a changed file is picked up again and an unchanged
+one is not.
 """
 
 from __future__ import annotations
@@ -18,23 +18,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ct_dataplane.connector import Item, ReadResult, RecordError
+from ct_dataplane.connectors.filemarks import Mark, listing, mark_parse, mark_text
 from ct_dataplane.envelope import Envelope, sha256_hex
 
 SOURCE = "tabular"
 MIME = "text/csv"
-
-Mark = tuple[int, str]
-
-
-def _mark_text(mark: Mark) -> str:
-    return f"{mark[0]}|{mark[1]}"
-
-
-def _mark_parse(cursor: str | None) -> Mark | None:
-    if cursor is None:
-        return None
-    mtime, _, rel = cursor.partition("|")
-    return (int(mtime), rel)
 
 
 def _parse_csv(data: bytes) -> dict[str, object]:
@@ -74,26 +62,18 @@ class TabularConnector:
         self._load_id = load_id
         self._ingested_at = ingested_at
 
-    def _listing(self) -> list[tuple[Mark, Path]]:
-        found = []
-        for path in self._root.rglob("*.csv"):
-            if path.is_file():
-                rel = path.relative_to(self._root).as_posix()
-                found.append(((path.stat().st_mtime_ns, rel), path))
-        return sorted(found, key=lambda entry: entry[0])
-
     def discover(self) -> Iterable[str]:
-        return [mark[1] for mark, _ in self._listing()]
+        return [mark[1] for mark, _ in listing(self._root, "*.csv")]
 
     def read_incremental(self, cursor: str | None) -> Iterator[Item]:
-        after = _mark_parse(cursor)
-        for mark, path in self._listing():
+        after: Mark | None = mark_parse(cursor)
+        for mark, path in listing(self._root, "*.csv"):
             if after is not None and mark <= after:
                 continue
             yield self._read_one(mark, path)
 
     def _read_one(self, mark: Mark, path: Path) -> Item:
-        cursor = _mark_text(mark)
+        cursor = mark_text(mark)
         rel = mark[1]
         data = path.read_bytes()
         try:
