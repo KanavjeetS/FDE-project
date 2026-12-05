@@ -33,6 +33,12 @@ elif "Health" in fmt:
     print(svc.get("health", "none"))
 elif "State.Status" in fmt:
     print(svc.get("status", "running"))
+elif "RestartCount" in fmt:
+    n = svc.get("restarts", 0)
+    if svc.get("loop"):
+        svc["restarts"] = n + 1
+        json.dump(states, open(os.environ["FAKE_DOCKER_STATES"], "w"))
+    print(n)
 else:
     sys.exit(2)
 """
@@ -119,7 +125,15 @@ def test_service_that_exits_fails_at_once(fake_docker: tuple[Path, Path]) -> Non
 
 
 def test_crash_loop_fails_before_the_timeout(fake_docker: tuple[Path, Path]) -> None:
-    states = {"ct-api-gateway-1": {"status": "restarting", "health": "starting"}}
+    # The restart count rises on every poll, as it does for a container that crashes in a loop.
+    states = {"ct-api-gateway-1": {"status": "running", "health": "starting", "loop": True}}
     result = run_wait(fake_docker, states, "600", "healthy:api-gateway")
     assert result.returncode == 1
     assert "api-gateway keeps restarting" in result.stderr
+
+
+def test_restarts_that_stop_do_not_fail_the_wait(fake_docker: tuple[Path, Path]) -> None:
+    # A container that restarted once before the wait began is not a crash loop.
+    states = {"ct-db-1": {"status": "running", "health": "healthy", "restarts": 4}}
+    result = run_wait(fake_docker, states, "30", "healthy:db")
+    assert result.returncode == 0, result.stderr

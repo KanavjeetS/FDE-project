@@ -5,7 +5,9 @@ SHELL := bash
 .SHELLFLAGS := -eu -o pipefail -c
 .DEFAULT_GOAL := help
 
-COMPOSE := docker compose --env-file .env -f infra/docker-compose.yml
+# env -u: compose gives a shell-exported value precedence over .env, so a stale OPENFGA_STORE_ID in the
+# shell would win over the id that foundry-init wrote. Unsetting it here makes .env the only source.
+COMPOSE := env -u OPENFGA_STORE_ID docker compose --env-file .env -f infra/docker-compose.yml
 ALL_PROFILES := --profile core --profile erp --profile foundry
 ERP_TAG ?= v16.61.0
 ENV ?=
@@ -20,7 +22,9 @@ ERP_WAIT := healthy:db healthy:redis-cache healthy:redis-queue exit0:configurato
 # Split in two. api-gateway refuses to start until foundry-init writes a real OPENFGA_STORE_ID, so
 # the gateway and the services after it are waited on only after the store exists (see `up`).
 FOUNDRY_PRE_WAIT := healthy:postgresql exit0:openfga-migrate healthy:openfga
-FOUNDRY_POST_WAIT := healthy:keycloak healthy:redis healthy:api-gateway healthy:cel-evaluator
+FOUNDRY_POST_WAIT := healthy:keycloak healthy:redis healthy:api-gateway healthy:cel-evaluator healthy:security-service
+# The only services whose config reads OPENFGA_STORE_ID (platform/open-foundry/deploy/docker-compose.yaml).
+FOUNDRY_STORE_SERVICES := api-gateway security-service
 
 .PHONY: help env up up-core up-erp up-foundry down ps stats build-erp foundry-init db-migrate reset-db reset \
         lint test test-py test-web smoke e2e \
@@ -43,8 +47,9 @@ up: env ## Start the whole local stack: core, erp and foundry profiles
 	$(COMPOSE) $(ALL_PROFILES) up -d
 	bash infra/scripts/wait_stack.sh 1200 $(CORE_WAIT) $(ERP_WAIT) $(FOUNDRY_PRE_WAIT)
 	$(MAKE) foundry-init
-	# Second pass: compose recreates the services whose .env values changed (api-gateway gets the real store id).
-	$(COMPOSE) $(ALL_PROFILES) up -d
+	# Second pass: recreate only the services that read OPENFGA_STORE_ID. Without --no-deps compose would
+	# also re-run the exited one-shot jobs (create-bucket, configurator, create-site, openfga-migrate).
+	$(COMPOSE) $(ALL_PROFILES) up -d --no-deps $(FOUNDRY_STORE_SERVICES)
 	bash infra/scripts/wait_stack.sh 1200 $(FOUNDRY_POST_WAIT)
 	$(MAKE) db-migrate
 	@echo "up: ERPNext http://localhost:$${ERP_PORT:-8080}  open-foundry http://localhost:$${API_PORT:-4000}  S3 http://localhost:$${S3_PORT:-8333}"
@@ -64,7 +69,7 @@ up-foundry: env ## Start core and foundry (open-foundry in production mode)
 	$(COMPOSE) --profile core --profile foundry up -d
 	bash infra/scripts/wait_stack.sh 900 $(CORE_WAIT) $(FOUNDRY_PRE_WAIT)
 	$(MAKE) foundry-init
-	$(COMPOSE) --profile core --profile foundry up -d
+	$(COMPOSE) --profile core --profile foundry up -d --no-deps $(FOUNDRY_STORE_SERVICES)
 	bash infra/scripts/wait_stack.sh 900 $(FOUNDRY_POST_WAIT)
 	$(MAKE) db-migrate
 
