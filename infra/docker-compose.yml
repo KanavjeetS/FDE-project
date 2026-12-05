@@ -294,6 +294,10 @@ services:
       file: ../platform/open-foundry/deploy/docker-compose.yaml
       service: redpanda
     profiles: [foundry]
+    # Loopback only (the upstream file publishes on every interface).
+    ports: !override
+      - "127.0.0.1:${REDPANDA_PORT:-19092}:19092"
+      - "127.0.0.1:18081:18081"
 
   openfga-migrate:
     extends:
@@ -306,6 +310,10 @@ services:
       file: ../platform/open-foundry/deploy/docker-compose.yaml
       service: openfga
     profiles: [foundry]
+    # Loopback only: OpenFGA has no authentication here, so it must not listen on the LAN.
+    ports: !override
+      - "127.0.0.1:${OPENFGA_PORT:-8280}:8080"
+      - "127.0.0.1:8281:8081"
     # No healthcheck: OpenFGA is distroless (no shell or HTTP client). Dependents use service_started.
 
   keycloak:
@@ -313,24 +321,35 @@ services:
       file: ../platform/open-foundry/deploy/docker-compose.yaml
       service: keycloak
     profiles: [foundry]
+    ports: !override
+      - "127.0.0.1:${KEYCLOAK_PORT:-8180}:8080"
 
   debezium:
     extends:
       file: ../platform/open-foundry/deploy/docker-compose.yaml
       service: debezium
     profiles: [foundry]
+    ports: !override
+      - "127.0.0.1:${DEBEZIUM_PORT:-8083}:8083"
 
   redis:
     extends:
       file: ../platform/open-foundry/deploy/docker-compose.yaml
       service: redis
     profiles: [foundry]
+    # Loopback only: Redis here has no password.
+    ports: !override
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
 
   otel-collector:
     extends:
       file: ../platform/open-foundry/deploy/docker-compose.yaml
       service: otel-collector
     profiles: [foundry]
+    ports: !override
+      - "127.0.0.1:${OTEL_PORT:-4317}:4317"
+      - "127.0.0.1:4318:4318"
+      - "127.0.0.1:8888:8888"
     # No healthcheck: the collector image is distroless (upstream comment in its compose file).
 
   cel-evaluator:
@@ -338,12 +357,16 @@ services:
       file: ../platform/open-foundry/deploy/docker-compose.yaml
       service: cel-evaluator
     profiles: [foundry]
+    ports: !override
+      - "127.0.0.1:${CEL_PORT:-50051}:50051"
 
   api-gateway:
     extends:
       file: ../platform/open-foundry/deploy/docker-compose.yaml
       service: api-gateway
     profiles: [foundry]
+    ports: !override
+      - "127.0.0.1:${API_PORT:-4000}:4000"
     # The same values as platform/open-foundry/deploy/docker-compose.prod-test.yaml, plus the p2p pack.
     environment:
       NODE_ENV: production

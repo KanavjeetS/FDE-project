@@ -58,6 +58,7 @@ def run_wait(
     env = os.environ.copy()
     env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
     env["FAKE_DOCKER_STATES"] = str(states_file)
+    env["WAIT_POLL_SECONDS"] = "0"
     return subprocess.run(
         ["bash", str(SCRIPT), *args],
         capture_output=True,
