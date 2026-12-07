@@ -125,14 +125,29 @@ def test_an_upper_case_jpg_is_converted_as_a_jpeg(tmp_path: Path) -> None:
     assert converter.calls == [(data, ".jpg")]
 
 
+@pytest.mark.parametrize(
+    ("name", "mime"),
+    [("scan.webp", "image/webp"), ("stamp.gif", "image/gif"), ("fax.bmp", "image/bmp")],
+)
+def test_webp_gif_and_bmp_images_are_converted(tmp_path: Path, name: str, mime: str) -> None:
+    _write(tmp_path, name, b"image-bytes", SECOND)
+    converter = FakeConverter(text="scanned text")
+
+    (result,) = _results(list(_connector(tmp_path, converter).read_incremental(None)))
+
+    assert result.envelope.mime_type == mime
+    assert result.envelope.payload == {"text": "scanned text"}
+    assert converter.calls == [(b"image-bytes", Path(name).suffix)]
+
+
 def test_an_unsupported_type_is_a_record_error(tmp_path: Path) -> None:
-    _write(tmp_path, "animation.gif", b"GIF89a", SECOND)
+    _write(tmp_path, "clip.mp4", b"video", SECOND)
     _write(tmp_path, "README", b"text", 2 * SECOND)
 
     items = list(_connector(tmp_path, FakeConverter()).read_incremental(None))
 
     assert isinstance(items[0], RecordError)
-    assert items[0].error == "unsupported document type: .gif"
+    assert items[0].error == "unsupported document type: .mp4"
     assert isinstance(items[1], RecordError)
     assert items[1].error == "unsupported document type: no extension"
 
