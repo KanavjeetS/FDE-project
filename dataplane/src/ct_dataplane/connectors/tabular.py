@@ -25,7 +25,8 @@ SOURCE = "tabular"
 MIME = "text/csv"
 
 
-def _parse_csv(data: bytes) -> dict[str, object]:
+def parse_csv(data: bytes) -> tuple[list[str], list[dict[str, str]]]:
+    """Header and rows of a CSV file. Raises ValueError for a file a record cannot be built from."""
     reader = csv.reader(io.StringIO(data.decode("utf-8"), newline=""))
     records = [(line, row) for line, row in enumerate(reader, start=1) if row]
     if not records:
@@ -38,7 +39,7 @@ def _parse_csv(data: bytes) -> dict[str, object]:
         if len(row) != len(header):
             raise ValueError(f"line {line}: expected {len(header)} fields, got {len(row)}")
         body.append(dict(zip(header, row, strict=True)))
-    return {"columns": header, "rows": body}
+    return header, body
 
 
 class TabularConnector:
@@ -77,9 +78,10 @@ class TabularConnector:
         rel = mark[1]
         data = path.read_bytes()
         try:
-            payload = _parse_csv(data)
+            header, rows = parse_csv(data)
         except (ValueError, csv.Error) as exc:
             return RecordError(source_uri=rel, error=str(exc), cursor=cursor)
+        payload: dict[str, object] = {"columns": header, "rows": rows}
         envelope = Envelope(
             source_system=SOURCE,
             source_uri=rel,
