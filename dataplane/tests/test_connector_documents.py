@@ -101,14 +101,38 @@ def test_plain_text_passes_through_without_the_converter(tmp_path: Path) -> None
     assert converter.calls == []
 
 
+def test_a_png_scan_is_converted_by_ocr_with_its_own_mime_type(tmp_path: Path) -> None:
+    data = b"\x89PNG\r\n\x1a\nfake-scan"
+    _write(tmp_path, "scan.png", data, SECOND)
+    converter = FakeConverter(text="Invoice INV-2026-043")
+
+    (result,) = _results(list(_connector(tmp_path, converter).read_incremental(None)))
+
+    assert result.envelope.mime_type == "image/png"
+    assert result.envelope.payload == {"text": "Invoice INV-2026-043"}
+    assert result.envelope.content_hash == sha256_hex(data)
+    assert converter.calls == [(data, ".png")]
+
+
+def test_an_upper_case_jpg_is_converted_as_a_jpeg(tmp_path: Path) -> None:
+    data = b"\xff\xd8\xff\xe0fake-jpeg"
+    _write(tmp_path, "PHOTO.JPG", data, SECOND)
+    converter = FakeConverter()
+
+    (result,) = _results(list(_connector(tmp_path, converter).read_incremental(None)))
+
+    assert result.envelope.mime_type == "image/jpeg"
+    assert converter.calls == [(data, ".jpg")]
+
+
 def test_an_unsupported_type_is_a_record_error(tmp_path: Path) -> None:
-    _write(tmp_path, "photo.jpg", b"\xff\xd8", SECOND)
+    _write(tmp_path, "animation.gif", b"GIF89a", SECOND)
     _write(tmp_path, "README", b"text", 2 * SECOND)
 
     items = list(_connector(tmp_path, FakeConverter()).read_incremental(None))
 
     assert isinstance(items[0], RecordError)
-    assert items[0].error == "unsupported document type: .jpg"
+    assert items[0].error == "unsupported document type: .gif"
     assert isinstance(items[1], RecordError)
     assert items[1].error == "unsupported document type: no extension"
 

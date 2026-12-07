@@ -2,8 +2,9 @@
 
 Files under one root folder are read in cursor order, like the other file connectors. The
 content_hash is the SHA-256 of the original bytes, so a re-run with the same file is a duplicate and
-a changed file is a new version. The payload is the converted text. PDF and DOCX are converted by a
-Converter; the DoclingConverter loads Docling lazily, so the offline tests never import it.
+a changed file is a new version. The payload is the converted text. PDF, DOCX and images (JPEG, PNG,
+TIFF, BMP) are converted by a Converter. Images are read by OCR inside Docling. The DoclingConverter
+loads Docling lazily, so the offline tests never import it.
 
 Conversion failures and unsupported types are dead-lettered per file, and the run continues.
 """
@@ -23,9 +24,18 @@ from ct_dataplane.envelope import Envelope, sha256_hex
 SOURCE = "documents"
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
+IMAGES: dict[str, str] = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".tif": "image/tiff",
+    ".tiff": "image/tiff",
+    ".bmp": "image/bmp",
+}
 CONVERTED: dict[str, str] = {
     ".pdf": "application/pdf",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    **IMAGES,
 }
 PLAIN: dict[str, str] = {".txt": "text/plain", ".md": "text/markdown"}
 

@@ -145,7 +145,8 @@ Things to know:
 - The S3 sample objects are uploaded under `demo/` in the bucket only when missing. Later runs
   upload nothing.
 - The first `make ingest-demo` downloads the Docling models from the Hugging Face Hub, unauthenticated
-  unless `HF_TOKEN` is set. Later runs use the local cache.
+  unless `HF_TOKEN` is set. Images need Docling's OCR, so the OCR models download on first use too.
+  Later runs use the local cache.
 - Each `make ingest-demo` adds one stamped version of `orders.csv`, because the changed-copy check
   keeps its versions by design. A dev database therefore grows by one version per run.
 - The Postgres volume is re-initialised only with `make reset-db CONFIRM=yes`, which deletes its data.

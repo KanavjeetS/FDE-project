@@ -54,7 +54,7 @@ Order from `docs/EXECUTION_PLAN.md`. Each connector is an independent task with 
 | 1 | `tabular` | CSV and Excel files | built, tested, live in demo (Gate 1) |
 | 2 | `local_files` | Files on disk | built, tested, live in demo (Gate 1) |
 | 3 | `s3` | S3 (SeaweedFS locally, AWS in staging) via boto3. Objects only; SQS events not built | built, tested, live in demo (Gate 1) |
-| 4 | `documents` | PDF and DOCX through Docling; plain text as-is. Images not built | built, tested, live in demo (Gate 1) |
+| 4 | `documents` | PDF and DOCX through Docling; images (JPEG, PNG, TIFF, BMP) through Docling OCR; plain text as-is | built, tested, live in demo (Gate 1) |
 | 5 | `xes_ocel` | XES and OCEL event logs | built, tested, live in demo (Gate 1) |
 | 6 | `gleif` | GLEIF LEI extract (synthetic LEIs are tagged `assigned_for_teaching`) | built, tested, live in demo (Gate 1) |
 | 7 | `postgres_cdc` | Fixture-based change feed. Logical replication is Phase 4 (watermark fallback first, ADR-10 gap 11) | built on fixtures, live in demo (Gate 1) |
