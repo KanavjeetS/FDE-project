@@ -151,6 +151,9 @@ Things to know:
   Later runs use the local cache.
 - Each `make ingest-demo` adds one stamped version of `orders.csv`, because the changed-copy check
   keeps its versions by design. A dev database therefore grows by one version per run.
+- The XES fixture `tests/fixtures/xes_ocel/sample.xes` plants one tie: case `PO-1001` has two events
+  at `2026-11-09T14:30:00.000+00:00` (Receive Goods, Confirm Receipt). The DQ report flags it.
+  Changing the fixture adds one version on the next ingest.
 - The Postgres volume is re-initialised only with `make reset-db CONFIRM=yes`, which deletes its data.
 - `s3` and `documents` use an ACL configured per connector. Object ACLs on the source are not read,
   so the configured ACL must match the source's permissions.
