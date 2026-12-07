@@ -51,17 +51,17 @@ Order from `docs/EXECUTION_PLAN.md`. Each connector is an independent task with 
 
 | # | Connector | Reads | Status |
 | --- | --- | --- | --- |
-| 1 | `tabular` | CSV and Excel files | not started |
-| 2 | `local_files` | Files on disk | not started |
-| 3 | `s3` | S3 (SeaweedFS locally, AWS in staging) via boto3; SQS events in staging only | not started |
-| 4 | `documents` | PDF and images through Docling | not started |
-| 5 | `xes_ocel` | XES and OCEL event logs | not started |
-| 6 | `gleif` | GLEIF LEI extract (synthetic LEIs are tagged `assigned_for_teaching`) | not started |
-| 7 | `postgres_cdc` | Logical replication (Phase 4; watermark fallback first, ADR-10 gap 11) | not started |
-| 8 | `mysql_mariadb` | Legacy MySQL/MariaDB source | not started |
-| 9 | `erpnext` | ERPNext v16 through its REST API | not started |
-| 10 | `rest_api` | Generic REST with the SSRF guard | not started |
-| 11 | `sharepoint` | Microsoft Graph delta queries (mocked in tests) | not started |
+| 1 | `tabular` | CSV and Excel files | built, tested, live in demo (Gate 1) |
+| 2 | `local_files` | Files on disk | built, tested, live in demo (Gate 1) |
+| 3 | `s3` | S3 (SeaweedFS locally, AWS in staging) via boto3. Objects only; SQS events not built | built, tested, live in demo (Gate 1) |
+| 4 | `documents` | PDF and DOCX through Docling; plain text as-is. Images not built | built, tested, live in demo (Gate 1) |
+| 5 | `xes_ocel` | XES and OCEL event logs | built, tested, live in demo (Gate 1) |
+| 6 | `gleif` | GLEIF LEI extract (synthetic LEIs are tagged `assigned_for_teaching`) | built, tested, live in demo (Gate 1) |
+| 7 | `postgres_cdc` | Fixture-based change feed. Logical replication is Phase 4 (watermark fallback first, ADR-10 gap 11) | built on fixtures, live in demo (Gate 1) |
+| 8 | `mysql_mariadb` | Legacy MySQL/MariaDB source, read by watermark | built, tested, live in demo (Gate 1) |
+| 9 | `erpnext` | ERPNext v16 through its REST API (fixture-based in the demo) | built, tested, live in demo (Gate 1) |
+| 10 | `rest_api` | Generic REST with the SSRF guard (mock transport in the demo) | built, tested, live in demo (Gate 1) |
+| 11 | `sharepoint` | Microsoft Graph delta queries (mocked in tests and the demo) | built, tested, live in demo (Gate 1) |
 
 ## Adding a connector
 

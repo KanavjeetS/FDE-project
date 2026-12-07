@@ -128,3 +128,26 @@ the probe, with the full stack up (all profiles). Total memory across the 24 con
 A true peak needs sampling during the probe or a load test, not one reading after the work. That
 sampling is still open. The container limit shown by `docker stats` (11.68 GiB) is the Docker VM
 memory, not a per-container cap.
+
+## Data plane: Gate 1 demo (task 1.8)
+
+Needs `make up-core` (Postgres and SeaweedFS). Settings come from `.env`; S3 keys are never printed.
+
+- `make ingest-demo` runs three checks and exits non-zero on failure. The first pass uses saved cursors
+  in `ops.cursor`. The second pass reads every fixture again and must add 0 rows. The changed copy
+  of `tabular/orders.csv` must add exactly 1 version.
+- `make dq-report` writes `build/dq-report.html`: version counts by source, exact duplicate groups,
+  near-duplicate links, dates before 1990 (`ts_quality = pre_1990`), and dead letters.
+- `make test-py` and `make lint` run offline. Coverage must stay at or above 85%.
+
+Things to know:
+
+- The S3 sample objects are uploaded under `demo/` in the bucket only when missing. Later runs
+  upload nothing.
+- The first `make ingest-demo` downloads the Docling models from the Hugging Face Hub, unauthenticated
+  unless `HF_TOKEN` is set. Later runs use the local cache.
+- Each `make ingest-demo` adds one stamped version of `orders.csv`, because the changed-copy check
+  keeps its versions by design. A dev database therefore grows by one version per run.
+- The Postgres volume is re-initialised only with `make reset-db CONFIRM=yes`, which deletes its data.
+- `s3` and `documents` use an ACL configured per connector. Object ACLs on the source are not read,
+  so the configured ACL must match the source's permissions.
