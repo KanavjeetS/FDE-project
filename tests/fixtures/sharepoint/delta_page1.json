@@ -1,1 +1,1 @@
-{"value": [{"id": "01SYN0001", "name": "budget.xlsx", "eTag": "\"{SYN-1}\"", "lastModifiedDateTime": "2026-11-01T09:00:00Z", "shared": {"scope": "users"}}], "@odata.deltaLink": "https://graph.example.invalid/delta?token=SYNTHETIC"}
+{"value": [{"id": "01SYN0001", "name": "budget.xlsx", "eTag": "\"{SYN-1}\"", "lastModifiedDateTime": "2026-11-01T09:00:00Z", "permissions": [{"principal": "group:finance-leads"}]}], "@odata.deltaLink": "https://graph.example.invalid/delta?token=SYNTHETIC"}

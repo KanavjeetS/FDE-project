@@ -1,0 +1,193 @@
+"""REST connector and SSRF guard tests (Phase 1, task 1.5). No test opens a network socket."""
+
+from __future__ import annotations
+
+import urllib.request
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from ct_dataplane.connector import ReadResult, RecordError
+from ct_dataplane.connectors.rest_api import (
+    DONE,
+    BlockedUrlError,
+    RestApiConnector,
+    Transport,
+    _NoRedirect,
+    guard_url,
+)
+
+FIXTURE = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "rest_api" / "page1.json"
+ACL = ("group:partner-feed",)
+INGESTED = datetime(2026, 12, 7, tzinfo=UTC)
+START = "https://api.partner.test/items?page=1"
+PAGE_TWO = "https://api.partner.test/items?page=2"
+HOSTS = {
+    "api.partner.test": ["93.184.216.34"],
+    "internal.test": ["10.0.0.5"],
+    "metadata.test": ["169.254.169.254"],
+}
+
+
+def _resolve(host: str) -> list[str]:
+    if host not in HOSTS:
+        raise OSError(f"no such host: {host}")
+    return HOSTS[host]
+
+
+def _recorder(calls: list[str]) -> Transport:
+    def transport(url: str) -> bytes:
+        calls.append(url)
+        return b"{}"
+
+    return transport
+
+
+def _connector(pages: dict[str, bytes], calls: list[str] | None = None) -> RestApiConnector:
+    def transport(url: str) -> bytes:
+        if calls is not None:
+            calls.append(url)
+        if url not in pages:
+            raise OSError(f"no page for {url}")
+        return pages[url]
+
+    return RestApiConnector(
+        START,
+        acl_principals=ACL,
+        load_id="load-1",
+        ingested_at=INGESTED,
+        resolve=_resolve,
+        transport=transport,
+    )
+
+
+def test_a_page_becomes_one_envelope_and_the_stream_ends() -> None:
+    items = list(_connector({START: FIXTURE.read_bytes()}).read_incremental(None))
+    assert len(items) == 1
+    page = items[0]
+    assert isinstance(page, ReadResult)
+    assert page.envelope.source_uri == START
+    assert page.envelope.acl_principals == ACL
+    assert page.cursor == DONE
+    assert page.envelope.payload is not None
+    assert len(page.envelope.payload["items"]) == 2  # type: ignore[arg-type]
+
+
+def test_next_links_are_followed_and_a_rerun_resumes_at_the_cursor() -> None:
+    first_page = b'{"items": [{"id": "A-1"}], "next": "%s"}' % PAGE_TWO.encode()
+    second_page = b'{"items": [{"id": "A-2"}], "next": null}'
+    pages = {START: first_page, PAGE_TWO: second_page}
+    items = list(_connector(pages).read_incremental(None))
+    assert [item.envelope.source_uri for item in items if isinstance(item, ReadResult)] == [
+        START,
+        PAGE_TWO,
+    ]
+    resumed = list(_connector(pages).read_incremental(PAGE_TWO))
+    assert [item.envelope.source_uri for item in resumed if isinstance(item, ReadResult)] == [
+        PAGE_TWO
+    ]
+    assert list(_connector(pages).read_incremental(DONE)) == []
+
+
+def test_a_private_address_is_refused_before_any_request() -> None:
+    calls: list[str] = []
+    connector = RestApiConnector(
+        "https://internal.test/admin",
+        acl_principals=ACL,
+        load_id="load-1",
+        ingested_at=INGESTED,
+        resolve=_resolve,
+        transport=_recorder(calls),
+    )
+    error = next(iter(connector.read_incremental(None)))
+    assert isinstance(error, RecordError)
+    assert "private or reserved" in error.error
+    assert calls == []
+
+
+def test_a_cloud_metadata_address_is_refused() -> None:
+    calls: list[str] = []
+    connector = RestApiConnector(
+        "https://metadata.test/latest/meta-data",
+        acl_principals=ACL,
+        load_id="load-1",
+        ingested_at=INGESTED,
+        resolve=_resolve,
+        transport=_recorder(calls),
+    )
+    error = next(iter(connector.read_incremental(None)))
+    assert isinstance(error, RecordError)
+    assert calls == []
+
+
+def test_a_non_http_scheme_is_refused() -> None:
+    with pytest.raises(BlockedUrlError, match="scheme 'file'"):
+        guard_url("file:///etc/passwd", _resolve)
+
+
+def test_a_url_without_a_host_is_refused() -> None:
+    with pytest.raises(BlockedUrlError, match="no host"):
+        guard_url("https:///items", _resolve)
+
+
+@pytest.mark.parametrize(
+    ("address", "blocked"),
+    [
+        ("127.0.0.1", True),
+        ("::1", True),
+        ("::ffff:127.0.0.1", True),
+        ("10.1.2.3", True),
+        ("172.16.0.1", True),
+        ("192.168.1.1", True),
+        ("169.254.169.254", True),
+        ("0.0.0.0", True),  # noqa: S104 - an unspecified address, which the guard must refuse
+        ("224.0.0.1", True),
+        ("93.184.216.34", False),
+    ],
+)
+def test_the_guard_blocks_non_public_addresses_and_allows_public_ones(
+    address: str, blocked: bool
+) -> None:
+    def resolve(host: str) -> list[str]:
+        return [address]
+
+    if blocked:
+        with pytest.raises(BlockedUrlError):
+            guard_url("https://example.test/", resolve)
+    else:
+        guard_url("https://example.test/", resolve)
+
+
+def test_a_redirect_is_refused_even_to_a_public_address() -> None:
+    request = urllib.request.Request("https://api.partner.test/items")
+    with pytest.raises(BlockedUrlError, match="redirect"):
+        _NoRedirect().redirect_request(
+            request, None, 302, "Found", {}, "https://api.partner.test/elsewhere"
+        )
+
+
+def test_invalid_json_stops_the_stream_with_a_dead_letter() -> None:
+    items = list(_connector({START: b"{oops"}).read_incremental(None))
+    assert len(items) == 1
+    error = items[0]
+    assert isinstance(error, RecordError)
+    assert error.error.startswith("invalid JSON")
+    assert error.cursor == START
+
+
+def test_a_page_without_an_items_list_is_dead_lettered() -> None:
+    error = next(iter(_connector({START: b'{"data": []}'}).read_incremental(None)))
+    assert isinstance(error, RecordError)
+    assert "no items list" in error.error
+
+
+def test_a_transport_failure_is_dead_lettered_with_the_url() -> None:
+    error = next(iter(_connector({}).read_incremental(None)))
+    assert isinstance(error, RecordError)
+    assert error.source_uri == START
+
+
+def test_an_empty_acl_is_refused_at_construction() -> None:
+    with pytest.raises(ValueError, match="acl_principals"):
+        RestApiConnector(START, acl_principals=(), load_id="load-1", ingested_at=INGESTED)
