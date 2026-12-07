@@ -13,8 +13,12 @@ Check 3 keeps its cursors and dead letters in memory, so no demo cursor is left 
 Its new version stays in raw.manifest, because versions are kept by design: each run adds one
 stamped version of orders.csv.
 
-The fixtures are synthetic. Nothing here opens a network connection: the REST and SharePoint
-connectors read mock pages from the fixture folder, and the SSRF guard still resolves each host.
+The S3 sample objects are uploaded to the bucket under demo/ only when missing, so later runs upload
+nothing. Documents are converted with Docling (its models download on first use).
+
+The fixtures are synthetic. Nothing here opens a network connection other than the local S3
+endpoint: the REST and SharePoint connectors read mock pages from the fixture folder, and the SSRF
+guard still resolves each host.
 """
 
 from __future__ import annotations
@@ -24,28 +28,36 @@ import random
 import shutil
 import sys
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
+
+import boto3  # type: ignore[import-untyped]  # boto3 ships no type hints
+from botocore.config import Config  # type: ignore[import-untyped]  # no stubs
 
 from ct_dataplane.connector import Connector
+from ct_dataplane.connectors.documents import Converter, DoclingConverter, DocumentsConnector
 from ct_dataplane.connectors.erpnext import ErpnextConnector
 from ct_dataplane.connectors.gleif import GleifConnector
 from ct_dataplane.connectors.local_files import LocalFilesConnector
 from ct_dataplane.connectors.mysql_mariadb import MysqlMariadbConnector
 from ct_dataplane.connectors.postgres_cdc import PostgresCdcConnector
 from ct_dataplane.connectors.rest_api import RestApiConnector
+from ct_dataplane.connectors.s3 import Boto3Store, ObjectStore, S3Connector, StoredObject
 from ct_dataplane.connectors.sharepoint import SharepointConnector
 from ct_dataplane.connectors.tabular import TabularConnector
 from ct_dataplane.connectors.xes_ocel import XesOcelConnector
 from ct_dataplane.cursor import CursorStore, InMemoryCursorStore, SqlCursorStore
 from ct_dataplane.db import REPO_ROOT, connect, settings
 from ct_dataplane.dead_letter import DeadLetterSink, InMemoryDeadLetters, SqlDeadLetters
+from ct_dataplane.envelope import sha256_hex
 from ct_dataplane.pg import PgExecutor
 from ct_dataplane.runner import EnvelopeSink, RunSummary, run_incremental
 from ct_dataplane.sinks import SqlEnvelopeSink
 
 FIXTURES = REPO_ROOT / "tests" / "fixtures"
+DEMO_PREFIX = "demo/"
 REST_START = "https://api.partner.test/items?page=1"
 SHAREPOINT_START = "https://graph.partner.test/v1.0/drives/b-syn/root/delta"
 DEMO_HOSTS: dict[str, list[str]] = {
@@ -67,6 +79,40 @@ PROCUREMENT = ("group:procurement",)
 PARTNER = ("group:partner-feed",)
 
 
+class FolderObjectStore:
+    """An ObjectStore over one local folder: the offline stand-in for the bucket."""
+
+    def __init__(self, root: Path) -> None:
+        self._root = root
+
+    def listing(self) -> list[StoredObject]:
+        found = []
+        for path in sorted(self._root.iterdir()):
+            if path.is_file():
+                data = path.read_bytes()
+                found.append(
+                    StoredObject(
+                        key=path.name,
+                        etag=sha256_hex(data),
+                        last_modified_ns=path.stat().st_mtime_ns,
+                    )
+                )
+        return found
+
+    def read(self, key: str) -> bytes:
+        return (self._root / key).read_bytes()
+
+    def location(self, key: str) -> str:
+        return f"folder://{key}"
+
+
+class FixtureConverter:
+    """The offline converter: a fixed line of text per PDF or DOCX, so no model is needed."""
+
+    def to_text(self, data: bytes, suffix: str) -> str:
+        return f"converted {suffix} text ({len(data)} bytes)\n"
+
+
 def _resolve(host: str) -> list[str]:
     if host not in DEMO_HOSTS:
         raise OSError(f"the demo has no address for {host}")
@@ -86,8 +132,15 @@ def _graph_transport(url: str) -> bytes:
     return json.dumps({"value": [], "@odata.deltaLink": url}).encode("utf-8")
 
 
-def build_connectors(fixtures: Path, *, load_id: str, ingested_at: datetime) -> list[Connector]:
-    """One connector per source type built in Phase 1. s3 and documents wait for approval."""
+def build_connectors(
+    fixtures: Path,
+    *,
+    load_id: str,
+    ingested_at: datetime,
+    store: ObjectStore,
+    converter: Converter,
+) -> list[Connector]:
+    """One connector per source type built in Phase 1, in the order the demo reports them."""
     return [
         TabularConnector(
             fixtures / "tabular",
@@ -152,7 +205,49 @@ def build_connectors(fixtures: Path, *, load_id: str, ingested_at: datetime) -> 
             resolve=_resolve,
             transport=_graph_transport,
         ),
+        S3Connector(
+            store,
+            acl_principals=FINANCE,
+            load_id=load_id,
+            ingested_at=ingested_at,
+        ),
+        DocumentsConnector(
+            fixtures / "documents",
+            converter=converter,
+            acl_principals=FINANCE,
+            load_id=load_id,
+            ingested_at=ingested_at,
+        ),
     ]
+
+
+def seed_objects(store: Boto3Store, folder: Path) -> tuple[list[str], list[str]]:
+    """Upload each sample object not yet in the bucket. Returns (uploaded, already present)."""
+    present = {obj.key for obj in store.listing()}
+    uploaded: list[str] = []
+    already: list[str] = []
+    for path in sorted(folder.iterdir()):
+        if not path.is_file():
+            continue
+        key = f"{DEMO_PREFIX}{path.name}"
+        if key in present:
+            already.append(key)
+            continue
+        store.put(key, path.read_bytes())
+        uploaded.append(key)
+    return uploaded, already
+
+
+def _s3_store(values: Mapping[str, str]) -> Boto3Store:
+    client: Any = boto3.client(
+        "s3",
+        endpoint_url=values["S3_ENDPOINT"],
+        aws_access_key_id=values["S3_ACCESS_KEY"],
+        aws_secret_access_key=values["S3_SECRET_KEY"],
+        region_name="us-east-1",
+        config=Config(s3={"addressing_style": "path"}),
+    )
+    return Boto3Store(client, bucket=values["S3_BUCKET"], prefix=DEMO_PREFIX)
 
 
 def run_pass(
@@ -221,18 +316,35 @@ def _print_pass(title: str, summaries: dict[str, RunSummary]) -> None:
 def main() -> int:
     now = datetime.now(UTC)
     stamp = now.strftime("%Y%m%dT%H%M%SZ")
-    with connect(settings()) as conn:
+    values = settings()
+    s3 = _s3_store(values)
+    uploaded, already = seed_objects(s3, FIXTURES / "s3" / "objects")
+    print(f"S3 sample objects: {len(uploaded)} uploaded, {len(already)} already in {DEMO_PREFIX}")
+    converter = DoclingConverter()
+    with connect(values) as conn:
         db = PgExecutor(conn)
         sink = SqlEnvelopeSink(db)
         first = run_pass(
-            build_connectors(FIXTURES, load_id=f"demo-{stamp}-first", ingested_at=now),
+            build_connectors(
+                FIXTURES,
+                load_id=f"demo-{stamp}-first",
+                ingested_at=now,
+                store=s3,
+                converter=converter,
+            ),
             load_id=f"demo-{stamp}-first",
             sink=sink,
             cursors=SqlCursorStore(db),
             dead_letters=SqlDeadLetters(db),
         )
         again = run_pass(
-            build_connectors(FIXTURES, load_id=f"demo-{stamp}-again", ingested_at=now),
+            build_connectors(
+                FIXTURES,
+                load_id=f"demo-{stamp}-again",
+                ingested_at=now,
+                store=s3,
+                converter=converter,
+            ),
             load_id=f"demo-{stamp}-again",
             sink=sink,
             cursors=InMemoryCursorStore(),
