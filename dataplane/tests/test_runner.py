@@ -69,7 +69,12 @@ class FlakySink:
         if self.failures.get(env.source_uri, 0) > 0:
             self.failures[env.source_uri] -= 1
             raise OSError("db busy")
-        if any(e.content_hash == env.content_hash for e in self.accepted):
+        # The real sink (sinks.py) calls a version a duplicate only when this location already holds
+        # this content. The same bytes at another location are a new version.
+        if any(
+            e.source_uri == env.source_uri and e.content_hash == env.content_hash
+            for e in self.accepted
+        ):
             return False
         self.accepted.append(env)
         return True
@@ -178,7 +183,7 @@ def test_a_saved_cursor_is_the_resume_point() -> None:
     assert [e.source_uri for e in sink.accepted] == ["u3"]
 
 
-def test_identical_content_at_another_location_is_counted_as_a_duplicate() -> None:
+def test_identical_content_at_another_location_is_a_new_version() -> None:
     connector = FakeConnector(
         [envelope("u1", content="same bytes"), envelope("u2", content="same bytes")]
     )
@@ -186,5 +191,18 @@ def test_identical_content_at_another_location_is_counted_as_a_duplicate() -> No
 
     summary = run(connector, sink, cursors, dead)
 
-    assert summary.new == 1
+    assert summary.new == 2
+    assert summary.duplicate == 0
+
+
+def test_the_same_content_at_the_same_location_is_a_duplicate() -> None:
+    connector = FakeConnector([envelope("u1", content="same bytes")])
+    sink, cursors, dead = FlakySink(), InMemoryCursorStore(), InMemoryDeadLetters()
+    run(connector, sink, cursors, dead)
+
+    # A fresh cursor store: the rerun must read the record again and let the sink call it a repeat.
+    again = FakeConnector([envelope("u1", content="same bytes")])
+    summary = run(again, sink, InMemoryCursorStore(), dead)
+
+    assert summary.new == 0
     assert summary.duplicate == 1

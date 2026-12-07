@@ -65,7 +65,7 @@ Run these in order after a clean `make env`. Paste the output into the PR descri
 | --- | --- | --- |
 | Stack up | `make up` | exits 0 with the "up:" line printed |
 | Stack smoke | `make smoke` | all tests pass (schemas, extensions, ERPNext ping and login, open-foundry `__typename` with a token and a refusal without, `ct-raw` bucket, compose names documented, catalog) |
-| Catalog | `uv run pytest -q tests/smoke/test_catalog_live.py` | 3 passed |
+| Catalog | `uv run pytest -q tests/smoke/test_catalog_live.py` | 4 passed |
 | Python | `make test-py` | all pass; coverage at least 85% |
 | Infra | `uv run pytest -q tests/infra` | all pass |
 | Lint | `make lint` | ruff, ruff format, mypy and ESLint clean |
@@ -74,6 +74,11 @@ Run these in order after a clean `make env`. Paste the output into the PR descri
 
 CI runs `core` and `erp` only (ADR-9). The `foundry` profile is verified locally by `make up` and
 `make smoke`.
+
+Status, 2026-12-08, local stack with every profile up: `make smoke` 16 passed; catalog 4 passed;
+`tests/infra` 16 passed; `pre-commit run --all-files` all hooks passed; a second `make env` left
+`.env` unchanged; a second `make db-migrate` changed nothing. The catalog count above was 3 and
+is 4 now. CI for the Phase 1 head runs on the `integration` workflow.
 
 ## Projection probe (task 0.13)
 

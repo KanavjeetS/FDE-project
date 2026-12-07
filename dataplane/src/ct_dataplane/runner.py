@@ -9,8 +9,9 @@ One run reads a connector from its saved cursor and handles each item in order:
   dead-lettered with its attempt count;
 - after every handled item the cursor is checkpointed, so a crash resumes at the next item.
 
-Nothing before the saved cursor is read again. Identical content at another location is
-counted as a duplicate by the sink (exact de-duplication, DESIGN section 11); it is never deleted.
+Nothing before the saved cursor is read again. The sink reports a duplicate only when the same
+location already holds the same content. Identical content at another location is a new version
+that shares its content row (exact de-duplication, DESIGN section 11); nothing is deleted.
 """
 
 from __future__ import annotations
