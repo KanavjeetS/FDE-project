@@ -324,8 +324,8 @@ SharePoint connector.
 
 ## ADR-13 — Triage decisions: back-dated rows, deletions, REST and XES fidelity, timestamp flags, cursor secrets, embeddings
 
-**Status:** Accepted, 8 Dec 2026, under the owner's delegation (ADR-11). Item 8 stays open until
-the owner approves an embedding model.
+**Status:** Accepted, 8 Dec 2026, under the owner's delegation (ADR-11). Item 8: the embedding model
+is approved; the threshold is not set and waits for calibration.
 
 **Context.** The review of the data-plane code (7 Dec 2026) raised design items that the code
 could not settle alone. Each decision below states what the code does now, and what it does not do.
@@ -360,12 +360,17 @@ could not settle alone. Each decision below states what the code does now, and w
    This replaces the `pre_1990` rule, which did not match DESIGN.
 7. **Near-duplicate links.** A pair is linked only when its numbers and dates match
    (`dedup.py`, implemented). Linked items are never merged. This is ADR-10 gap 6.
-8. **Embedding threshold (open).** Not set. No embedding model is approved, and the 0.97 figure in
-   DESIGN §11 was measured on embeddings, not MinHash. Phase 1 links on MinHash with the numeric
-   guard only. The owner must approve an embedding model before Phase 8 sets a threshold.
+8. **Embedding model (approved) and threshold (open).** The approved model is
+   `BAAI/bge-small-en-v1.5`: MIT licence (upstream BAAI), English, about 133 MB of weights, and it
+   runs locally on CPU with no paid service. The embedding dimension (expected 384) and parameter
+   count (about 33M) are to be confirmed from the model's `config.json` when it is pinned. Adoption
+   needs the revision hash pinned and the weights downloaded with your approval, both in Phase 8.
+   The 0.97 figure in DESIGN §11 was measured on other embeddings, so it is not carried over. The
+   threshold is set in a later ADR (D3), calibrated on the planted near-duplicates and the hard
+   negatives in DESIGN §11. Until then, Phase 1 links on MinHash with the numeric guard only.
 
 **Consequences.** The DQ report flags more dates: every pre-2018 date, not only pre-1990 ones.
 `ts_quality` values change from `pre_1990` to `pre_2018` and `future`. The REST connector reads the
 whole API on each run. Resets are documented in RUNBOOK. Still open: ADR-12's SharePoint item, and
-item 8 above.
+the embedding threshold (item 8).
 

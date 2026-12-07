@@ -7,7 +7,8 @@ Near-duplicate: a MinHash estimate of the Jaccard similarity of word 3-grams. A 
 THRESHOLD is linked, never merged. The link is only made when the pair also has the same numbers
 and dates (the hard-negative guard): "net 30 days" and "net 60 days" are different facts however
 similar the rest of the text is, and so are two different dates. The embedding threshold (0.97)
-is not implemented here; it needs an embedding model, which is not yet approved (D3, D4).
+is not implemented here. It needs an embedding model: BAAI/bge-small-en-v1.5 is approved
+(ADR-13, item 8) but not wired, and its threshold is set by calibration (D3).
 """
 
 from __future__ import annotations

@@ -205,4 +205,5 @@ Things to know:
 - **`ts_quality` flags:** `pre_2018` (before 2018-01-01) and `future` (after the load day). Values are
   kept as written and are flagged, never corrected.
 - **Embedding near-duplicates are not built.** Linking uses MinHash with the numbers-and-dates guard
-  only. No embedding threshold is set until an embedding model is approved (ADR-13, item 8).
+  only. The embedding model `BAAI/bge-small-en-v1.5` is approved (ADR-13, item 8). It is not wired yet, and
+no embedding threshold is set until it is calibrated (D3).
