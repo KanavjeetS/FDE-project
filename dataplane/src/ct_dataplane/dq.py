@@ -1,14 +1,14 @@
 """The data-quality report, pure part (Phase 1, task 1.7; DESIGN sections 4 and 11).
 
 The report flags and links; it never changes a value. A date of 26 Jan 1948 stays as the source
-wrote it, with ts_quality = "pre_1990" beside it (CLAUDE.md: "Keep the dirt").
+wrote it, with ts_quality = "pre_2018" beside it (CLAUDE.md: "Keep the dirt").
 
 Checked here: versions per source, exact duplicates (one content hash at several locations),
-near-duplicate links (MinHash with the numeric guard from dedup.py), dates before 1990, tied
-timestamps (events that share a time within one XES case or on one OCEL object), dead letters per
-connector, and versions stored without an ACL. A tie is flagged, never reordered. Value mismatches
-need the typed stg tables, which come with the BPI loader (Phase 3). The HTML lists them as not
-checked rather than implying they passed.
+near-duplicate links (MinHash with the numeric guard from dedup.py), dates before 2018 or after
+load, tied timestamps (events that share a time within one XES case or on one OCEL object), dead
+letters per connector, and versions stored without an ACL. A tie is flagged, never reordered.
+Value mismatches need the typed stg tables, which come with the BPI loader (Phase 3). The HTML
+lists them as not checked rather than implying they passed.
 """
 
 from __future__ import annotations
@@ -17,13 +17,14 @@ import html
 import re
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 
 from ct_dataplane.cursor import SqlExecutor
 from ct_dataplane.dedup import near_duplicate_links
 
-PRE_1990 = "pre_1990"
-CUTOFF = date(1990, 1, 1)
+PRE_2018 = "pre_2018"
+FUTURE = "future"
+CUTOFF = date(2018, 1, 1)
 NOT_CHECKED = ("Value mismatches (needs the typed stg tables, Phase 3)",)
 _DATE = re.compile(
     r"(\d{4})-(\d{2})-(\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?"
@@ -38,8 +39,8 @@ _CSS = (
 )
 _MANIFESTS_SQL = (
     "SELECT m.manifest_id, m.source_system, m.source_uri, m.content_hash, m.payload, "
-    "(SELECT count(*) FROM raw.manifest_acl AS a WHERE a.manifest_id = m.manifest_id) "
-    "FROM raw.manifest AS m ORDER BY m.manifest_id"
+    "(SELECT count(*) FROM raw.manifest_acl AS a WHERE a.manifest_id = m.manifest_id), "
+    "m.ingested_at FROM raw.manifest AS m ORDER BY m.manifest_id"
 )
 _DEAD_LETTERS_SQL = (
     "SELECT connector, count(*) FROM ops.dead_letter GROUP BY connector ORDER BY connector"
@@ -56,6 +57,7 @@ class ManifestRow:
     content_hash: str
     acl_count: int
     payload: Mapping[str, object] | None
+    loaded_on: date | None = None
 
 
 @dataclass(frozen=True)
@@ -150,20 +152,25 @@ def _as_date(text: str) -> date | None:
         return None
 
 
-def date_flags(payload: object, location: str) -> tuple[DateFlag, ...]:
-    """Dates before 1990 in a payload. Each is flagged and kept exactly as written."""
+def date_flags(
+    payload: object, location: str, loaded_on: date | None = None
+) -> tuple[DateFlag, ...]:
+    """Dates before 2018, and dates after the load day, in a payload (DESIGN §4, DQ1).
+
+    Each is flagged and kept exactly as written. A future date is only known when the load day is.
+    """
     flags: list[DateFlag] = []
     for path, text in _walk(payload):
         found = _as_date(text)
-        if found is not None and found < CUTOFF:
-            flags.append(
-                DateFlag(
-                    location=location,
-                    path=path,
-                    value=text.strip(),
-                    ts_quality=PRE_1990,
-                )
-            )
+        if found is None:
+            continue
+        if found < CUTOFF:
+            quality = PRE_2018
+        elif loaded_on is not None and found > loaded_on:
+            quality = FUTURE
+        else:
+            continue
+        flags.append(DateFlag(location=location, path=path, value=text.strip(), ts_quality=quality))
     return tuple(flags)
 
 
@@ -257,7 +264,9 @@ def build_report(data: DqInput) -> DqReport:
         # Identical content is already an exact group; it is not reported a second time here.
         if left.content_hash != right.content_hash:
             near.append(NearLink(left=_label(left), right=_label(right)))
-    flags = tuple(flag for row in manifests for flag in date_flags(row.payload, _label(row)))
+    flags = tuple(
+        flag for row in manifests for flag in date_flags(row.payload, _label(row), row.loaded_on)
+    )
     ties = tuple(flag for row in manifests for flag in tie_flags(row.payload, _label(row)))
     return DqReport(
         sources=_source_counts(manifests),
@@ -276,7 +285,8 @@ def headline(report: DqReport) -> list[str]:
         f"Versions: {versions} across {len(report.sources)} sources",
         f"Exact duplicate groups: {len(report.exact_groups)}",
         f"Near-duplicate links: {len(report.near_links)}",
-        f"Dates before 1990 flagged (ts_quality = {PRE_1990}): {len(report.date_flags)}",
+        f"Dates before 2018 or after load flagged (ts_quality = {PRE_2018} or {FUTURE}): "
+        f"{len(report.date_flags)}",
         f"Tied timestamp groups: {len(report.tie_flags)}",
         f"Dead letters: {dead}",
     ]
@@ -386,6 +396,7 @@ def load_input(db: SqlExecutor) -> DqInput:
             content_hash=_text(row[3]),
             payload=row[4] if isinstance(row[4], Mapping) else None,
             acl_count=_int(row[5]),
+            loaded_on=row[6].date() if isinstance(row[6], datetime) else None,
         )
         for row in db.execute(_MANIFESTS_SQL, ())
     )

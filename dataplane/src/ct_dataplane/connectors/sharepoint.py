@@ -129,6 +129,11 @@ class SharepointConnector:
                 source_uri=f"sharepoint item {index}", error="item has no id", cursor=cursor
             )
         uri = f"sharepoint/{item_id}"
+        if "@removed" in entry:
+            # Deletions are recorded, never applied: stored versions are kept (ADR-11, append-only).
+            return RecordError(
+                source_uri=uri, error="removed at source; stored versions are kept", cursor=cursor
+            )
         principals = _principals(entry)
         if not principals:
             error = "item has no readable permissions; the ACL cannot be kept"

@@ -115,7 +115,12 @@ def test_next_links_are_followed_and_a_rerun_resumes_at_the_cursor() -> None:
     assert [item.envelope.source_uri for item in resumed if isinstance(item, ReadResult)] == [
         PAGE_TWO
     ]
-    assert list(_connector(pages).read_incremental(DONE)) == []
+    # DONE is caught up, not finished for good: a rerun starts again at the first page.
+    restarted = list(_connector(pages).read_incremental(DONE))
+    assert [item.envelope.source_uri for item in restarted if isinstance(item, ReadResult)] == [
+        START,
+        PAGE_TWO,
+    ]
 
 
 def test_a_private_address_is_refused_before_any_request() -> None:

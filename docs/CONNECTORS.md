@@ -43,6 +43,9 @@ Rules every connector follows:
    location (ADR-12): the source's current ACL decides who can see a location, and an older
    envelope cannot widen it.
 7. **Guard outbound calls.** The REST connector refuses private and link-local addresses (SSRF guard).
+8. **Deletions and back-dated rows (ADR-13).** A source deletion is a dead letter; stored versions are
+   kept. A row behind the saved cursor is read only after the connector's `ops.cursor` row is reset.
+   A REST `DONE` cursor makes the next run start again at the first page.
 
 Tables the protocol uses (Phase 1 migrations): `raw.manifest`, `stg.*`, `ops.cursor`, `ops.dead_letter`.
 

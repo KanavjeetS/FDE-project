@@ -44,10 +44,32 @@ def test_an_xes_log_becomes_its_traces_and_events(tmp_path: Path) -> None:
     assert xes.envelope.payload["traces"] == [
         {
             "case_id": "PO-1001",
+            "attributes": {"concept:name": "PO-1001"},
             "events": [
-                {"activity": "Create Purchase Order", "timestamp": "2026-11-02T09:00:00.000+00:00"},
-                {"activity": "Receive Goods", "timestamp": "2026-11-09T14:30:00.000+00:00"},
-                {"activity": "Confirm Receipt", "timestamp": "2026-11-09T14:30:00.000+00:00"},
+                {
+                    "activity": "Create Purchase Order",
+                    "timestamp": "2026-11-02T09:00:00.000+00:00",
+                    "attributes": {
+                        "concept:name": "Create Purchase Order",
+                        "time:timestamp": "2026-11-02T09:00:00.000+00:00",
+                    },
+                },
+                {
+                    "activity": "Receive Goods",
+                    "timestamp": "2026-11-09T14:30:00.000+00:00",
+                    "attributes": {
+                        "concept:name": "Receive Goods",
+                        "time:timestamp": "2026-11-09T14:30:00.000+00:00",
+                    },
+                },
+                {
+                    "activity": "Confirm Receipt",
+                    "timestamp": "2026-11-09T14:30:00.000+00:00",
+                    "attributes": {
+                        "concept:name": "Confirm Receipt",
+                        "time:timestamp": "2026-11-09T14:30:00.000+00:00",
+                    },
+                },
             ],
         }
     ]

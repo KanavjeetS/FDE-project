@@ -11,9 +11,10 @@ gets an entry below. An accepted ADR is changed only by a new ADR that supersede
 | ADR-7 | One write path: open-foundry triggers `actions/`, which alone writes to ERPNext | Accepted | 2 Dec 2026 |
 | ADR-8 | Local object storage: SeaweedFS replaces MinIO | Accepted | 2 Dec 2026 |
 | ADR-9 | CI runs integration on the standard GitHub runner | Accepted | 2 Dec 2026 |
-| ADR-10 | Resolutions of the prompt-versus-docs gaps for the data-sources layer | Gaps 1–4 accepted; 5–13 proposed | 3 Dec 2026 |
+| ADR-10 | Resolutions of the prompt-versus-docs gaps for the data-sources layer | Gaps 1–4 accepted; 5–13 decided (table below) | 3 Dec 2026 |
 | ADR-11 | Row-level security and database roles for the data plane | Accepted | 8 Dec 2026 |
 | ADR-12 | Access is per location: a revoked permission reaches every version | Accepted | 8 Dec 2026 |
+| ADR-13 | Triage decisions: back-dated rows, deletions, REST and XES fidelity, timestamp flags, cursor secrets, embeddings | Accepted; embedding threshold open | 8 Dec 2026 |
 
 Build order (not an ADR, recorded for traceability): P2P first. Phases 0–7, then Phase 8
 (knowledge layer), then Phase 9. Decided 2 Dec 2026.
@@ -188,7 +189,8 @@ is approved.
 ## ADR-10 — Resolutions of the prompt-versus-docs gaps for the data-sources layer
 
 **Status:** Gaps 1–4 accepted by the project owner on 3 Dec 2026 (BUILD_PLAN order, ADR-6,
-ADR-8, pinned fork). Gaps 5–13 are proposed and stay open until the owner confirms them.
+ADR-8, pinned fork). Gaps 5–13 decided on 8 Dec 2026 under the owner's delegation (ADR-11): the
+table below gives each outcome. The owner can supersede any of them.
 
 **Context.** A later brief (the "data sources layer" prompt) restates Phase 0 and Phases 1–7
 with different names, numbering and storage. Where it conflicts with `docs/DESIGN.md`,
@@ -203,15 +205,15 @@ ADR supersedes them.
 | 2 | Local S3 is MinIO | SeaweedFS (ADR-8) | Accepted |
 | 3 | Schemas `raw, stg, ont_bridge, kl` | `raw, stg, ont, feat, ops, kl` (DESIGN §4); `ont` is the system of record (ADR-6) | Accepted |
 | 4 | open-foundry patches in Phase 6, after the data work | BUILD_PLAN order: patches and bridge in Phase 2, loader in Phase 3; the brief's Phases 1–5 map to BUILD_PLAN Phase 1 sub-gates | Accepted |
-| 5 | Four provenance classes | Add the fifth class `planted` (trainer only, DESIGN §4); CI checks every column against `ont.property` | Proposed |
-| 6 | Link chunks at embedding similarity ≥ 0.97 | Link only, never collapse. Add a numbers-and-dates signature check before any link, because 0.97 alone merged 1,982 of 2,000 hard negatives (DESIGN §11) | Proposed |
-| 7 | Gate 0 needs CI green with open-foundry `/graphql` | ADR-9: CI runs `core` and `erp`; open-foundry checks run locally and go in the PR | Proposed |
-| 8 | Makefile targets `ingest-demo dq-report bridge reset` | Add as stubs that say which phase builds them; keep `reset-db` and `reset-learner` | Proposed |
-| 9 | "Write the code yourself" | `CLAUDE.md` model routing: Opus plans and reviews, Haiku codes, Sonnet wires, reviews are separate | Proposed |
-| 10 | One `phase-N` branch per phase | `CLAUDE.md`: one feature per branch, one PR per phase built from feature branches | Proposed |
-| 11 | `postgres_cdc` via logical replication | Add `wal_level=logical` when the CDC connector lands (Phase 4); watermark fallback first | Proposed |
+| 5 | Four provenance classes | Add the fifth class `planted` (trainer only, DESIGN §4); CI checks every column against `ont.property` | Accepted 8 Dec 2026. The CI check comes with the Phase 2 ontology load |
+| 6 | Link chunks at embedding similarity ≥ 0.97 | Link only, never collapse. Add a numbers-and-dates signature check before any link, because 0.97 alone merged 1,982 of 2,000 hard negatives (DESIGN §11) | Accepted 8 Dec 2026. The numbers-and-dates guard is implemented in `dedup.py`. The embedding threshold is open (ADR-13, item 8) |
+| 7 | Gate 0 needs CI green with open-foundry `/graphql` | ADR-9: CI runs `core` and `erp`; open-foundry checks run locally and go in the PR | Accepted 8 Dec 2026 (ADR-9) |
+| 8 | Makefile targets `ingest-demo dq-report bridge reset` | Add as stubs that say which phase builds them; keep `reset-db` and `reset-learner` | Accepted and implemented. `bridge`, `reset` and `reset-learner` stop with the phase that builds them |
+| 9 | "Write the code yourself" | `CLAUDE.md` model routing: Opus plans and reviews, Haiku codes, Sonnet wires, reviews are separate | Accepted 8 Dec 2026, as the owner's model routing rule |
+| 10 | One `phase-N` branch per phase | `CLAUDE.md`: one feature per branch, one PR per phase built from feature branches | Accepted with a change, 8 Dec 2026: one `phase-N` branch per phase, pushed to main after the local tests pass, no PR per change (the owner's standing instruction). `CLAUDE.md` still says one PR per phase; update it when the owner confirms |
+| 11 | `postgres_cdc` via logical replication | Add `wal_level=logical` when the CDC connector lands (Phase 4); watermark fallback first | Accepted 8 Dec 2026. Logical replication lands in Phase 4 |
 | 12 | `make env` sets up `.env` | `make env` adds keys missing from an existing `.env`, clears comments that leaked into values, and never overwrites a real value | Implemented in Phase 0 |
-| 13 | Target layout | `CLAUDE.md` layout, plus `dataplane/quality/` and `dataplane/cli.py` | Proposed |
+| 13 | Target layout | `CLAUDE.md` layout, plus `dataplane/quality/` and `dataplane/cli.py` | Accepted 8 Dec 2026 as the target. Each is created when its first file is needed |
 
 **Findings recorded during Phase 0 (not in the brief).**
 
@@ -317,4 +319,53 @@ version, so the old versions kept the wider set.
 at once, and each change is audited. A permission change that the source does not report as a
 change to an item stays invisible until the item is read again. That is an open item for the
 SharePoint connector.
+
+---
+
+## ADR-13 — Triage decisions: back-dated rows, deletions, REST and XES fidelity, timestamp flags, cursor secrets, embeddings
+
+**Status:** Accepted, 8 Dec 2026, under the owner's delegation (ADR-11). Item 8 stays open until
+the owner approves an embedding model.
+
+**Context.** The review of the data-plane code (7 Dec 2026) raised design items that the code
+could not settle alone. Each decision below states what the code does now, and what it does not do.
+
+**Decisions.**
+
+1. **Back-dated rows and old timestamps.** Phase 1 does not look back. A row or file whose timestamp
+   is behind the saved cursor is not read on the next run. To pick one up, the operator resets that
+   connector's row in `ops.cursor` and reruns. The sink skips content already stored, so the rerun
+   adds only what is new. Phase 4 adds a configurable lookback for the scheduled runs. Accepted
+   risk: a back-dated item stays missed until a reset. S3 `LastModified` has one-second precision;
+   the same reset covers it.
+2. **SharePoint deletions and cursor-only pages.** A delta entry marked `@removed` is recorded as a
+   dead letter with the reason "removed at source; stored versions are kept". Nothing is removed,
+   because stored versions are append-only (ADR-11). A page with a delta link and no items does not
+   move the saved cursor, so the next run reads that page again; the sink skips the duplicates. No
+   data is lost. The ADR-12 item stays open: a permission change with no change to the item is seen
+   only when the item is read again.
+3. **REST DONE.** DONE means caught up, not finished. The next run starts again at the first page,
+   so items added later are read. Each run reads the whole API, and unchanged items are duplicates.
+   A modified-since filter is a Phase 4 optimisation, if the API offers one.
+4. **XES attributes.** Every event and trace attribute is kept in the payload, as text, and list
+   attributes as lists. Types (date, int) are kept as written. Typed columns come with the Phase 3
+   `stg` tables.
+5. **Secrets in the saved cursor.** The cursor keeps the full next-page URL, because a rerun needs
+   it to resume. Controls: `ops` is not granted to `ct_reader` (checked in `test_security_live.py`);
+   URLs are redacted in `source_uri`, dead letters and the DQ report; a token-bearing URL is never
+   logged. Accepted residual risk: a database owner can read a saved URL. When authenticated
+   connectors are wired, the cursor keeps only an opaque page reference, or is encrypted.
+6. **Timestamp quality (DQ1).** Follows DESIGN §4: `pre_2018` for dates before 2018-01-01, and
+   `future` for dates after the load day. Tied timestamps are unchanged. Values are kept as written.
+   This replaces the `pre_1990` rule, which did not match DESIGN.
+7. **Near-duplicate links.** A pair is linked only when its numbers and dates match
+   (`dedup.py`, implemented). Linked items are never merged. This is ADR-10 gap 6.
+8. **Embedding threshold (open).** Not set. No embedding model is approved, and the 0.97 figure in
+   DESIGN §11 was measured on embeddings, not MinHash. Phase 1 links on MinHash with the numeric
+   guard only. The owner must approve an embedding model before Phase 8 sets a threshold.
+
+**Consequences.** The DQ report flags more dates: every pre-2018 date, not only pre-1990 ones.
+`ts_quality` values change from `pre_1990` to `pre_2018` and `future`. The REST connector reads the
+whole API on each run. Resets are documented in RUNBOOK. Still open: ADR-12's SharePoint item, and
+item 8 above.
 

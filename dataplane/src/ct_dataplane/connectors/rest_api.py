@@ -231,9 +231,9 @@ class RestApiConnector:
         return [self._start_url]
 
     def read_incremental(self, cursor: str | None) -> Iterator[Item]:
-        url = self._start_url if cursor is None else cursor
-        if url == DONE:
-            return
+        # DONE means caught up, not finished for good: the next run starts again at the first page,
+        # so items added to the API later are read. The sink skips what is already stored.
+        url = self._start_url if cursor in (None, DONE) else cursor
         while True:
             item = self._page(url)
             yield item

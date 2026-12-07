@@ -142,7 +142,7 @@ Needs `make up-core` (Postgres and SeaweedFS). Settings come from `.env`; S3 key
   in `ops.cursor`. The second pass reads every fixture again and must add 0 rows. The changed copy
   of `tabular/orders.csv` must add exactly 1 version.
 - `make dq-report` writes `build/dq-report.html`: version counts by source, exact duplicate groups,
-  near-duplicate links, dates before 1990 (`ts_quality = pre_1990`), tied timestamps (events that share a
+  near-duplicate links, dates before 2018 and after the load day (`ts_quality = pre_2018` or `future`), tied timestamps (events that share a
   time within one XES case or on one OCEL object; flagged, never reordered), and dead letters. Value
   mismatches are listed as not checked until Phase 3.
 - `make test-py` and `make lint` run offline. Coverage must stay at or above 85%.
@@ -191,3 +191,18 @@ Things to know:
   the permissions. A replay cannot grant back a revoked principal.
 - Every grant and revocation is written to `raw.acl_audit`.
 - `make db-migrate` is idempotent. Run it twice and the second run changes nothing.
+
+## Data plane: back-dated rows, deletions and resets (ADR-13)
+
+- **Back-dated data is not read by a normal run.** A file or row whose timestamp is behind a
+  connector's saved cursor is skipped. This matters after a bulk copy that keeps old modification
+  times (`cp -p`, unzip). To pick it up: reset that connector's row in `ops.cursor`, then rerun. The
+  sink skips content already stored, so only new content is added. Check the run's counts after it.
+- **A SharePoint deletion is a dead letter**, "removed at source; stored versions are kept". It is
+  not an error to fix. Stored versions stay; deletions never remove history.
+- **REST `DONE` means caught up.** The next run reads the API from the first page again, so new items
+  are picked up and unchanged items are duplicates.
+- **`ts_quality` flags:** `pre_2018` (before 2018-01-01) and `future` (after the load day). Values are
+  kept as written and are flagged, never corrected.
+- **Embedding near-duplicates are not built.** Linking uses MinHash with the numbers-and-dates guard
+  only. No embedding threshold is set until an embedding model is approved (ADR-13, item 8).

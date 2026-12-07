@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from contextlib import nullcontext
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -28,6 +29,7 @@ from ct_dataplane.dq import (
 
 HASH_A = "a" * 64
 HASH_B = "b" * 64
+LOADED = datetime(2026, 12, 8, 9, 0)
 
 
 def _letters(i: int) -> str:
@@ -74,7 +76,7 @@ def test_the_1948_date_is_flagged_and_kept_as_written() -> None:
             location="tabular:orders.csv",
             path="rows[0].order_date",
             value="1948-01-26",
-            ts_quality="pre_1990",
+            ts_quality="pre_2018",
         ),
     )
 
@@ -85,14 +87,14 @@ def test_the_1948_date_is_flagged_and_kept_as_written() -> None:
         ("1948-01-26", True),
         ("1948-01-26 08:00:00", True),
         ("1948-01-26T08:00:00Z", True),
-        ("1989-12-31", True),
-        ("1990-01-01", False),
+        ("2017-12-31", True),
+        ("2018-01-01", False),
         ("2026-11-02", False),
         ("1948-02-30", False),
         ("PO-1948", False),
     ],
 )
-def test_only_real_dates_before_1990_are_flagged(value: str, flagged: bool) -> None:
+def test_only_real_dates_before_2018_are_flagged(value: str, flagged: bool) -> None:
     assert bool(date_flags(_orders(value), "tabular:orders.csv")) is flagged
 
 
@@ -167,7 +169,7 @@ def test_the_headline_counts_what_the_report_found() -> None:
         "Versions: 2 across 1 sources",
         "Exact duplicate groups: 1",
         "Near-duplicate links: 0",
-        "Dates before 1990 flagged (ts_quality = pre_1990): 2",
+        "Dates before 2018 or after load flagged (ts_quality = pre_2018 or future): 2",
         "Tied timestamp groups: 0",
         "Dead letters: 1",
     ]
@@ -182,8 +184,8 @@ class FakeDb:
         if "ops.dead_letter" in sql:
             return [("tabular", 1)]
         return [
-            (1, "tabular", "orders.csv", HASH_A, {"columns": ["order_id"]}, 2),
-            (2, "s3", "orders.csv", HASH_B, None, 0),
+            (1, "tabular", "orders.csv", HASH_A, {"columns": ["order_id"]}, 2, LOADED),
+            (2, "s3", "orders.csv", HASH_B, None, 0, LOADED),
         ]
 
 
@@ -198,6 +200,7 @@ def test_load_input_reads_versions_acl_counts_and_dead_letters() -> None:
             content_hash=HASH_A,
             acl_count=2,
             payload={"columns": ["order_id"]},
+            loaded_on=LOADED.date(),
         ),
         ManifestRow(
             manifest_id=2,
@@ -206,6 +209,7 @@ def test_load_input_reads_versions_acl_counts_and_dead_letters() -> None:
             content_hash=HASH_B,
             acl_count=0,
             payload=None,
+            loaded_on=LOADED.date(),
         ),
     )
     assert data.dead_letters == (DeadLetterCount("tabular", 1),)
@@ -234,7 +238,10 @@ def test_main_writes_the_html_and_prints_the_headline(
     out = tmp_path / "report.html"
     assert dq_report.main(["--out", str(out)]) == 0
     assert "1948-01-26" in out.read_text(encoding="utf-8")
-    assert "Dates before 1990 flagged (ts_quality = pre_1990): 1" in capsys.readouterr().out
+    assert (
+        "Dates before 2018 or after load flagged (ts_quality = pre_2018 or future): 1"
+        in capsys.readouterr().out
+    )
 
 
 def _xes(*cases: tuple[str, list[tuple[str, str]]]) -> dict[str, object]:
@@ -352,7 +359,7 @@ def test_a_tie_shows_in_the_report_and_the_html_and_is_not_listed_as_unchecked()
 
 
 def test_a_flag_is_a_frozen_value() -> None:
-    flag = DateFlag(location="a:b", path="x", value="1948-01-26", ts_quality="pre_1990")
+    flag = DateFlag(location="a:b", path="x", value="1948-01-26", ts_quality="pre_2018")
     with pytest.raises(AttributeError):
         flag.value = "2026-01-01"  # type: ignore[misc]
     assert NearLink(left="a", right="b") == NearLink("a", "b")

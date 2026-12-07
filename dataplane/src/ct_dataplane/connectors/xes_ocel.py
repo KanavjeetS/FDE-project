@@ -33,6 +33,28 @@ def _attr(element: ET.Element, key: str) -> str | None:
     return None
 
 
+def _attributes(element: ET.Element) -> dict[str, object]:
+    """Every attribute of a trace or event, as written: a string, or a list for a list attribute.
+
+    Types (date, int, ...) are kept as text. Typed columns come with stg in Phase 3 (ADR-13).
+    """
+    found: dict[str, object] = {}
+    for child in element:
+        key = child.get("key")
+        if key is None:
+            continue
+        value = child.get("value")
+        if value is not None:
+            found[key] = value
+        else:
+            found[key] = [
+                nested.get("value")
+                for nested in child.iter()
+                if nested is not child and nested.get("value") is not None
+            ]
+    return found
+
+
 def _xes(data: bytes) -> dict[str, object]:
     # The stdlib parser reads local, trusted logs only; defusedxml would be the hardened option.
     root = ET.fromstring(data)  # noqa: S314 - see the import note above
@@ -45,7 +67,7 @@ def _xes(data: bytes) -> dict[str, object]:
         case = _attr(trace, "concept:name")
         if not case:
             raise ValueError("trace without a concept:name case id")
-        events: list[dict[str, str]] = []
+        events: list[dict[str, object]] = []
         for event in trace:
             if _local(event.tag) != "event":
                 continue
@@ -53,8 +75,10 @@ def _xes(data: bytes) -> dict[str, object]:
             timestamp = _attr(event, "time:timestamp")
             if activity is None or timestamp is None:
                 raise ValueError(f"event in case {case} lacks an activity or timestamp")
-            events.append({"activity": activity, "timestamp": timestamp})
-        traces.append({"case_id": case, "events": events})
+            events.append(
+                {"activity": activity, "timestamp": timestamp, "attributes": _attributes(event)}
+            )
+        traces.append({"case_id": case, "attributes": _attributes(trace), "events": events})
     return {"format": "XES", "traces": traces}
 
 

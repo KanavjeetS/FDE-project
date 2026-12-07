@@ -146,6 +146,7 @@ def test_a_reader_cannot_write_or_see_the_operational_and_audit_tables(
     _read_as(transaction, "group:east")
     _denied(transaction, "DELETE FROM raw.manifest WHERE false")
     _denied(transaction, "SELECT count(*) FROM ops.dead_letter")
+    _denied(transaction, "SELECT count(*) FROM ops.cursor")
     _denied(transaction, "SELECT count(*) FROM raw.acl_audit")
     _denied(transaction, "SELECT count(*) FROM raw.location")
     _denied(
