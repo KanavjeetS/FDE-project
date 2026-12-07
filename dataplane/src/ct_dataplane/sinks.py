@@ -7,6 +7,10 @@ statement is atomic even in autocommit mode, so a crash can never leave a versio
 accept() returns True only when a new manifest row was written. A re-run that sees the same content
 at the same location therefore reports nothing new, and a changed file reports exactly one new
 version. The content row is shared by every location that carries the same bytes.
+
+A known version can still have new permissions at its source. Its ACL is then brought in line with
+the envelope in one statement (SYNC_ACL_SQL): principals that are gone are removed and new ones are
+added. The statement is atomic, so a crash leaves the ACL either old or new, never partly applied.
 """
 
 from __future__ import annotations
@@ -36,6 +40,23 @@ FROM manifest CROSS JOIN unnest(%s::text[]) AS principal (value)
 RETURNING manifest_id
 """
 
+SYNC_ACL_SQL = """
+WITH current_version AS (
+    SELECT manifest_id
+    FROM raw.manifest
+    WHERE source_system = %s AND source_uri = %s AND content_hash = %s
+), dropped AS (
+    DELETE FROM raw.manifest_acl AS acl
+    USING current_version
+    WHERE acl.manifest_id = current_version.manifest_id
+      AND NOT (acl.principal = ANY(%s::text[]))
+)
+INSERT INTO raw.manifest_acl (manifest_id, principal)
+SELECT current_version.manifest_id, principal.value
+FROM current_version CROSS JOIN unnest(%s::text[]) AS principal (value)
+ON CONFLICT DO NOTHING
+"""
+
 
 class SqlEnvelopeSink:
     def __init__(self, db: SqlExecutor) -> None:
@@ -49,6 +70,7 @@ class SqlEnvelopeSink:
             if envelope.payload is not None
             else None
         )
+        principals = list(envelope.acl_principals)
         rows = self._db.execute(
             ACCEPT_SQL,
             (
@@ -65,7 +87,19 @@ class SqlEnvelopeSink:
                 envelope.load_id,
                 payload,
                 envelope.blob_ref,
-                list(envelope.acl_principals),
+                principals,
             ),
         )
-        return bool(rows)
+        if rows:
+            return True
+        self._db.execute(
+            SYNC_ACL_SQL,
+            (
+                envelope.source_system,
+                envelope.source_uri,
+                envelope.content_hash,
+                principals,
+                principals,
+            ),
+        )
+        return False

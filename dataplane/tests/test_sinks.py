@@ -10,7 +10,7 @@ import pytest
 
 from ct_dataplane.envelope import Envelope
 from ct_dataplane.pg import PgExecutor
-from ct_dataplane.sinks import ACCEPT_SQL, SqlEnvelopeSink
+from ct_dataplane.sinks import ACCEPT_SQL, SYNC_ACL_SQL, SqlEnvelopeSink
 
 HASH = "c" * 64
 
@@ -57,6 +57,20 @@ def test_a_new_version_is_written_with_its_payload_and_every_principal() -> None
 def test_a_known_version_writes_nothing_new_and_returns_false() -> None:
     db = RecordingDb([])
     assert SqlEnvelopeSink(db).accept(_envelope()) is False
+    assert [sql for sql, _ in db.calls] == [ACCEPT_SQL, SYNC_ACL_SQL]
+
+
+def test_a_known_version_takes_the_source_permissions_as_they_are_now() -> None:
+    db = RecordingDb([])
+    SqlEnvelopeSink(db).accept(_envelope(acl_principals=("group:finance",)))
+    _, params = db.calls[1]
+    assert params == ("tabular", "orders.csv", HASH, ["group:finance"], ["group:finance"])
+
+
+def test_a_new_version_does_not_run_the_acl_sync() -> None:
+    db = RecordingDb([(7,)])
+    SqlEnvelopeSink(db).accept(_envelope())
+    assert [sql for sql, _ in db.calls] == [ACCEPT_SQL]
 
 
 def test_a_blob_envelope_carries_its_reference_and_no_payload() -> None:
