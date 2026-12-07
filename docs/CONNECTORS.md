@@ -60,13 +60,13 @@ Order from `docs/EXECUTION_PLAN.md`. Each connector is an independent task with 
 | 2 | `local_files` | Files on disk | built, tested, live in demo (Gate 1) |
 | 3 | `s3` | S3 (SeaweedFS locally, AWS in staging) via boto3. Objects only; SQS events not built | built, tested, live in demo (Gate 1) |
 | 4 | `documents` | PDF and DOCX through Docling; images (JPEG, PNG, TIFF, BMP, WEBP, GIF) through Docling OCR; plain text as-is | built, tested, live in demo (Gate 1) |
-| 5 | `xes_ocel` | XES and OCEL event logs | built, tested, live in demo (Gate 1) |
+| 5 | `xes_ocel` | XES and OCEL event logs. Every event and trace attribute is kept, as text (ADR-13) | built, tested, live in demo (Gate 1) |
 | 6 | `gleif` | GLEIF LEI extract (synthetic LEIs are tagged `assigned_for_teaching`) | built, tested, live in demo (Gate 1) |
 | 7 | `postgres_cdc` | Fixture-based change feed. Logical replication is Phase 4 (watermark fallback first, ADR-10 gap 11) | built on fixtures, live in demo (Gate 1) |
 | 8 | `mysql_mariadb` | Legacy MySQL/MariaDB source, read by watermark | built, tested, live in demo (Gate 1) |
 | 9 | `erpnext` | ERPNext v16 through its REST API (fixture-based in the demo) | built, tested, live in demo (Gate 1) |
-| 10 | `rest_api` | Generic REST with the SSRF guard (public addresses only, `is_global`; no proxy). Retries 429, 503 and other 5xx after Retry-After (capped at 60 s) or jittered backoff; 401 and 404 are dead-lettered at once. URLs in records are redacted; mock transport in the demo | built, tested, live in demo (Gate 1) |
-| 11 | `sharepoint` | Microsoft Graph delta queries. Every page is fetched from the configured Graph host only (default `graph.microsoft.com`); mocked in tests and the demo | built, tested, live in demo (Gate 1) |
+| 10 | `rest_api` | Generic REST with the SSRF guard (public addresses only, `is_global`; no proxy). Retries 429, 503 and other 5xx after Retry-After (capped at 60 s) or jittered backoff; 401 and 404 are dead-lettered at once. URLs in records are redacted. DONE means caught up: the next run starts again at the first page (ADR-13). Mock transport in the demo | built, tested, live in demo (Gate 1) |
+| 11 | `sharepoint` | Microsoft Graph delta queries. Every page is fetched from the configured Graph host only (default `graph.microsoft.com`). A deletion (`@removed`) is a dead letter; stored versions are kept (ADR-13). Permission-only changes wait for a Phase 4 sweep (ADR-13 item 9). Mocked in tests and the demo | built, tested, live in demo (Gate 1) |
 
 ## Adding a connector
 

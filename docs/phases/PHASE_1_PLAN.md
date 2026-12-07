@@ -1,6 +1,6 @@
 # Phase 1 — Data plane: task list for approval
 
-**Status: APPROVED on 3 Dec 2026 with D1–D5 as recommended. Not started:** it waits for Gate 0. Nothing is built yet.
+**Status: APPROVED on 3 Dec 2026 with D1–D5 as recommended. Built, as of 8 Dec 2026:** tasks 1.1–1.8 and 1.10 are done, and the Gate 1 checks pass (`make ingest-demo` twice, `make dq-report`, `make smoke`, `make test-py`, `make lint`). Task 1.9: the connector reviews and their triage fixes are done, and the row-level security and triage decisions (ADR-11 to ADR-13) were reviewed inline, not by a separate Opus run. Open: the embedding threshold (ADR-13 item 8, set in Phase 8) and the SharePoint permission sweep (ADR-13 item 9, Phase 4).
 Written from BUILD_PLAN Phase 1, EXECUTION_PLAN
 Phase 1, CONNECTORS.md (the Phase 0 contract) and DATASETS.md. Phase 1 starts only after the Gate 0 evidence
 in `docs/RUNBOOK.md` is complete.
