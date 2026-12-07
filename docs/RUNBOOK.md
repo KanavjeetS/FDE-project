@@ -179,10 +179,11 @@ Things to know:
 - A reader sets its principals for the current transaction only:
   `SELECT set_config('ct.principals', 'group:east,group:finance', true)`. Unset or empty means it sees
   nothing (deny by default).
-- Row-level security is enabled but not forced, and a superuser bypasses it. The service account
-  must not be a superuser; if it is, reads and writes are not protected by the policies. `make dq-report`
-  runs as the owner and reads all rows by design, so it is not a reader. (Not yet verified against the
-  dev stack's account; check with `rolsuper` before relying on it.)
+- Row-level security is enabled but not forced, so the table owner bypasses it. Every read and write
+  must run after `SET ROLE ct_ingest` or `SET ROLE ct_reader`. The policies apply to the role in
+  effect, whichever account logged in, so the application must always switch role. The live tests
+  check this under `SET ROLE`. `make dq-report` runs as the owner and reads all rows by design, so it
+  is not a reader.
 - Permissions are per location (ADR-12). `raw.location_acl` is authoritative; `raw.manifest_acl` is
   a snapshot of what each version was ingested under. A revocation applies to every version of the
   location once the source reports it. The latency is up to the next ingest of that location; the

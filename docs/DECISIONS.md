@@ -368,9 +368,15 @@ could not settle alone. Each decision below states what the code does now, and w
    The 0.97 figure in DESIGN §11 was measured on other embeddings, so it is not carried over. The
    threshold is set in a later ADR (D3), calibrated on the planted near-duplicates and the hard
    negatives in DESIGN §11. Until then, Phase 1 links on MinHash with the numeric guard only.
+9. **SharePoint permission-only changes (the ADR-12 open item).** A permission change with no change
+   to the item may not appear in the item delta, and the design does not rely on it. Phase 1 accepts
+   the gap: a location's permissions update when its item is next read. Phase 4 adds a scheduled
+   permission sweep (default daily, a setting the owner can change) that re-reads each SharePoint
+   location's permissions and applies them through the same accept call, so revocations reach every
+   version within one sweep.
 
 **Consequences.** The DQ report flags more dates: every pre-2018 date, not only pre-1990 ones.
 `ts_quality` values change from `pre_1990` to `pre_2018` and `future`. The REST connector reads the
-whole API on each run. Resets are documented in RUNBOOK. Still open: ADR-12's SharePoint item, and
-the embedding threshold (item 8).
+whole API on each run. Resets are documented in RUNBOOK. Open: the embedding threshold (item 8). The
+ADR-12 SharePoint gap is accepted until Phase 4 (item 9).
 

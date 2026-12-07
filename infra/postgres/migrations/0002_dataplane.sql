@@ -3,7 +3,8 @@
 --
 -- raw.manifest      one row per source version (location + content hash); a re-run that sees the
 --                   same content at the same location adds nothing (UNIQUE).
--- raw.manifest_acl  the principals allowed to see that location; a location keeps its own ACL.
+-- raw.manifest_acl  the principals a version was ingested under: a snapshot, not access control.
+--                   Access is per location (ADR-12): raw.location_acl, added in 0003, decides.
 -- stg.content       one row per distinct content hash (exact de-duplication links locations to it).
 -- ops.cursor        the resume point of each connector stream.
 -- ops.dead_letter   records a connector could not process after its retries.
