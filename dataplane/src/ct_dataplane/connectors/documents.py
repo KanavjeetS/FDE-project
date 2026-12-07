@@ -92,18 +92,20 @@ class DocumentsConnector:
         self._ingested_at = ingested_at
 
     def discover(self) -> Iterable[str]:
-        return [rel for (_, rel), _ in listing(self._root, "*")]
+        return [rel for (_, rel), _, _ in listing(self._root, "*")]
 
     def read_incremental(self, cursor: str | None) -> Iterator[Item]:
         after: Mark | None = mark_parse(cursor)
-        for mark, path in listing(self._root, "*"):
+        for mark, path, problem in listing(self._root, "*"):
             if after is not None and mark <= after:
                 continue
-            yield self._read_one(mark, path)
+            yield self._read_one(mark, path, problem)
 
-    def _read_one(self, mark: Mark, path: Path) -> Item:
+    def _read_one(self, mark: Mark, path: Path, problem: str | None) -> Item:
         rel = mark[1]
         cursor = mark_text(mark)
+        if problem is not None:
+            return RecordError(source_uri=rel, error=problem, cursor=cursor)
         suffix = path.suffix.lower()
         if suffix not in CONVERTED and suffix not in PLAIN:
             return RecordError(

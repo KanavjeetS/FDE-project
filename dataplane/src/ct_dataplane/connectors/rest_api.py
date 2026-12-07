@@ -26,7 +26,7 @@ import urllib.request
 from collections.abc import Callable, Iterable, Iterator
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from ct_dataplane.connector import Item, ReadResult, RecordError
 from ct_dataplane.envelope import Envelope, sha256_hex
@@ -84,17 +84,44 @@ def parse_retry_after(value: str | None, now: datetime) -> float | None:
 
 
 def _is_private(address: str) -> bool:
+    """True for every address that is not public. is_global also covers shared address space
+    (100.64.0.0/10, which holds cloud metadata services) and the other reserved blocks."""
     ip: ipaddress.IPv4Address | ipaddress.IPv6Address = ipaddress.ip_address(address)
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
         ip = ip.ipv4_mapped
-    return (
-        ip.is_private
-        or ip.is_loopback
-        or ip.is_link_local
-        or ip.is_multicast
-        or ip.is_reserved
-        or ip.is_unspecified
-    )
+    return not ip.is_global or ip.is_multicast
+
+
+SENSITIVE_PARAMETERS = ("token", "key", "secret", "sig", "pass", "auth", "credential", "session")
+
+
+def redact_url(url: str) -> str:
+    """The URL with any user-info and any sensitive query value replaced by REDACTED.
+
+    Used for source_uri and dead letters, so a token in a start or next link does not land in the
+    record store or the DQ report. The connector still fetches the real URL.
+    """
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return "<unreadable URL>"
+    netloc = parts.netloc.rsplit("@", 1)[-1]  # drops user:password@
+    pairs = [
+        (name, "REDACTED" if any(word in name.lower() for word in SENSITIVE_PARAMETERS) else value)
+        for name, value in parse_qsl(parts.query, keep_blank_values=True)
+    ]
+    query = urlencode(pairs, safe="*")
+    return urlunsplit((parts.scheme, netloc, parts.path, query, ""))
+
+
+def _is_transient(error: OSError) -> bool:
+    """Worth another attempt: rate limits, server errors and network failures. A 401 or 404 is a
+    permanent answer, so it is dead-lettered at once rather than retried."""
+    if isinstance(error, RetryableHttpError):
+        return True
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code >= 500
+    return True
 
 
 def guard_url(url: str, resolve: Resolver = system_resolve) -> None:
@@ -131,7 +158,8 @@ def http_get(url: str) -> bytes:
     HTTP 429 and 503 raise RetryableHttpError with the parsed Retry-After. Other HTTP errors raise
     as they are.
     """
-    opener = urllib.request.build_opener(_NoRedirect)
+    # No proxy: an environment proxy would connect to a host the guard never checked.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
     # The URL has passed guard_url by the time this runs; the scheme is checked there.
     try:
         with opener.open(url, timeout=TIMEOUT_SECONDS) as response:
@@ -218,6 +246,8 @@ class RestApiConnector:
             try:
                 return fetch(url, self._resolve, self._transport)
             except OSError as exc:
+                if not _is_transient(exc):
+                    raise
                 self._sleep(self._wait(attempt, exc))
         # The last attempt runs outside the try, so its error reaches _page.
         return fetch(url, self._resolve, self._transport)
@@ -228,18 +258,19 @@ class RestApiConnector:
         return backoff_delay(attempt, base=self._base, cap=self._cap, rng=self._rng)
 
     def _page(self, url: str) -> Item:
+        shown = redact_url(url)
         try:
             body, page = self._fetch(url)
         except (ValueError, OSError) as exc:
-            return RecordError(source_uri=url, error=str(exc), cursor=url)
+            return RecordError(source_uri=shown, error=str(exc), cursor=url)
         if not isinstance(page, dict) or not isinstance(page.get("items"), list):
-            return RecordError(source_uri=url, error="page has no items list", cursor=url)
+            return RecordError(source_uri=shown, error="page has no items list", cursor=url)
         following = page.get("next")
         if following is not None and not isinstance(following, str):
-            return RecordError(source_uri=url, error="next is not a URL", cursor=url)
+            return RecordError(source_uri=shown, error="next is not a URL", cursor=url)
         envelope = Envelope(
             source_system=SOURCE,
-            source_uri=url,
+            source_uri=shown,
             content_hash=sha256_hex(body),
             mime_type="application/json",
             ingested_at=self._ingested_at,

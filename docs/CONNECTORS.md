@@ -60,8 +60,8 @@ Order from `docs/EXECUTION_PLAN.md`. Each connector is an independent task with 
 | 7 | `postgres_cdc` | Fixture-based change feed. Logical replication is Phase 4 (watermark fallback first, ADR-10 gap 11) | built on fixtures, live in demo (Gate 1) |
 | 8 | `mysql_mariadb` | Legacy MySQL/MariaDB source, read by watermark | built, tested, live in demo (Gate 1) |
 | 9 | `erpnext` | ERPNext v16 through its REST API (fixture-based in the demo) | built, tested, live in demo (Gate 1) |
-| 10 | `rest_api` | Generic REST with the SSRF guard. Retries 429 and 503 after Retry-After (capped at 60 s), other transport errors with jittered backoff; mock transport in the demo | built, tested, live in demo (Gate 1) |
-| 11 | `sharepoint` | Microsoft Graph delta queries (mocked in tests and the demo) | built, tested, live in demo (Gate 1) |
+| 10 | `rest_api` | Generic REST with the SSRF guard (public addresses only, `is_global`; no proxy). Retries 429, 503 and other 5xx after Retry-After (capped at 60 s) or jittered backoff; 401 and 404 are dead-lettered at once. URLs in records are redacted; mock transport in the demo | built, tested, live in demo (Gate 1) |
+| 11 | `sharepoint` | Microsoft Graph delta queries. Every page is fetched from the configured Graph host only (default `graph.microsoft.com`); mocked in tests and the demo | built, tested, live in demo (Gate 1) |
 
 ## Adding a connector
 

@@ -15,7 +15,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from ct_dataplane.connector import Item, ReadResult, RecordError
-from ct_dataplane.connectors.filemarks import Mark, listing, mark_parse, mark_text
+from ct_dataplane.connectors.filemarks import Entry, Mark, listing, mark_parse, mark_text
 from ct_dataplane.envelope import Envelope, sha256_hex
 
 SOURCE = "xes_ocel"
@@ -97,23 +97,30 @@ class XesOcelConnector:
         self._load_id = load_id
         self._ingested_at = ingested_at
 
-    def _logs(self) -> list[tuple[Mark, Path]]:
+    def _logs(self) -> list[Entry]:
         return [entry for entry in listing(self._root, "*") if entry[0][1].endswith(LOG_SUFFIXES)]
 
     def discover(self) -> Iterable[str]:
-        return [mark[1] for mark, _ in self._logs()]
+        return [mark[1] for mark, _, _ in self._logs()]
 
     def read_incremental(self, cursor: str | None) -> Iterator[Item]:
         after = mark_parse(cursor)
-        for mark, path in self._logs():
+        for mark, path, problem in self._logs():
             if after is not None and mark <= after:
                 continue
-            yield self._read_one(mark, path)
+            yield self._read_one(mark, path, problem)
 
-    def _read_one(self, mark: Mark, path: Path) -> Item:
+    def _read_one(self, mark: Mark, path: Path, problem: str | None) -> Item:
         cursor = mark_text(mark)
         rel = mark[1]
-        data = path.read_bytes()
+        if problem is not None:
+            return RecordError(source_uri=rel, error=problem, cursor=cursor)
+        try:
+            data = path.read_bytes()
+        except OSError as exc:
+            return RecordError(
+                source_uri=rel, error=f"could not read file: {type(exc).__name__}", cursor=cursor
+            )
         try:
             payload = _xes(data) if rel.endswith(".xes") else _ocel(data)
         except (ValueError, ET.ParseError) as exc:

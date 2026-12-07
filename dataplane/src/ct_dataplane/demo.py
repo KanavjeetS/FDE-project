@@ -63,7 +63,6 @@ SHAREPOINT_START = "https://graph.partner.test/v1.0/drives/b-syn/root/delta"
 DEMO_HOSTS: dict[str, list[str]] = {
     "api.partner.test": ["93.184.216.34"],
     "graph.partner.test": ["52.96.0.10"],
-    "graph.example.invalid": ["52.96.0.11"],
 }
 CHANGED_FILE = "orders.csv"
 CHANGED_ROW = "PO-DEMO-{stamp},Demo Supplier,1.00,EUR,2026-12-08\n"
@@ -204,6 +203,7 @@ def build_connectors(
             ingested_at=ingested_at,
             resolve=_resolve,
             transport=_graph_transport,
+            graph_host="graph.partner.test",
         ),
         S3Connector(
             store,

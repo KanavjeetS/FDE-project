@@ -27,7 +27,8 @@ MIME = "text/csv"
 
 def parse_csv(data: bytes) -> tuple[list[str], list[dict[str, str]]]:
     """Header and rows of a CSV file. Raises ValueError for a file a record cannot be built from."""
-    reader = csv.reader(io.StringIO(data.decode("utf-8"), newline=""))
+    # utf-8-sig drops the byte-order mark Excel writes, so the first column name is not polluted.
+    reader = csv.reader(io.StringIO(data.decode("utf-8-sig"), newline=""))
     records = [(line, row) for line, row in enumerate(reader, start=1) if row]
     if not records:
         raise ValueError("file has no header row")
@@ -64,19 +65,26 @@ class TabularConnector:
         self._ingested_at = ingested_at
 
     def discover(self) -> Iterable[str]:
-        return [mark[1] for mark, _ in listing(self._root, "*.csv")]
+        return [mark[1] for mark, _, _ in listing(self._root, "*.csv")]
 
     def read_incremental(self, cursor: str | None) -> Iterator[Item]:
         after: Mark | None = mark_parse(cursor)
-        for mark, path in listing(self._root, "*.csv"):
+        for mark, path, problem in listing(self._root, "*.csv"):
             if after is not None and mark <= after:
                 continue
-            yield self._read_one(mark, path)
+            yield self._read_one(mark, path, problem)
 
-    def _read_one(self, mark: Mark, path: Path) -> Item:
+    def _read_one(self, mark: Mark, path: Path, problem: str | None) -> Item:
         cursor = mark_text(mark)
         rel = mark[1]
-        data = path.read_bytes()
+        if problem is not None:
+            return RecordError(source_uri=rel, error=problem, cursor=cursor)
+        try:
+            data = path.read_bytes()
+        except OSError as exc:
+            return RecordError(
+                source_uri=rel, error=f"could not read file: {type(exc).__name__}", cursor=cursor
+            )
         try:
             header, rows = parse_csv(data)
         except (ValueError, csv.Error) as exc:

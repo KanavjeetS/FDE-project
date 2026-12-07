@@ -18,9 +18,17 @@ import json
 from collections.abc import Iterable, Iterator
 from datetime import datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 from ct_dataplane.connector import Item, ReadResult, RecordError
-from ct_dataplane.connectors.rest_api import Resolver, Transport, fetch, http_get, system_resolve
+from ct_dataplane.connectors.rest_api import (
+    Resolver,
+    Transport,
+    fetch,
+    http_get,
+    redact_url,
+    system_resolve,
+)
 from ct_dataplane.envelope import Envelope, sha256_hex
 
 SOURCE = "sharepoint"
@@ -39,6 +47,17 @@ def _principals(entry: dict[str, Any]) -> tuple[str, ...]:
     return tuple(found)
 
 
+GRAPH_HOST = "graph.microsoft.com"
+
+
+def _on_host(url: str, host: str) -> bool:
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    return parts.scheme == "https" and parts.hostname == host
+
+
 class SharepointConnector:
     name = SOURCE
 
@@ -50,12 +69,16 @@ class SharepointConnector:
         ingested_at: datetime,
         resolve: Resolver = system_resolve,
         transport: Transport = http_get,
+        graph_host: str = GRAPH_HOST,
     ) -> None:
         self._start_url = start_url
         self._load_id = load_id
         self._ingested_at = ingested_at
         self._resolve = resolve
         self._transport = transport
+        # Every page is fetched from this host only. A link in a page cannot send the connector
+        # (and any token it later carries) to another server.
+        self._graph_host = graph_host
 
     def discover(self) -> Iterable[str]:
         return [self._start_url]
@@ -63,13 +86,19 @@ class SharepointConnector:
     def read_incremental(self, cursor: str | None) -> Iterator[Item]:
         url = self._start_url if cursor is None else cursor
         while True:
+            if not _on_host(url, self._graph_host):
+                error = f"URL is not an https address on {self._graph_host}: refused"
+                yield RecordError(source_uri=redact_url(url), error=error, cursor=url)
+                return
             try:
                 _, document = fetch(url, self._resolve, self._transport)
             except (ValueError, OSError) as exc:
-                yield RecordError(source_uri=url, error=str(exc), cursor=url)
+                yield RecordError(source_uri=redact_url(url), error=str(exc), cursor=url)
                 return
             if not isinstance(document, dict) or not isinstance(document.get("value"), list):
-                yield RecordError(source_uri=url, error="page has no value list", cursor=url)
+                yield RecordError(
+                    source_uri=redact_url(url), error="page has no value list", cursor=url
+                )
                 return
             following = document.get("@odata.nextLink")
             delta = document.get("@odata.deltaLink")
@@ -79,7 +108,7 @@ class SharepointConnector:
                 page_cursor = delta
             else:
                 error = "page has neither an @odata.nextLink nor an @odata.deltaLink"
-                yield RecordError(source_uri=url, error=error, cursor=url)
+                yield RecordError(source_uri=redact_url(url), error=error, cursor=url)
                 return
             values: list[Any] = document["value"]
             for index, entry in enumerate(values):

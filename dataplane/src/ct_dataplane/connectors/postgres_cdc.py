@@ -56,7 +56,13 @@ class PostgresCdcConnector:
 
     def read_incremental(self, cursor: str | None) -> Iterator[Item]:
         after = int(cursor) if cursor is not None else 0
-        for position, raw in enumerate(self._changes.read_bytes().splitlines(), start=1):
+        try:
+            lines = self._changes.read_bytes().splitlines()
+        except OSError as exc:
+            error = f"could not read change file: {type(exc).__name__}"
+            yield RecordError(source_uri=self._changes.name, error=error, cursor=str(after))
+            return
+        for position, raw in enumerate(lines, start=1):
             if position <= after or not raw.strip():
                 continue
             yield self._read_one(position, raw)
@@ -101,4 +107,10 @@ class PostgresCdcConnector:
             value = event.get(field)
             if not isinstance(value, str) or not value:
                 return f"change lacks {field}"
+        try:
+            stamp = datetime.fromisoformat(str(event["updated_at"]))
+        except ValueError:
+            return f"updated_at is not an ISO timestamp: {event['updated_at']!r}"
+        if stamp.tzinfo is None:
+            return f"updated_at has no timezone: {event['updated_at']!r}"
         return None

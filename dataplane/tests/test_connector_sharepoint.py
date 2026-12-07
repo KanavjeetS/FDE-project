@@ -53,6 +53,7 @@ def _connector(
     calls: list[str] | None = None,
     resolve: Any = _resolve,
     start: str = START,
+    graph_host: str = "graph.partner.test",
 ) -> SharepointConnector:
     def transport(url: str) -> bytes:
         if calls is not None:
@@ -63,7 +64,12 @@ def _connector(
 
     transport_fn: Transport = transport
     return SharepointConnector(
-        start, load_id="load-1", ingested_at=INGESTED, resolve=resolve, transport=transport_fn
+        start,
+        load_id="load-1",
+        ingested_at=INGESTED,
+        resolve=resolve,
+        transport=transport_fn,
+        graph_host=graph_host,
     )
 
 
@@ -76,7 +82,7 @@ def test_the_fixture_page_becomes_one_envelope_with_its_acl_and_delta_cursor() -
     assert result.envelope.source_version == '"{SYN-1}"'
     assert result.envelope.acl_principals == ("group:finance-leads",)
     assert result.envelope.modified_at == datetime(2026, 11, 1, 9, 0, tzinfo=UTC)
-    assert result.cursor == "https://graph.example.invalid/delta?token=SYNTHETIC"
+    assert result.cursor == "https://graph.partner.test/delta?token=SYNTHETIC"
 
 
 def test_next_links_are_followed_and_the_cursor_ends_at_the_delta_link() -> None:
@@ -113,7 +119,9 @@ def test_a_page_with_no_link_is_dead_lettered() -> None:
 
 def test_a_graph_host_that_resolves_to_a_private_address_is_refused_before_any_request() -> None:
     calls: list[str] = []
-    connector = _connector({}, calls, start="https://internal.test/v1.0/delta")
+    connector = _connector(
+        {}, calls, start="https://internal.test/v1.0/delta", graph_host="internal.test"
+    )
     error = next(iter(connector.read_incremental(None)))
     assert isinstance(error, RecordError)
     assert "private or reserved" in error.error

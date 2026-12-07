@@ -157,3 +157,10 @@ Things to know:
 - The Postgres volume is re-initialised only with `make reset-db CONFIRM=yes`, which deletes its data.
 - `s3` and `documents` use an ACL configured per connector. Object ACLs on the source are not read,
   so the configured ACL must match the source's permissions.
+- Links are never followed. A symbolic link in a file connector's folder, or a linked folder, is
+  dead-lettered as "symbolic link refused". Nothing behind the link is read.
+- `sharepoint` fetches only from its Graph host (`graph.microsoft.com` by default; the demo uses
+  `graph.partner.test`). A saved cursor on another host is refused on every run, and each run then
+  dead-letters it. The fix is to reset that connector's row in `ops.cursor`, not to widen the host.
+- A `rest_api` or `sharepoint` URL in a record or dead letter has its token-like query values
+  replaced by REDACTED. The saved cursor still holds the full next-page URL, so paging can resume.

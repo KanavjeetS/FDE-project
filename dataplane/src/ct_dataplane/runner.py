@@ -3,6 +3,8 @@
 One run reads a connector from its saved cursor and handles each item in order:
 
 - a RecordError is dead-lettered at once (retrying a bad record never helps);
+- a connector that raises while it reads ends the run: the failure is dead-lettered and the saved
+  cursor stays at the last item written, so the next run starts from the same place;
 - a ReadResult is written through the sink with retries; if every attempt fails it is
   dead-lettered with its attempt count;
 - after every handled item the cursor is checkpointed, so a crash resumes at the next item.
@@ -61,7 +63,19 @@ def run_incremental(
     dead = 0
     cursor = cursors.get(connector.name, STREAM)
 
-    for item in connector.read_incremental(cursor):
+    items = iter(connector.read_incremental(cursor))
+    while True:
+        try:
+            item = next(items)
+        except StopIteration:
+            break
+        except Exception as exc:
+            # A connector that raises cannot resume past the failure. Record it and end this run;
+            # the saved cursor stays where the last good item left it, so the next run retries it.
+            where = f"{connector.name} stream after cursor {cursor!r}"
+            dead_letters.record(DeadLetter(connector.name, where, load_id, 1, str(exc)))
+            dead += 1
+            break
         if isinstance(item, RecordError):
             dead_letters.record(DeadLetter(connector.name, item.source_uri, load_id, 1, item.error))
             dead += 1

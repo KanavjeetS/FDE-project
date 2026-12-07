@@ -63,19 +63,26 @@ class GleifConnector:
         self._ingested_at = ingested_at
 
     def discover(self) -> Iterable[str]:
-        return [mark[1] for mark, _ in listing(self._root, "*.csv")]
+        return [mark[1] for mark, _, _ in listing(self._root, "*.csv")]
 
     def read_incremental(self, cursor: str | None) -> Iterator[Item]:
         after = mark_parse(cursor)
-        for mark, path in listing(self._root, "*.csv"):
+        for mark, path, problem in listing(self._root, "*.csv"):
             if after is not None and mark <= after:
                 continue
-            yield self._read_one(mark, path)
+            yield self._read_one(mark, path, problem)
 
-    def _read_one(self, mark: Mark, path: Path) -> Item:
+    def _read_one(self, mark: Mark, path: Path, problem: str | None) -> Item:
         cursor = mark_text(mark)
         rel = mark[1]
-        data = path.read_bytes()
+        if problem is not None:
+            return RecordError(source_uri=rel, error=problem, cursor=cursor)
+        try:
+            data = path.read_bytes()
+        except OSError as exc:
+            return RecordError(
+                source_uri=rel, error=f"could not read file: {type(exc).__name__}", cursor=cursor
+            )
         try:
             payload = _gleif(data)
         except (ValueError, csv.Error) as exc:
