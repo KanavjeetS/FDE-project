@@ -129,11 +129,11 @@ e2e: ## Playwright end-to-end tests for the workbench (grows with Phase 6)
 reset: ## Reset local data (not built yet; use reset-db for the core Postgres database)
 	@echo "make reset: not built until Phase 1 (use: make reset-db CONFIRM=yes for the core database)"; exit 1
 
-ingest-demo: ## Load one fixture of every source format into stg and print the counts (Phase 1)
-	@echo "make ingest-demo: not built until Phase 1 (see docs/BUILD_PLAN.md)"; exit 1
+ingest-demo: py-install ## Load one fixture of every connector into Postgres and check the reruns (Phase 1)
+	uv run python -m ct_dataplane.demo
 
-dq-report: ## HTML data-quality report: counts, duplicates linked, dead letters, ACL coverage (Phase 1)
-	@echo "make dq-report: not built until Phase 1 (see docs/BUILD_PLAN.md)"; exit 1
+dq-report: py-install ## HTML data-quality report at build/dq-report.html (Phase 1; run ingest-demo first)
+	uv run python -m ct_dataplane.dq_report
 
 bridge: ## Map stg tables to open-foundry objects with provenance (Phase 2)
 	@echo "make bridge: not built until Phase 2 (see docs/BUILD_PLAN.md)"; exit 1

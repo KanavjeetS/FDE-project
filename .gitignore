@@ -17,4 +17,5 @@ __pycache__/
 .coverage
 coverage.xml
 dist/
+build/
 *.egg-info/

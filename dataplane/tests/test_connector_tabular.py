@@ -105,7 +105,11 @@ def test_a_changed_file_yields_exactly_one_new_version(tmp_path: Path) -> None:
 def test_discover_lists_csv_files_only(tmp_path: Path) -> None:
     root = _copy(tmp_path)
     (root / "notes.txt").write_text("not csv", encoding="utf-8")
-    assert sorted(_connector(root).discover()) == ["orders.csv", "orders_bad.csv"]
+    assert sorted(_connector(root).discover()) == [
+        "orders.csv",
+        "orders_archive.csv",
+        "orders_bad.csv",
+    ]
 
 
 def test_an_empty_acl_is_refused_at_construction() -> None:
