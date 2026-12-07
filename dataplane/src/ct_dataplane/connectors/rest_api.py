@@ -1,4 +1,4 @@
-"""Generic REST connector with an SSRF guard (Phase 1, task 1.5; docs/CONNECTORS.md rule 7).
+"""Generic REST connector with an SSRF guard (Phase 1, task 1.5; docs/CONNECTORS.md rules 6 and 7).
 
 The connector follows "next" links from a start URL. Each page is one envelope, keyed by its URL.
 The cursor is the URL of the next page, and DONE once the last page is read, so a rerun never
@@ -8,25 +8,39 @@ multicast, reserved or unspecified address. Redirects are refused, so a public U
 the request to an internal one. The guard resolves names before connecting, so a DNS answer that
 changes between the check and the connect (DNS rebinding) is not caught here; the egress policy
 of the deployment is the second layer, recorded in docs/CONNECTORS.md.
+
+A page that fails with HTTP 429 or 503 is retried after the server's Retry-After, capped at 60
+seconds. Other transport failures are retried with jittered backoff. After the last attempt the
+page is dead-lettered with its URL. A blocked URL and invalid JSON are never retried.
 """
 
 from __future__ import annotations
 
 import ipaddress
 import json
+import random
 import socket
+import time
+import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterable, Iterator
-from datetime import datetime
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit
 
 from ct_dataplane.connector import Item, ReadResult, RecordError
 from ct_dataplane.envelope import Envelope, sha256_hex
+from ct_dataplane.retry import backoff_delay
 
 SOURCE = "rest_api"
 DONE = "done"
 MAX_BYTES = 5_000_000
 TIMEOUT_SECONDS = 10
+ATTEMPTS = 3
+BASE_SECONDS = 1.0
+CAP_SECONDS = 30.0
+RETRY_AFTER_CAP_SECONDS = 60.0
+RETRYABLE_STATUS = (429, 503)
 
 Resolver = Callable[[str], list[str]]
 Transport = Callable[[str], bytes]
@@ -36,8 +50,37 @@ class BlockedUrlError(ValueError):
     """A URL the SSRF guard refuses."""
 
 
+class RetryableHttpError(OSError):
+    """HTTP 429 or 503: the server asks the client to come back later."""
+
+    def __init__(self, status: int, retry_after: float | None) -> None:
+        super().__init__(f"HTTP {status}")
+        self.status = status
+        self.retry_after = retry_after
+
+
 def system_resolve(host: str) -> list[str]:
     return [str(info[4][0]) for info in socket.getaddrinfo(host, None)]
+
+
+def parse_retry_after(value: str | None, now: datetime) -> float | None:
+    """Seconds to wait for a Retry-After header: a number of seconds, or an HTTP date.
+
+    Returns None when the header is missing or cannot be read, so the caller falls back to backoff.
+    A date in the past means wait 0 seconds.
+    """
+    if value is None:
+        return None
+    text = value.strip()
+    if text.isdigit():
+        return float(text)
+    try:
+        moment = parsedate_to_datetime(text)
+    except (TypeError, ValueError):
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    return max(0.0, (moment - now).total_seconds())
 
 
 def _is_private(address: str) -> bool:
@@ -83,11 +126,21 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def http_get(url: str) -> bytes:
-    """One GET with a timeout and a size cap. Callers guard the URL first."""
+    """One GET with a timeout and a size cap. Callers guard the URL first.
+
+    HTTP 429 and 503 raise RetryableHttpError with the parsed Retry-After. Other HTTP errors raise
+    as they are.
+    """
     opener = urllib.request.build_opener(_NoRedirect)
     # The URL has passed guard_url by the time this runs; the scheme is checked there.
-    with opener.open(url, timeout=TIMEOUT_SECONDS) as response:
-        body: bytes = response.read(MAX_BYTES + 1)
+    try:
+        with opener.open(url, timeout=TIMEOUT_SECONDS) as response:
+            body: bytes = response.read(MAX_BYTES + 1)
+    except urllib.error.HTTPError as exc:
+        if exc.code in RETRYABLE_STATUS:
+            retry_after = parse_retry_after(exc.headers.get("Retry-After"), datetime.now(UTC))
+            raise RetryableHttpError(exc.code, retry_after) from exc
+        raise
     if len(body) > MAX_BYTES:
         raise ValueError(f"response is larger than {MAX_BYTES} bytes")
     return body
@@ -97,7 +150,7 @@ def fetch(url: str, resolve: Resolver, transport: Transport) -> tuple[bytes, obj
     """Guarded GET of one JSON document.
 
     Raises ValueError for a blocked URL or a body that is not JSON, and OSError for a transport
-    failure.
+    failure (RetryableHttpError is one of those).
     """
     guard_url(url, resolve)
     body = transport(url)
@@ -120,18 +173,31 @@ class RestApiConnector:
         ingested_at: datetime,
         resolve: Resolver = system_resolve,
         transport: Transport = http_get,
+        attempts: int = ATTEMPTS,
+        base: float = BASE_SECONDS,
+        cap: float = CAP_SECONDS,
+        rng: random.Random | None = None,
+        sleep: Callable[[float], object] = time.sleep,
     ) -> None:
         if not acl_principals:
             raise ValueError(
                 "acl_principals must not be empty: "
                 "a missing ACL is a dead letter, not an empty list"
             )
+        if attempts < 1:
+            raise ValueError("attempts must be at least 1")
         self._start_url = start_url
         self._acl = acl_principals
         self._load_id = load_id
         self._ingested_at = ingested_at
         self._resolve = resolve
         self._transport = transport
+        self._attempts = attempts
+        self._base = base
+        self._cap = cap
+        # Seeded, so a rerun waits the same way (rule 5). The jitter is not security-sensitive.
+        self._rng = rng if rng is not None else random.Random(0)  # noqa: S311 - seeded jitter
+        self._sleep = sleep
 
     def discover(self) -> Iterable[str]:
         return [self._start_url]
@@ -147,9 +213,23 @@ class RestApiConnector:
                 return
             url = item.cursor
 
+    def _fetch(self, url: str) -> tuple[bytes, object]:
+        for attempt in range(self._attempts - 1):
+            try:
+                return fetch(url, self._resolve, self._transport)
+            except OSError as exc:
+                self._sleep(self._wait(attempt, exc))
+        # The last attempt runs outside the try, so its error reaches _page.
+        return fetch(url, self._resolve, self._transport)
+
+    def _wait(self, attempt: int, error: OSError) -> float:
+        if isinstance(error, RetryableHttpError) and error.retry_after is not None:
+            return min(error.retry_after, RETRY_AFTER_CAP_SECONDS)
+        return backoff_delay(attempt, base=self._base, cap=self._cap, rng=self._rng)
+
     def _page(self, url: str) -> Item:
         try:
-            body, page = fetch(url, self._resolve, self._transport)
+            body, page = self._fetch(url)
         except (ValueError, OSError) as exc:
             return RecordError(source_uri=url, error=str(exc), cursor=url)
         if not isinstance(page, dict) or not isinstance(page.get("items"), list):

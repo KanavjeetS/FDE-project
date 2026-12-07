@@ -137,7 +137,9 @@ Needs `make up-core` (Postgres and SeaweedFS). Settings come from `.env`; S3 key
   in `ops.cursor`. The second pass reads every fixture again and must add 0 rows. The changed copy
   of `tabular/orders.csv` must add exactly 1 version.
 - `make dq-report` writes `build/dq-report.html`: version counts by source, exact duplicate groups,
-  near-duplicate links, dates before 1990 (`ts_quality = pre_1990`), and dead letters.
+  near-duplicate links, dates before 1990 (`ts_quality = pre_1990`), tied timestamps (events that share a
+  time within one XES case or on one OCEL object; flagged, never reordered), and dead letters. Value
+  mismatches are listed as not checked until Phase 3.
 - `make test-py` and `make lint` run offline. Coverage must stay at or above 85%.
 
 Things to know:

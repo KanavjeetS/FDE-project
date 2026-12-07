@@ -4,8 +4,9 @@ The report flags and links; it never changes a value. A date of 26 Jan 1948 stay
 wrote it, with ts_quality = "pre_1990" beside it (CLAUDE.md: "Keep the dirt").
 
 Checked here: versions per source, exact duplicates (one content hash at several locations),
-near-duplicate links (MinHash with the numeric guard from dedup.py), dates before 1990, dead
-letters per connector, and versions stored without an ACL. Tied timestamps and value mismatches
+near-duplicate links (MinHash with the numeric guard from dedup.py), dates before 1990, tied
+timestamps (events that share a time within one XES case or on one OCEL object), dead letters per
+connector, and versions stored without an ACL. A tie is flagged, never reordered. Value mismatches
 need the typed stg tables, which come with the BPI loader (Phase 3). The HTML lists them as not
 checked rather than implying they passed.
 """
@@ -23,7 +24,7 @@ from ct_dataplane.dedup import near_duplicate_links
 
 PRE_1990 = "pre_1990"
 CUTOFF = date(1990, 1, 1)
-NOT_CHECKED = ("Tied timestamps", "Value mismatches (needs the typed stg tables, Phase 3)")
+NOT_CHECKED = ("Value mismatches (needs the typed stg tables, Phase 3)",)
 _DATE = re.compile(
     r"(\d{4})-(\d{2})-(\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?"
 )
@@ -99,12 +100,23 @@ class DateFlag:
 
 
 @dataclass(frozen=True)
+class TieFlag:
+    """Events that share one timestamp within a case (XES) or on one object (OCEL)."""
+
+    location: str
+    group: str
+    timestamp: str
+    count: int
+
+
+@dataclass(frozen=True)
 class DqReport:
     sources: tuple[SourceCount, ...]
     exact_groups: tuple[ExactGroup, ...]
     near_links: tuple[NearLink, ...]
     date_flags: tuple[DateFlag, ...]
     dead_letters: tuple[DeadLetterCount, ...]
+    tie_flags: tuple[TieFlag, ...] = ()
 
 
 def _label(row: ManifestRow) -> str:
@@ -155,6 +167,59 @@ def date_flags(payload: object, location: str) -> tuple[DateFlag, ...]:
     return tuple(flags)
 
 
+def _items(value: object) -> list[object]:
+    return value if isinstance(value, list) else []
+
+
+def _xes_members(payload: Mapping[object, object]) -> dict[tuple[str, str], set[int]]:
+    """Event indices per (case, timestamp), for a XES payload."""
+    members: dict[tuple[str, str], set[int]] = {}
+    index = 0
+    for trace in _items(payload.get("traces")):
+        if not isinstance(trace, Mapping):
+            continue
+        case = trace.get("case_id")
+        for event in _items(trace.get("events")):
+            index += 1
+            stamp = event.get("timestamp") if isinstance(event, Mapping) else None
+            if isinstance(case, str) and isinstance(stamp, str):
+                members.setdefault((f"case {case}", stamp), set()).add(index)
+    return members
+
+
+def _ocel_members(payload: Mapping[object, object]) -> dict[tuple[str, str], set[int]]:
+    """Event indices per (object, time), for an OCEL payload. An event counts once per object."""
+    members: dict[tuple[str, str], set[int]] = {}
+    for index, event in enumerate(_items(payload.get("events"))):
+        if not isinstance(event, Mapping):
+            continue
+        stamp = event.get("time")
+        if not isinstance(stamp, str):
+            continue
+        for relation in _items(event.get("relationships")):
+            if isinstance(relation, Mapping) and isinstance(relation.get("objectId"), str):
+                key = (f"object {relation['objectId']}", stamp)
+                members.setdefault(key, set()).add(index)
+    return members
+
+
+def tie_flags(payload: object, location: str) -> tuple[TieFlag, ...]:
+    """Groups of two or more events that share a timestamp. Flagged, never reordered."""
+    if not isinstance(payload, Mapping):
+        return ()
+    if payload.get("format") == "XES":
+        members = _xes_members(payload)
+    elif payload.get("format") == "OCEL":
+        members = _ocel_members(payload)
+    else:
+        return ()
+    return tuple(
+        TieFlag(location=location, group=group, timestamp=stamp, count=len(events))
+        for (group, stamp), events in sorted(members.items())
+        if len(events) > 1
+    )
+
+
 def _source_counts(manifests: Sequence[ManifestRow]) -> tuple[SourceCount, ...]:
     grouped: dict[str, list[ManifestRow]] = {}
     for row in manifests:
@@ -193,12 +258,14 @@ def build_report(data: DqInput) -> DqReport:
         if left.content_hash != right.content_hash:
             near.append(NearLink(left=_label(left), right=_label(right)))
     flags = tuple(flag for row in manifests for flag in date_flags(row.payload, _label(row)))
+    ties = tuple(flag for row in manifests for flag in tie_flags(row.payload, _label(row)))
     return DqReport(
         sources=_source_counts(manifests),
         exact_groups=_exact_groups(manifests),
         near_links=tuple(near),
         date_flags=flags,
         dead_letters=tuple(sorted(data.dead_letters, key=lambda letter: letter.connector)),
+        tie_flags=ties,
     )
 
 
@@ -210,6 +277,7 @@ def headline(report: DqReport) -> list[str]:
         f"Exact duplicate groups: {len(report.exact_groups)}",
         f"Near-duplicate links: {len(report.near_links)}",
         f"Dates before 1990 flagged (ts_quality = {PRE_1990}): {len(report.date_flags)}",
+        f"Tied timestamp groups: {len(report.tie_flags)}",
         f"Dead letters: {dead}",
     ]
 
@@ -250,6 +318,11 @@ def render_html(report: DqReport, generated: str) -> str:
         [[f.location, f.path, f.value, f.ts_quality] for f in report.date_flags],
         "No dates before 1990.",
     )
+    ties = _table(
+        ["Location", "Case or object", "Timestamp", "Events"],
+        [[t.location, t.group, t.timestamp, t.count] for t in report.tie_flags],
+        "No tied timestamps.",
+    )
     dead = _table(
         ["Connector", "Dead letters"],
         [[d.connector, d.count] for d in report.dead_letters],
@@ -279,6 +352,8 @@ def render_html(report: DqReport, generated: str) -> str:
         links,
         "<h2>Dates before 1990</h2>",
         flags,
+        "<h2>Tied timestamps</h2>",
+        ties,
         "<h2>Dead letters</h2>",
         dead,
         "<h2>Not checked in this build</h2>",

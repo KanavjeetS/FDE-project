@@ -17,11 +17,13 @@ from ct_dataplane.dq import (
     ExactGroup,
     ManifestRow,
     NearLink,
+    TieFlag,
     build_report,
     date_flags,
     headline,
     load_input,
     render_html,
+    tie_flags,
 )
 
 HASH_A = "a" * 64
@@ -166,6 +168,7 @@ def test_the_headline_counts_what_the_report_found() -> None:
         "Exact duplicate groups: 1",
         "Near-duplicate links: 0",
         "Dates before 1990 flagged (ts_quality = pre_1990): 2",
+        "Tied timestamp groups: 0",
         "Dead letters: 1",
     ]
 
@@ -232,6 +235,120 @@ def test_main_writes_the_html_and_prints_the_headline(
     assert dq_report.main(["--out", str(out)]) == 0
     assert "1948-01-26" in out.read_text(encoding="utf-8")
     assert "Dates before 1990 flagged (ts_quality = pre_1990): 1" in capsys.readouterr().out
+
+
+def _xes(*cases: tuple[str, list[tuple[str, str]]]) -> dict[str, object]:
+    """A XES payload as the connector stores it: cases of (activity, timestamp) events."""
+    traces = [
+        {
+            "case_id": case,
+            "events": [{"activity": act, "timestamp": stamp} for act, stamp in events],
+        }
+        for case, events in cases
+    ]
+    return {"format": "XES", "traces": traces}
+
+
+def test_events_that_share_a_timestamp_in_one_case_are_a_tie() -> None:
+    payload = _xes(
+        (
+            "C-1",
+            [("Create", "2026-11-02T09:00:00+00:00"), ("Approve", "2026-11-02T09:00:00+00:00")],
+        ),
+        ("C-2", [("Create", "2026-11-02T10:00:00+00:00")]),
+    )
+    assert tie_flags(payload, "xes_ocel:sample.xes") == (
+        TieFlag(
+            location="xes_ocel:sample.xes",
+            group="case C-1",
+            timestamp="2026-11-02T09:00:00+00:00",
+            count=2,
+        ),
+    )
+
+
+def test_the_same_time_in_two_different_cases_is_not_a_tie() -> None:
+    payload = _xes(
+        ("C-1", [("Create", "2026-11-02T09:00:00+00:00")]),
+        ("C-2", [("Create", "2026-11-02T09:00:00+00:00")]),
+    )
+    assert tie_flags(payload, "xes_ocel:sample.xes") == ()
+
+
+def test_ocel_events_on_one_object_at_the_same_time_are_a_tie() -> None:
+    payload = {
+        "format": "OCEL",
+        "objects": [],
+        "events": [
+            {
+                "id": "e1",
+                "type": "Create",
+                "time": "2026-11-02T09:00:00+00:00",
+                "relationships": [{"objectId": "PO-1", "qualifier": "order"}],
+            },
+            {
+                "id": "e2",
+                "type": "Approve",
+                "time": "2026-11-02T09:00:00+00:00",
+                "relationships": [{"objectId": "PO-1", "qualifier": "order"}],
+            },
+            {
+                "id": "e3",
+                "type": "Create",
+                "time": "2026-11-02T09:00:00+00:00",
+                "relationships": [{"objectId": "PO-2", "qualifier": "order"}],
+            },
+        ],
+    }
+    assert tie_flags(payload, "xes_ocel:sample.jsonocel") == (
+        TieFlag(
+            location="xes_ocel:sample.jsonocel",
+            group="object PO-1",
+            timestamp="2026-11-02T09:00:00+00:00",
+            count=2,
+        ),
+    )
+
+
+def test_one_event_related_twice_to_the_same_object_is_not_a_tie() -> None:
+    payload = {
+        "format": "OCEL",
+        "objects": [],
+        "events": [
+            {
+                "id": "e1",
+                "type": "Create",
+                "time": "2026-11-02T09:00:00+00:00",
+                "relationships": [
+                    {"objectId": "PO-1", "qualifier": "order"},
+                    {"objectId": "PO-1", "qualifier": "again"},
+                ],
+            }
+        ],
+    }
+    assert tie_flags(payload, "xes_ocel:sample.jsonocel") == ()
+
+
+def test_a_payload_that_is_not_an_event_log_has_no_ties() -> None:
+    assert tie_flags(_orders("1948-01-26"), "tabular:orders.csv") == ()
+    assert tie_flags(None, "tabular:orders.csv") == ()
+
+
+def test_a_tie_shows_in_the_report_and_the_html_and_is_not_listed_as_unchecked() -> None:
+    row = _row(
+        1,
+        uri="sample.xes",
+        source="xes_ocel",
+        payload=_xes(("C-1", [("A", "same"), ("B", "same")])),
+    )
+    report = build_report(DqInput(manifests=(row,), dead_letters=()))
+    assert len(report.tie_flags) == 1
+    assert "Tied timestamp groups: 1" in headline(report)
+    page = render_html(report, "2026-12-08 10:00 UTC")
+    assert "<h2>Tied timestamps</h2>" in page
+    assert "case C-1" in page
+    assert "<li>Tied timestamps</li>" not in page
+    assert "Value mismatches" in page
 
 
 def test_a_flag_is_a_frozen_value() -> None:
