@@ -12,6 +12,8 @@ gets an entry below. An accepted ADR is changed only by a new ADR that supersede
 | ADR-8 | Local object storage: SeaweedFS replaces MinIO | Accepted | 2 Dec 2026 |
 | ADR-9 | CI runs integration on the standard GitHub runner | Accepted | 2 Dec 2026 |
 | ADR-10 | Resolutions of the prompt-versus-docs gaps for the data-sources layer | Gaps 1–4 accepted; 5–13 proposed | 3 Dec 2026 |
+| ADR-11 | Row-level security and database roles for the data plane | Accepted | 8 Dec 2026 |
+| ADR-12 | Access is per location: a revoked permission reaches every version | Accepted | 8 Dec 2026 |
 
 Build order (not an ADR, recorded for traceability): P2P first. Phases 0–7, then Phase 8
 (knowledge layer), then Phase 9. Decided 2 Dec 2026.
@@ -228,4 +230,91 @@ ADR supersedes them.
 
 **Consequences.** Decisions 1–4 change nothing already built. Decisions 5–13 are open; each
 becomes an accepted ADR, or is dropped, when the project owner answers.
+
+---
+
+## ADR-11 — Row-level security and database roles for the data plane
+
+**Status:** Accepted, 8 Dec 2026. The project owner asked for these two decisions to be made
+(ADR-11 and ADR-12) and delegated the choice; the owner can supersede either.
+
+**Context.** Migration 0002 creates no roles, grants or policies. Any role that can read
+`raw.manifest` reads every payload, and `ops.dead_letter` holds source values. DESIGN §7 already
+requires row-level security, the principals set per transaction with `SET LOCAL`, and every view
+created `WITH (security_invoker = true)`. This ADR applies that to the data plane.
+
+**Decision.**
+
+1. **Roles.** Two `NOLOGIN` roles, created by migration 0003:
+   - `ct_ingest` writes `raw`, `stg` and `ops` through the connectors and the demo.
+   - `ct_reader` reads `raw` and `stg`, and sees only what the row-level policies allow.
+   Nobody logs in as either role. The service account is granted membership and runs
+   `SET ROLE`, so no new password is created.
+2. **Privileges.** `REVOKE ALL` on the `raw`, `stg` and `ops` schemas from `PUBLIC`. Ingest may
+   insert and select in `raw` and `stg`, and read and write `ops`. It may not update or delete
+   `raw.manifest`, `raw.manifest_acl` or `raw.acl_audit`. The reader may select `raw.manifest`,
+   `raw.manifest_acl`, `raw.location_acl` and `stg.content`. It has no access to `ops`,
+   `raw.location` or `raw.acl_audit`.
+3. **Principals.** The application sets `ct.principals` (comma-separated) with
+   `set_config(..., true)` inside its transaction, which is the same as `SET LOCAL`, and only
+   after it has verified the user. `raw.ct_principals()` returns NULL when the setting is absent.
+   Every policy compares against it, so no setting means no rows. Principal names may not
+   contain a comma (a CHECK constraint).
+4. **Row-level security** is enabled (not forced) on `raw.manifest`, `raw.manifest_acl`,
+   `raw.location`, `raw.location_acl`, `raw.acl_audit` and `stg.content`. The reader sees a
+   version only when its location grants one of the principals (ADR-12), its ACL rows only
+   through that version, a content row only when some visible version carries its hash, and
+   its own grant rows only. Ingest has policies for the operations it is granted.
+5. **Not forced.** The table owner (the migration account) bypasses the policies. The
+   application never connects as the owner. Superusers also bypass row-level security, so the
+   application must not connect as a superuser; the tests check access with `SET ROLE`.
+6. **Views.** None are added in this change. Any view added later is `security_invoker = true`
+   (DESIGN §7).
+7. **Operator tools.** `dq_report` runs as the owner and reads everything. That is intended for
+   an operator and must not be given to a reader role.
+
+**Consequences.** A reader must open a transaction and set the principals before it reads.
+Revocation takes effect when the location is next ingested (ADR-12). Row-level policies add
+a lookup per row; the location grant table is keyed by location and principal, so the lookup
+uses its primary key.
+
+---
+
+## ADR-12 — Access is per location: a revoked permission reaches every version
+
+**Status:** Accepted, 8 Dec 2026 (see ADR-11 for the delegation).
+
+**Context.** The sink stored permissions per version and only synced the version whose content
+hash matched. Narrowing a source's permissions therefore left every older version readable by
+the old principals. A SharePoint permission change that comes with new content adds a new
+version, so the old versions kept the wider set.
+
+**Decision.**
+
+1. **One current permission set per location.** `raw.location_acl (source_system, source_uri,
+   principal)` holds the current principals of a location. `raw.location` (source_system,
+   source_uri, `acl_as_of`) records when that set was taken. Access (ADR-11) is decided only
+   from these tables, so every version of a location is visible to exactly the principals that
+   hold the location's current permission.
+2. **`raw.manifest_acl` is a snapshot.** It records the permissions a version was ingested
+   under. It is lineage, not access control.
+3. **Each accepted envelope sets the location's permissions** to its principals, in the same
+   database call that writes the version (the SQL function `raw.accept_version`). Principals
+   that are gone are deleted and new ones are inserted. Each change writes one `raw.acl_audit`
+   row: granted or revoked, principal, location, load id and time.
+4. **Ordering.** `acl_as_of` is the envelope's `modified_at`, or its `ingested_at` when the
+   source has no modification time. An envelope older than `acl_as_of` is a stale replay: its
+   version is stored, but the location's permissions are not changed. Equal times apply.
+5. **Latency.** A revocation takes effect when its connector next reads that location. DESIGN
+   §7 asks for 15 minutes, so a source that reports permission changes needs a schedule of 15
+   minutes or less. That schedule belongs to the Phase 4 scheduler.
+6. **Deleted at source.** A location's permissions are kept after its item is deleted at the
+   source. A deletion rule is open (tombstones, ADR-10 open decisions).
+7. **Migration.** Migration 0003 copies the latest snapshot of each location into
+   `raw.location` and `raw.location_acl`.
+
+**Consequences.** Revoking a principal stops that principal seeing all versions of the location
+at once, and each change is audited. A permission change that the source does not report as a
+change to an item stays invisible until the item is read again. That is an open item for the
+SharePoint connector.
 

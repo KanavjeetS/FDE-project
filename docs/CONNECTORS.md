@@ -39,7 +39,9 @@ Rules every connector follows:
    goes to `ops.dead_letter` with the error and the cursor position. The run continues.
 5. **Secrets from the environment only.** No credentials in code, fixtures or logs. `.env` is local.
 6. **Keep the ACL.** `acl_principals` is copied as the source gives it. A connector that cannot read
-   the ACL records that as a dead-letter reason, not an empty list.
+   the ACL records that as a dead-letter reason, not an empty list. Permissions are stored per
+   location (ADR-12): the source's current ACL decides who can see a location, and an older
+   envelope cannot widen it.
 7. **Guard outbound calls.** The REST connector refuses private and link-local addresses (SSRF guard).
 
 Tables the protocol uses (Phase 1 migrations): `raw.manifest`, `stg.*`, `ops.cursor`, `ops.dead_letter`.

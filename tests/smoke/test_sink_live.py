@@ -1,4 +1,4 @@
-"""Live check of the envelope sink against Postgres (Phase 1, task 1.8; ACL sync from the review).
+"""Live check of the envelope sink against Postgres (Phase 1, task 1.8; ADR-12).
 
 Each test runs inside one transaction that is rolled back at the end, so the dev database keeps no
 probe rows. Needs `make up-core` first.
@@ -8,47 +8,20 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime
 
 import psycopg
-import pytest
 
+from ct_dataplane.cursor import SqlExecutor
 from ct_dataplane.envelope import Envelope
 from ct_dataplane.sinks import SqlEnvelopeSink
 
-
-class _InTransaction:
-    """The SqlExecutor shape the sink needs, on a connection that is never committed."""
-
-    def __init__(self, conn: psycopg.Connection[tuple[object, ...]]) -> None:
-        self._conn = conn
-
-    def execute(self, sql: str, params: Sequence[object] = ()) -> list[tuple[object, ...]]:
-        with self._conn.cursor() as cursor:
-            cursor.execute(sql, params)
-            if cursor.description is None:
-                return []
-            return [tuple(row) for row in cursor.fetchall()]
+Conn = psycopg.Connection[tuple[object, ...]]
 
 
-@pytest.fixture
-def transaction(settings: dict[str, str]) -> Iterator[psycopg.Connection[tuple[object, ...]]]:
-    conn: psycopg.Connection[tuple[object, ...]] = psycopg.connect(
-        host=settings["PG_HOST"],
-        port=int(settings["PG_PORT"]),
-        dbname=settings["PG_DB"],
-        user=settings["PG_USER"],
-        password=settings["PG_PASSWORD"],
-    )
-    try:
-        yield conn
-    finally:
-        conn.rollback()
-        conn.close()
-
-
-def _envelope(uri: str, digest: str, principals: tuple[str, ...]) -> Envelope:
+def _envelope(
+    uri: str, digest: str, principals: tuple[str, ...], modified: datetime | None = None
+) -> Envelope:
     return Envelope(
         source_system="tabular",
         source_uri=uri,
@@ -57,39 +30,96 @@ def _envelope(uri: str, digest: str, principals: tuple[str, ...]) -> Envelope:
         ingested_at=datetime.now(UTC),
         load_id="probe",
         source_version="1",
-        modified_at=None,
+        modified_at=modified,
         acl_principals=principals,
         payload={"columns": ["a"], "rows": []},
     )
 
 
-def _stored_principals(
-    conn: psycopg.Connection[tuple[object, ...]], uri: str, digest: str
-) -> list[object]:
+def _as_ingest(conn: Conn) -> None:
+    conn.execute("SET ROLE ct_ingest")
+
+
+def _as_owner(conn: Conn) -> None:
+    conn.execute("RESET ROLE")
+
+
+def _location_principals(conn: Conn, uri: str) -> list[object]:
+    _as_owner(conn)
     with conn.cursor() as cursor:
         cursor.execute(
-            "SELECT a.principal FROM raw.manifest_acl AS a "
-            "JOIN raw.manifest AS m ON m.manifest_id = a.manifest_id "
-            "WHERE m.source_uri = %s AND m.content_hash = %s ORDER BY a.principal",
-            (uri, digest),
+            "SELECT principal FROM raw.location_acl WHERE source_uri = %s ORDER BY principal",
+            (uri,),
         )
-        return [row[0] for row in cursor.fetchall()]
+        found = [row[0] for row in cursor.fetchall()]
+    _as_ingest(conn)
+    return found
 
 
-def test_a_known_version_takes_the_sources_current_permissions(
-    transaction: psycopg.Connection[tuple[object, ...]],
+def _audit(conn: Conn, uri: str) -> list[tuple[object, ...]]:
+    _as_owner(conn)
+    with conn.cursor() as cursor:
+        cursor.execute(
+            "SELECT change, principal FROM raw.acl_audit WHERE source_uri = %s "
+            "ORDER BY acl_audit_id",
+            (uri,),
+        )
+        found = [tuple(row) for row in cursor.fetchall()]
+    _as_ingest(conn)
+    return found
+
+
+def test_the_location_permissions_follow_the_source_for_known_and_new_versions(
+    transaction: Conn, executor: SqlExecutor
 ) -> None:
-    sink = SqlEnvelopeSink(_InTransaction(transaction))
+    _as_ingest(transaction)
+    sink = SqlEnvelopeSink(executor)
     digest = hashlib.sha256(uuid.uuid4().bytes).hexdigest()
     uri = f"probe-{uuid.uuid4().hex}.csv"
 
     assert sink.accept(_envelope(uri, digest, ("group:east", "group:finance"))) is True
-    assert _stored_principals(transaction, uri, digest) == ["group:east", "group:finance"]
+    assert _location_principals(transaction, uri) == ["group:east", "group:finance"]
 
-    # Same bytes, permissions tightened at the source: east is removed, nothing else is kept.
+    # Same bytes, permissions tightened at the source: east is removed. Not a new version.
     assert sink.accept(_envelope(uri, digest, ("group:finance",))) is False
-    assert _stored_principals(transaction, uri, digest) == ["group:finance"]
+    assert _location_principals(transaction, uri) == ["group:finance"]
 
-    # Permissions widened at the source: the new principal is added.
+    # Permissions widened at the source: hr is added.
     assert sink.accept(_envelope(uri, digest, ("group:finance", "group:hr"))) is False
-    assert _stored_principals(transaction, uri, digest) == ["group:finance", "group:hr"]
+    assert _location_principals(transaction, uri) == ["group:finance", "group:hr"]
+
+
+def test_every_grant_and_revocation_is_audited(transaction: Conn, executor: SqlExecutor) -> None:
+    _as_ingest(transaction)
+    sink = SqlEnvelopeSink(executor)
+    uri = f"probe-{uuid.uuid4().hex}.csv"
+    first = hashlib.sha256(uuid.uuid4().bytes).hexdigest()
+    later = hashlib.sha256(uuid.uuid4().bytes).hexdigest()
+    sink.accept(
+        _envelope(uri, first, ("group:east", "group:finance"), datetime(2026, 11, 1, tzinfo=UTC))
+    )
+    sink.accept(_envelope(uri, later, ("group:finance",), datetime(2026, 12, 1, tzinfo=UTC)))
+
+    assert _audit(transaction, uri) == [
+        ("granted", "group:east"),
+        ("granted", "group:finance"),
+        ("revoked", "group:east"),
+    ]
+
+
+def test_an_older_envelope_does_not_change_the_permissions_it_is_behind(
+    transaction: Conn, executor: SqlExecutor
+) -> None:
+    _as_ingest(transaction)
+    sink = SqlEnvelopeSink(executor)
+    uri = f"probe-{uuid.uuid4().hex}.csv"
+    newer = hashlib.sha256(uuid.uuid4().bytes).hexdigest()
+    older = hashlib.sha256(uuid.uuid4().bytes).hexdigest()
+    sink.accept(_envelope(uri, newer, ("group:finance",), datetime(2026, 12, 1, tzinfo=UTC)))
+
+    # A replay of an older version that still lists east must not grant east back.
+    stale = _envelope(
+        uri, older, ("group:east", "group:finance"), datetime(2026, 11, 1, tzinfo=UTC)
+    )
+    assert sink.accept(stale) is True
+    assert _location_principals(transaction, uri) == ["group:finance"]

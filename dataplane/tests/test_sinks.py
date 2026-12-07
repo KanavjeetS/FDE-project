@@ -10,7 +10,7 @@ import pytest
 
 from ct_dataplane.envelope import Envelope
 from ct_dataplane.pg import PgExecutor
-from ct_dataplane.sinks import ACCEPT_SQL, SYNC_ACL_SQL, SqlEnvelopeSink
+from ct_dataplane.sinks import ACCEPT_SQL, SqlEnvelopeSink
 
 HASH = "c" * 64
 
@@ -42,48 +42,44 @@ def _envelope(**overrides: object) -> Envelope:
     return Envelope(**fields)  # type: ignore[arg-type]
 
 
-def test_a_new_version_is_written_with_its_payload_and_every_principal() -> None:
-    db = RecordingDb([(7,)])
+def test_a_new_version_is_one_database_call_with_its_payload_and_every_principal() -> None:
+    db = RecordingDb([(True,)])
     assert SqlEnvelopeSink(db).accept(_envelope()) is True
+    assert len(db.calls) == 1
     sql, params = db.calls[0]
     assert sql == ACCEPT_SQL
-    assert params[0] == HASH
-    assert params[4] == "orders.csv"
-    assert json.loads(str(params[11])) == {"columns": ["order_id"], "rows": [{"order_id": "PO-1"}]}
-    assert params[12] is None  # blob_ref
-    assert params[13] == ["group:east", "group:finance"]
+    assert params[0] == "tabular"
+    assert params[1] == "orders.csv"
+    assert params[2] == HASH
+    assert json.loads(str(params[8])) == {"columns": ["order_id"], "rows": [{"order_id": "PO-1"}]}
+    assert params[9] is None  # blob_ref
+    assert params[10] == ["group:east", "group:finance"]
 
 
-def test_a_known_version_writes_nothing_new_and_returns_false() -> None:
-    db = RecordingDb([])
+def test_a_known_version_is_reported_as_not_new() -> None:
+    db = RecordingDb([(False,)])
     assert SqlEnvelopeSink(db).accept(_envelope()) is False
-    assert [sql for sql, _ in db.calls] == [ACCEPT_SQL, SYNC_ACL_SQL]
-
-
-def test_a_known_version_takes_the_source_permissions_as_they_are_now() -> None:
-    db = RecordingDb([])
-    SqlEnvelopeSink(db).accept(_envelope(acl_principals=("group:finance",)))
-    _, params = db.calls[1]
-    assert params == ("tabular", "orders.csv", HASH, ["group:finance"], ["group:finance"])
-
-
-def test_a_new_version_does_not_run_the_acl_sync() -> None:
-    db = RecordingDb([(7,)])
-    SqlEnvelopeSink(db).accept(_envelope())
     assert [sql for sql, _ in db.calls] == [ACCEPT_SQL]
 
 
+def test_the_source_permissions_are_passed_as_they_are_now() -> None:
+    db = RecordingDb([(False,)])
+    SqlEnvelopeSink(db).accept(_envelope(acl_principals=("group:finance",)))
+    _, params = db.calls[0]
+    assert params[10] == ["group:finance"]
+
+
 def test_a_blob_envelope_carries_its_reference_and_no_payload() -> None:
-    db = RecordingDb([(8,)])
+    db = RecordingDb([(True,)])
     envelope = _envelope(payload=None, blob_ref="local://inbox/scan.bin", mime_type="image/png")
     assert SqlEnvelopeSink(db).accept(envelope) is True
     _, params = db.calls[0]
-    assert params[11] is None
-    assert params[12] == "local://inbox/scan.bin"
+    assert params[8] is None
+    assert params[9] == "local://inbox/scan.bin"
 
 
 def test_an_envelope_without_principals_is_never_stored() -> None:
-    db = RecordingDb([(9,)])
+    db = RecordingDb([(True,)])
     with pytest.raises(ValueError, match="without an ACL"):
         SqlEnvelopeSink(db).accept(_envelope(acl_principals=()))
     assert db.calls == []

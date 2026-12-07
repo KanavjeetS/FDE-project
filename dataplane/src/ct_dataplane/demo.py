@@ -323,6 +323,8 @@ def main() -> int:
     converter = DoclingConverter()
     with connect(values) as conn:
         db = PgExecutor(conn)
+        # Writes run as the ingest role, so database grants and row policies apply (ADR-11).
+        db.execute("SET ROLE ct_ingest")
         sink = SqlEnvelopeSink(db)
         first = run_pass(
             build_connectors(

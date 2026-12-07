@@ -169,3 +169,25 @@ Things to know:
   dead-letters it. The fix is to reset that connector's row in `ops.cursor`, not to widen the host.
 - A `rest_api` or `sharepoint` URL in a record or dead letter has its token-like query values
   replaced by REDACTED. The saved cursor still holds the full next-page URL, so paging can resume.
+
+## Data plane: database roles and access (ADR-11, ADR-12)
+
+- Two NOLOGIN roles from migration `0003_security.sql`. `ct_ingest` writes `raw` and `stg`, saves
+  cursors and dead letters, and can only insert audit rows; it cannot update or delete history.
+  `ct_reader` reads only the rows its principals can see and has no access to `ops` or `raw.acl_audit`.
+  The service account switches with `SET ROLE`. The demo does this with `SET ROLE ct_ingest`.
+- A reader sets its principals for the current transaction only:
+  `SELECT set_config('ct.principals', 'group:east,group:finance', true)`. Unset or empty means it sees
+  nothing (deny by default).
+- Row-level security is enabled but not forced, and a superuser bypasses it. The service account
+  must not be a superuser; if it is, reads and writes are not protected by the policies. `make dq-report`
+  runs as the owner and reads all rows by design, so it is not a reader. (Not yet verified against the
+  dev stack's account; check with `rolsuper` before relying on it.)
+- Permissions are per location (ADR-12). `raw.location_acl` is authoritative; `raw.manifest_acl` is
+  a snapshot of what each version was ingested under. A revocation applies to every version of the
+  location once the source reports it. The latency is up to the next ingest of that location; the
+  15-minute target needs the schedules in Phase 4.
+- An envelope older than the location's current permission time keeps its content but does not change
+  the permissions. A replay cannot grant back a revoked principal.
+- Every grant and revocation is written to `raw.acl_audit`.
+- `make db-migrate` is idempotent. Run it twice and the second run changes nothing.
