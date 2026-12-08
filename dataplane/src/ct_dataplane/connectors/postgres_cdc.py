@@ -16,6 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ct_dataplane.connector import Item, ReadResult, RecordError
+from ct_dataplane.connectors.filemarks import read_regular_file
 from ct_dataplane.envelope import Envelope, sha256_hex
 
 SOURCE = "postgres_cdc"
@@ -57,7 +58,7 @@ class PostgresCdcConnector:
     def read_incremental(self, cursor: str | None) -> Iterator[Item]:
         after = int(cursor) if cursor is not None else 0
         try:
-            lines = self._changes.read_bytes().splitlines()
+            lines = read_regular_file(self._changes).splitlines()
         except OSError as exc:
             error = f"could not read change file: {type(exc).__name__}"
             yield RecordError(source_uri=self._changes.name, error=error, cursor=str(after))

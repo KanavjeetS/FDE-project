@@ -326,7 +326,7 @@ def render_html(report: DqReport, generated: str) -> str:
     flags = _table(
         ["Location", "Path", "Value", "ts_quality"],
         [[f.location, f.path, f.value, f.ts_quality] for f in report.date_flags],
-        "No dates before 1990.",
+        "No dates before 2018 or after the load.",
     )
     ties = _table(
         ["Location", "Case or object", "Timestamp", "Events"],
@@ -360,7 +360,7 @@ def render_html(report: DqReport, generated: str) -> str:
         groups,
         "<h2>Near-duplicate links</h2>",
         links,
-        "<h2>Dates before 1990</h2>",
+        "<h2>Dates before 2018 or after the load</h2>",
         flags,
         "<h2>Tied timestamps</h2>",
         ties,

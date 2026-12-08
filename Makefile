@@ -77,10 +77,11 @@ foundry-init: env ## Create the OpenFGA store for open-foundry and write its id 
 	bash infra/scripts/foundry_init.sh
 
 db-migrate: ## Apply infra/postgres/migrations/*.sql to the core Postgres (idempotent; needs core up)
-	@for f in infra/postgres/migrations/*.sql; do \
-		echo "applying $$f"; \
-		$(COMPOSE) --profile core exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < "$$f" || exit 1; \
-	done
+	@# Every file runs again in order, in ONE transaction: a later file amends an earlier one
+	@# (0004 replaces what 0003 sets up), so no session sees the half-applied state (ADR-14).
+	@for f in infra/postgres/migrations/*.sql; do echo "applying $$f"; done
+	@cat infra/postgres/migrations/*.sql | \
+		$(COMPOSE) --profile core exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -q --single-transaction -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
 
 down: ## Stop the local stack (keeps volumes)
 	$(COMPOSE) $(ALL_PROFILES) down

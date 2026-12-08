@@ -85,6 +85,10 @@ class Envelope:
         for principal in self.acl_principals:
             if not isinstance(principal, str) or not principal or principal != principal.strip():
                 raise ValueError("acl_principals entries must be non-empty strings")
+            if "," in principal:
+                # ct.principals is a comma-separated list (migration 0003), so a comma would split
+                # one principal into two. The database refuses it too; this fails earlier.
+                raise ValueError(f"acl_principals entries must not contain a comma: {principal!r}")
         # Sorted and unique, so the same permissions always produce the same record.
         object.__setattr__(self, "acl_principals", tuple(sorted(set(self.acl_principals))))
 

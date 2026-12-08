@@ -13,6 +13,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ct_dataplane.connector import Item, RecordError
+from ct_dataplane.connectors.filemarks import read_regular_file
 from ct_dataplane.connectors.watermark import row_items
 
 SOURCE = "erpnext"
@@ -47,7 +48,14 @@ class ErpnextConnector:
     def read_incremental(self, cursor: str | None) -> Iterator[Item]:
         after = cursor or ""
         try:
-            document: object = json.loads(self._resource.read_bytes().decode("utf-8"))
+            document: object = json.loads(read_regular_file(self._resource).decode("utf-8"))
+        except OSError as exc:  # unreadable, or refused by read_regular_file
+            yield RecordError(
+                source_uri=self._resource.name,
+                error=f"could not read file: {type(exc).__name__}: {exc}",
+                cursor=after,
+            )
+            return
         except ValueError as exc:
             yield RecordError(
                 source_uri=self._resource.name, error=f"invalid JSON: {exc}", cursor=after

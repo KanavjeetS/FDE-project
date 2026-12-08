@@ -54,9 +54,11 @@ def test_a_dead_letter_is_inserted_with_its_attempts_and_error() -> None:
         load_id="load-9",
         attempts=3,
         error="db busy",
+        cursor_position="42|x.csv",
     )
     SqlDeadLetters(executor).record(letter)
 
     sql, params = executor.calls[0]
     assert "INSERT INTO ops.dead_letter" in sql
-    assert params == ("tabular", "file:///in/x.csv", "load-9", 3, "db busy")
+    assert "cursor_position" in sql
+    assert params == ("tabular", "file:///in/x.csv", "load-9", 3, "db busy", "42|x.csv")

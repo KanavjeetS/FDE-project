@@ -1,13 +1,17 @@
 """Generic REST connector with an SSRF guard (Phase 1, task 1.5; docs/CONNECTORS.md rules 6 and 7).
 
-The connector follows "next" links from a start URL. Each page is one envelope, keyed by its URL.
-The cursor is the URL of the next page, and DONE once the last page is read, so a rerun never
-re-reads a finished stream (rule 1). Before every request, including every page after the first,
-the guard resolves the host and refuses any URL that reaches a private, loopback, link-local,
-multicast, reserved or unspecified address. Redirects are refused, so a public URL cannot bounce
-the request to an internal one. The guard resolves names before connecting, so a DNS answer that
-changes between the check and the connect (DNS rebinding) is not caught here; the egress policy
-of the deployment is the second layer, recorded in docs/CONNECTORS.md.
+The connector follows "next" links from a start URL. Each page is one envelope, keyed by its
+redacted URL. The cursor is the URL of the next page, and DONE once the last page is read; DONE
+means caught up, so the next run starts again at the first page and the sink skips what it already
+holds (ADR-13 item 3). A next link must stay on the start URL's scheme, host and port, must not
+repeat a page already read in the run, and a run reads at most max_pages pages (ADR-14).
+
+Before every request, including every page after the first, the guard resolves the host and
+refuses any URL that reaches a private, loopback, link-local, multicast, reserved, unspecified or
+IPv4-embedding (NAT64, 6to4, IPv4-compatible) address. Redirects are refused, so a public URL
+cannot bounce the request to an internal one. The guard resolves names before connecting, so a DNS
+answer that changes between the check and the connect (DNS rebinding) is not caught here; the
+egress policy of the deployment is the second layer, recorded in docs/CONNECTORS.md.
 
 A page that fails with HTTP 429 or 503 is retried after the server's Retry-After, capped at 60
 seconds. Other transport failures are retried with jittered backoff. After the last attempt the
@@ -26,15 +30,19 @@ import urllib.request
 from collections.abc import Callable, Iterable, Iterator
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import urlsplit
 
 from ct_dataplane.connector import Item, ReadResult, RecordError
 from ct_dataplane.envelope import Envelope, sha256_hex
+from ct_dataplane.redact import SENSITIVE_PARAMETERS, redact_text, redact_url
 from ct_dataplane.retry import backoff_delay
+
+__all__ = ["SENSITIVE_PARAMETERS", "RestApiConnector", "fetch", "guard_url", "redact_url"]
 
 SOURCE = "rest_api"
 DONE = "done"
 MAX_BYTES = 5_000_000
+MAX_PAGES = 10_000
 TIMEOUT_SECONDS = 10
 ATTEMPTS = 3
 BASE_SECONDS = 1.0
@@ -83,35 +91,57 @@ def parse_retry_after(value: str | None, now: datetime) -> float | None:
     return max(0.0, (moment - now).total_seconds())
 
 
+# IPv6 ranges that carry an IPv4 address inside them. A NAT64 gateway or a 6to4 relay would turn
+# them into a connection to that IPv4 address, which may be private, so they are refused outright.
+_IPV4_EMBEDDING = (
+    ipaddress.IPv6Network("64:ff9b::/96"),  # NAT64, well-known prefix
+    ipaddress.IPv6Network("64:ff9b:1::/48"),  # NAT64, local use
+    ipaddress.IPv6Network("::/96"),  # IPv4-compatible (deprecated)
+    ipaddress.IPv6Network("2002::/16"),  # 6to4
+)
+
+
 def _is_private(address: str) -> bool:
     """True for every address that is not public. is_global also covers shared address space
     (100.64.0.0/10, which holds cloud metadata services) and the other reserved blocks."""
     ip: ipaddress.IPv4Address | ipaddress.IPv6Address = ipaddress.ip_address(address)
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-        ip = ip.ipv4_mapped
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        elif any(ip in network for network in _IPV4_EMBEDDING):
+            return True
     return not ip.is_global or ip.is_multicast
 
 
-SENSITIVE_PARAMETERS = ("token", "key", "secret", "sig", "pass", "auth", "credential", "session")
+_DEFAULT_PORTS = {"http": 80, "https": 443}
 
 
-def redact_url(url: str) -> str:
-    """The URL with any user-info and any sensitive query value replaced by REDACTED.
-
-    Used for source_uri and dead letters, so a token in a start or next link does not land in the
-    record store or the DQ report. The connector still fetches the real URL.
-    """
+def _origin(url: str) -> tuple[str, str, int | None] | None:
+    """(scheme, host, port) of a URL, or None when it cannot be read. The default port and a
+    trailing dot on the host are normalised, so https://h/ and https://h.:443/ are one origin."""
     try:
         parts = urlsplit(url)
+        port = parts.port
     except ValueError:
-        return "<unreadable URL>"
-    netloc = parts.netloc.rsplit("@", 1)[-1]  # drops user:password@
-    pairs = [
-        (name, "REDACTED" if any(word in name.lower() for word in SENSITIVE_PARAMETERS) else value)
-        for name, value in parse_qsl(parts.query, keep_blank_values=True)
-    ]
-    query = urlencode(pairs, safe="*")
-    return urlunsplit((parts.scheme, netloc, parts.path, query, ""))
+        return None
+    if not parts.hostname:
+        return None
+    scheme = parts.scheme.lower()
+    return scheme, parts.hostname.lower().rstrip("."), port or _DEFAULT_PORTS.get(scheme)
+
+
+def _digest(url: str) -> str:
+    return sha256_hex(url.encode("utf-8"))
+
+
+def _location(url: str) -> str:
+    """The redacted URL, as the page's source_uri. When redaction changed the URL, a short hash of
+    the real URL is added, so two pages that differ only in a redacted value (a page token, say)
+    stay two locations. The hash cannot be turned back into the value."""
+    shown = redact_url(url)
+    if shown == url or shown == "<unreadable URL>":
+        return shown
+    return f"{shown}#url-sha256={_digest(url)[:16]}"
 
 
 def _is_transient(error: OSError) -> bool:
@@ -149,7 +179,9 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         headers: object,
         newurl: str,
     ) -> urllib.request.Request | None:
-        raise BlockedUrlError(f"redirect to {newurl} refused: every URL must pass the guard")
+        raise BlockedUrlError(
+            f"redirect to {redact_url(newurl)} refused: every URL must pass the guard"
+        )
 
 
 def http_get(url: str) -> bytes:
@@ -206,6 +238,7 @@ class RestApiConnector:
         cap: float = CAP_SECONDS,
         rng: random.Random | None = None,
         sleep: Callable[[float], object] = time.sleep,
+        max_pages: int = MAX_PAGES,
     ) -> None:
         if not acl_principals:
             raise ValueError(
@@ -214,7 +247,11 @@ class RestApiConnector:
             )
         if attempts < 1:
             raise ValueError("attempts must be at least 1")
+        if max_pages < 1:
+            raise ValueError("max_pages must be at least 1")
         self._start_url = start_url
+        self._start_origin = _origin(start_url)
+        self._max_pages = max_pages
         self._acl = acl_principals
         self._load_id = load_id
         self._ingested_at = ingested_at
@@ -232,14 +269,39 @@ class RestApiConnector:
 
     def read_incremental(self, cursor: str | None) -> Iterator[Item]:
         # DONE means caught up, not finished for good: the next run starts again at the first page,
-        # so items added to the API later are read. The sink skips what is already stored.
-        url = self._start_url if cursor in (None, DONE) else cursor
+        # so items added to the API later are read. The sink skips what is already stored. A saved
+        # cursor on another origin (written before the origin pin) is not followed either.
+        resume = cursor not in (None, DONE) and _origin(str(cursor)) == self._start_origin
+        url = str(cursor) if resume else self._start_url
+        seen: set[str] = set()  # sha256 of each URL read, so a long link costs 64 bytes here
         while True:
+            seen.add(_digest(url))
             item = self._page(url)
-            yield item
-            if isinstance(item, RecordError) or item.cursor == DONE:
+            if isinstance(item, RecordError):
+                yield item
                 return
-            url = item.cursor
+            following = item.cursor
+            problem = self._next_problem(following, seen)
+            if problem is not None:
+                # Keep the page, end the stream at it, and say why. The next run starts over.
+                yield ReadResult(envelope=item.envelope, cursor=DONE)
+                yield RecordError(source_uri=redact_url(following), error=problem, cursor=DONE)
+                return
+            yield item
+            if following == DONE or len(seen) >= self._max_pages:
+                # Past the page cap the cursor already points at the next page: the next run
+                # resumes there.
+                return
+            url = following
+
+    def _next_problem(self, following: str, seen: set[str]) -> str | None:
+        if following == DONE:
+            return None
+        if _origin(following) != self._start_origin:
+            return "next link leaves the start URL's scheme, host or port; not followed"
+        if _digest(following) in seen:
+            return "next link repeats a page already read in this run; stream stopped"
+        return None
 
     def _fetch(self, url: str) -> tuple[bytes, object]:
         for attempt in range(self._attempts - 1):
@@ -258,11 +320,11 @@ class RestApiConnector:
         return backoff_delay(attempt, base=self._base, cap=self._cap, rng=self._rng)
 
     def _page(self, url: str) -> Item:
-        shown = redact_url(url)
+        shown = _location(url)
         try:
             body, page = self._fetch(url)
-        except (ValueError, OSError) as exc:
-            return RecordError(source_uri=shown, error=str(exc), cursor=url)
+        except Exception as exc:  # any failure of one page (HTTP, decode, nesting) is dead-lettered
+            return RecordError(source_uri=shown, error=redact_text(str(exc)), cursor=url)
         if not isinstance(page, dict) or not isinstance(page.get("items"), list):
             return RecordError(source_uri=shown, error="page has no items list", cursor=url)
         following = page.get("next")

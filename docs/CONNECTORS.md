@@ -42,10 +42,14 @@ Rules every connector follows:
    the ACL records that as a dead-letter reason, not an empty list. Permissions are stored per
    location (ADR-12): the source's current ACL decides who can see a location, and an older
    envelope cannot widen it.
-7. **Guard outbound calls.** The REST connector refuses private and link-local addresses (SSRF guard).
+7. **Guard outbound calls.** The REST connector refuses private and link-local addresses (SSRF guard),
+   and IPv6 ranges that carry an IPv4 address (NAT64, 6to4). Next links stay on the start origin.
 8. **Deletions and back-dated rows (ADR-13).** A source deletion is a dead letter; stored versions are
    kept. A row behind the saved cursor is read only after the connector's `ops.cursor` row is reset.
    A REST `DONE` cursor makes the next run start again at the first page.
+9. **Read files safely, one cursor per instance (ADR-14).** Files are read with
+   `read_regular_file`: no links, regular files only, at most 256 MiB (S3 objects too). Two
+   instances of one connector type run with their own `stream`, so each keeps its own cursor.
 
 Tables the protocol uses (Phase 1 migrations): `raw.manifest`, `stg.*`, `ops.cursor`, `ops.dead_letter`.
 
@@ -65,7 +69,7 @@ Order from `docs/EXECUTION_PLAN.md`. Each connector is an independent task with 
 | 7 | `postgres_cdc` | Fixture-based change feed. Logical replication is Phase 4 (watermark fallback first, ADR-10 gap 11) | built on fixtures, live in demo (Gate 1) |
 | 8 | `mysql_mariadb` | Legacy MySQL/MariaDB source, read by watermark | built, tested, live in demo (Gate 1) |
 | 9 | `erpnext` | ERPNext v16 through its REST API (fixture-based in the demo) | built, tested, live in demo (Gate 1) |
-| 10 | `rest_api` | Generic REST with the SSRF guard (public addresses only, `is_global`; no proxy). Retries 429, 503 and other 5xx after Retry-After (capped at 60 s) or jittered backoff; 401 and 404 are dead-lettered at once. URLs in records are redacted. DONE means caught up: the next run starts again at the first page (ADR-13). Mock transport in the demo | built, tested, live in demo (Gate 1) |
+| 10 | `rest_api` | Generic REST with the SSRF guard (public addresses only, `is_global`; no proxy). Retries 429, 503 and other 5xx after Retry-After (capped at 60 s) or jittered backoff; 401 and 404 are dead-lettered at once. URLs in records are redacted. DONE means caught up: the next run starts again at the first page (ADR-13). Next links stay on the start origin, a repeated page stops the stream, at most 10,000 pages per run (ADR-14). Mock transport in the demo | built, tested, live in demo (Gate 1) |
 | 11 | `sharepoint` | Microsoft Graph delta queries. Every page is fetched from the configured Graph host only (default `graph.microsoft.com`). A deletion (`@removed`) is a dead letter; stored versions are kept (ADR-13). Permission-only changes wait for a Phase 4 sweep (ADR-13 item 9). Mocked in tests and the demo | built, tested, live in demo (Gate 1) |
 
 ## Adding a connector

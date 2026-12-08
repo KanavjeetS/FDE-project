@@ -2,7 +2,8 @@
 
 Needs `make up` and `make db-migrate`. Each write runs in a transaction that is rolled back, so
 the tables are left as they were. The constraints are what the connectors rely on: a manifest
-row always has a valid hash, exactly one of payload or blob, and one row per source version.
+row always has a valid hash and exactly one of payload or blob. Which envelope is a new version is
+decided by raw.accept_version (migration 0004), checked in test_sink_live.py.
 """
 
 from __future__ import annotations
@@ -69,19 +70,6 @@ def test_manifest_rejects_a_row_with_neither_payload_nor_blob(settings: dict[str
                 "VALUES ('s3', 's3://ct-raw/y', %s, 'text/csv', now(), 'l1')",
                 (GOOD_HASH,),
             )
-    finally:
-        conn.rollback()
-        conn.close()
-
-
-def test_manifest_keeps_one_row_per_source_version(settings: dict[str, str]) -> None:
-    """Re-recording the same content at the same location is a unique violation, not a new row."""
-    conn = _connect(settings)
-    try:
-        with pytest.raises(psycopg.errors.UniqueViolation), conn.cursor() as cur:
-            args = ("s3", "s3://ct-raw/z", GOOD_HASH, "text/csv", "l1", "{}")
-            cur.execute(MANIFEST_SQL, args)
-            cur.execute(MANIFEST_SQL, args)
     finally:
         conn.rollback()
         conn.close()

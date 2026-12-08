@@ -181,10 +181,10 @@ def test_a_file_that_cannot_be_read_is_a_record_error(
 ) -> None:
     _write(tmp_path, "locked.txt", b"data", SECOND)
 
-    def denied(self: Path) -> bytes:
+    def denied(path: Path, max_bytes: int = 0) -> bytes:
         raise PermissionError("access denied")
 
-    monkeypatch.setattr(Path, "read_bytes", denied)
+    monkeypatch.setattr("ct_dataplane.connectors.documents.read_regular_file", denied)
     (item,) = list(_connector(tmp_path, FakeConverter()).read_incremental(None))
 
     assert isinstance(item, RecordError)

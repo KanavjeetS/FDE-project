@@ -15,6 +15,7 @@ gets an entry below. An accepted ADR is changed only by a new ADR that supersede
 | ADR-11 | Row-level security and database roles for the data plane | Accepted | 8 Dec 2026 |
 | ADR-12 | Access is per location: a revoked permission reaches every version | Accepted | 8 Dec 2026 |
 | ADR-13 | Triage decisions: back-dated rows, deletions, REST and XES fidelity, timestamp flags, cursor secrets, embeddings | Accepted; embedding threshold open | 8 Dec 2026 |
+| ADR-14 | Phase 1 review fixes: versions, audited permission writes, REST paging, safe reads, redaction | Accepted; items A–C need the owner | 8 Dec 2026 |
 
 Build order (not an ADR, recorded for traceability): P2P first. Phases 0–7, then Phase 8
 (knowledge layer), then Phase 9. Decided 2 Dec 2026.
@@ -238,7 +239,8 @@ becomes an accepted ADR, or is dropped, when the project owner answers.
 ## ADR-11 — Row-level security and database roles for the data plane
 
 **Status:** Accepted, 8 Dec 2026. The project owner asked for these two decisions to be made
-(ADR-11 and ADR-12) and delegated the choice; the owner can supersede either.
+(ADR-11 and ADR-12) and delegated the choice; the owner can supersede either. Item 2 is amended by
+ADR-14: the ingest role now writes `raw` and `stg` only through `raw.accept_version`.
 
 **Context.** Migration 0002 creates no roles, grants or policies. Any role that can read
 `raw.manifest` reads every payload, and `ops.dead_letter` holds source values. DESIGN §7 already
@@ -284,7 +286,8 @@ uses its primary key.
 
 ## ADR-12 — Access is per location: a revoked permission reaches every version
 
-**Status:** Accepted, 8 Dec 2026 (see ADR-11 for the delegation).
+**Status:** Accepted, 8 Dec 2026 (see ADR-11 for the delegation). Item 4 is amended by ADR-14:
+the permission time is never later than now.
 
 **Context.** The sink stored permissions per version and only synced the version whose content
 hash matched. Narrowing a source's permissions therefore left every older version readable by
@@ -379,4 +382,104 @@ could not settle alone. Each decision below states what the code does now, and w
 `ts_quality` values change from `pre_1990` to `pre_2018` and `future`. The REST connector reads the
 whole API on each run. Resets are documented in RUNBOOK. Open: the embedding threshold (item 8). The
 ADR-12 SharePoint gap is accepted until Phase 4 (item 9).
+
+---
+
+## ADR-14 — Phase 1 review fixes: versions, audited permission writes, REST paging, safe reads, redaction
+
+**Status:** Accepted, 8 Dec 2026, under the owner's delegation (ADR-11). Items A to C below need the
+owner and are open.
+
+**Context.** Task 1.9 asked for a code review and a security review of the data plane. Both ran on
+8 Dec 2026 (on Sonnet, after the Opus limit was reached). Neither found a blocker. This ADR records
+what was fixed, what needs the owner, and what is deferred.
+
+**Fixed in this change** (migration `0004_review_fixes.sql` and the data-plane code):
+
+1. **A file that changes back keeps every version.** The UNIQUE rule on location and content hash
+   made A, B, A store only A and B, so the newest content was lost. The rule is dropped.
+   `raw.accept_version` now stores a new version unless its content equals the location's latest
+   version, or it replays a stored version (same content, source version and modification time,
+   which is what a cursor reset reads again). The location row is locked first, so two writers of
+   one location take turns.
+2. **Permission changes are always audited.** `raw.accept_version` runs as its owner
+   (`SECURITY DEFINER`, `search_path` fixed to `pg_catalog, pg_temp`). `ct_ingest` keeps `EXECUTE`
+   and its reads, and loses insert, update and delete on `raw.manifest`, `raw.manifest_acl`,
+   `raw.location`, `raw.location_acl`, `raw.acl_audit` and `stg.content`. It can no longer change a
+   permission, or write an audit row, outside the function. It still writes `ops` directly.
+3. **The permission time is never in the future.** It is the envelope's modification time (or
+   ingest time), capped at the current time. A source clock years ahead would otherwise have frozen
+   the permissions against every later revocation. Existing future times are set to now.
+4. **Dead letters carry the cursor position** (`ops.dead_letter.cursor_position`, CONNECTORS rule 4).
+   The runner redacts the cursor, the error and the source URI before it writes a dead letter.
+5. **Redaction** moves to `ct_dataplane/redact.py`. It also splits parameters on `;`, and redacts the
+   exact names `code`, `pwd`, `jwt` and `ticket`. Every URL inside an error text is redacted.
+6. **REST paging.** A next link must keep the start URL's scheme, host and port. A page already read
+   in the run stops the stream. A run reads at most 10,000 pages, then resumes at the next page on the
+   following run. A stopped stream keeps the last page and adds a dead letter saying why. Any failure
+   of one page (not only `OSError` and `ValueError`) is a dead letter. A refused redirect no longer
+   shows its target's token. The guard also refuses NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`), 6to4
+   (`2002::/16`) and IPv4-compatible (`::/96`) addresses.
+7. **One cursor per connector instance.** `run_incremental` takes a `stream`. Two instances of one
+   connector type must use different streams. `run_pass` refuses two of one type.
+8. **Safe file reads.** File connectors read with `read_regular_file`: `O_NOFOLLOW` (a link swapped in
+   after listing is refused), `O_NONBLOCK` and a regular-file check (a pipe or device is refused
+   without blocking), and a 256 MiB cap. S3 reads stop at the same cap. Not covered: a link swapped
+   in for a parent folder during the window between listing and reading.
+9. **A principal may not contain a comma.** `Envelope` refuses it, and `raw.accept_version` checks
+   every principal before it writes any table (the snapshot table had no such check), because
+   `ct.principals` is comma-separated.
+10. **Follow-up review of these fixes** (same day, no blocker):
+    - `make db-migrate` applies every migration file in one transaction. Because 0003 is re-run
+      before 0004, separate sessions briefly brought back the old function and the ingest role's
+      direct writes, and left them in place if 0004 failed.
+    - A REST page whose URL was changed by redaction keeps a 16-hex-digit SHA-256 of the real URL
+      in its `source_uri` fragment, so pages that differ only in a redacted value (a page token)
+      stay separate locations instead of one location re-stored on every run.
+    - The ingest role's row policies are read-only; the leftover write policies are dropped.
+    - The permission time is taken after the location lock, so a writer that waited is not beaten
+      by an earlier clock reading.
+    - The origin check treats `https://h/` and `https://h.:443/` as one origin.
+    - The cycle check keeps URL hashes, not URLs.
+    - Redaction cuts user-info on the raw text, so a password containing `?` or `#` is not shown.
+    - The ERPNext and MySQL connectors turn a refused file into a record dead letter.
+    - `read_regular_file` refuses to run where `O_NOFOLLOW` does not exist, and checks the file
+      type before opening it.
+
+**Needs the owner (open):**
+
+- **A. Non-superuser login.** The demo and tests log in as the database owner, which is a superuser.
+  `SET ROLE` applies the policies, but `RESET ROLE` returns to the superuser, and the
+  `SECURITY DEFINER` function runs as that owner. ADR-11 item 5 is therefore not met yet. Fix: a
+  `LOGIN` role without superuser, a member of `ct_ingest` only, used by the application, and a
+  non-superuser owner for the function. This needs a new password in `.env`, which the owner creates.
+- **B. Who sets the principals.** `ct.principals` is set by the caller. Any session can claim any
+  principal, and a value set without `true` (transaction-local) stays on a pooled connection. Before
+  a reader path exists, the design must make the principals come from a verified session: for
+  example a definer function that reads them from a server-side session table, and a reader login
+  that only the middleware holds. To be decided with the first reader (assistant or API).
+- **C. defusedxml for XES and OCEL.** The XML is parsed with the standard library. Python 3.12 with a
+  current expat does not fetch external entities and limits entity expansion, but `defusedxml`
+  refuses such documents outright. Adding it is a new dependency, so it needs approval.
+
+**Deferred (accepted for Phase 1):**
+
+- A file with a future modification time moves its connector's cursor ahead, so files changed later
+  with an earlier time are skipped until a reset (RUNBOOK). Phase 4: cap the cursor at the load time.
+- Text with a NUL character cannot be stored as `jsonb`; the write fails and is dead-lettered.
+  Phase 3: store such text as a blob.
+- The runner retries every sink error, including permanent ones; it only costs attempts.
+- A REST page that fails every time (404, 410) stops that stream on every run; the dead letters
+  show it. SharePoint does not yet honour 429 and Retry-After. Both with the Phase 4 scheduler.
+- DNS rebinding is not caught by the guard; the deployment's egress policy is the second layer.
+- A secret in a URL path (not the query) is not redacted.
+- Docling converts documents in the ingest process. Phase 9 isolates converters.
+- The DQ near-duplicate pass compares pairs and will be slow on large volumes (Phase 3).
+- To verify in Phase 3 and 4: ERPNext time zones, quote handling in `db.py`, and a half-written last
+  line in the CDC change file. `dedup.ExactIndex` is unused outside tests; the Phase 3 loader uses it
+  or it is removed then.
+
+**Consequences.** Version counts can grow when content returns to an earlier state, which is the
+intended history. The ingest role has less power. Every permission change has an audit row. The
+superuser login (A) is the main remaining gap and blocks any shared or staging use of the database.
 

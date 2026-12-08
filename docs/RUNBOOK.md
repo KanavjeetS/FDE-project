@@ -172,10 +172,15 @@ Things to know:
 
 ## Data plane: database roles and access (ADR-11, ADR-12)
 
-- Two NOLOGIN roles from migration `0003_security.sql`. `ct_ingest` writes `raw` and `stg`, saves
-  cursors and dead letters, and can only insert audit rows; it cannot update or delete history.
-  `ct_reader` reads only the rows its principals can see and has no access to `ops` or `raw.acl_audit`.
-  The service account switches with `SET ROLE`. The demo does this with `SET ROLE ct_ingest`.
+- Two NOLOGIN roles from migration `0003_security.sql`, narrowed by `0004_review_fixes.sql`
+  (ADR-14). `ct_ingest` writes versions, permissions and audit rows only by calling
+  `raw.accept_version`, which runs as its owner; it has no direct insert, update or delete on
+  `raw` or `stg`. It saves cursors and dead letters in `ops` directly. `ct_reader` reads only the rows
+  its principals can see and has no access to `ops` or `raw.acl_audit`. The service account switches
+  with `SET ROLE`. The demo does this with `SET ROLE ct_ingest`.
+- **Open (ADR-14, item A):** the demo and the tests log in as the database owner, a superuser.
+  `SET ROLE` applies the policies, but `RESET ROLE` gets the superuser back. A non-superuser login
+  role is needed before anything but local development uses this database.
 - A reader sets its principals for the current transaction only:
   `SELECT set_config('ct.principals', 'group:east,group:finance', true)`. Unset or empty means it sees
   nothing (deny by default).
@@ -191,7 +196,9 @@ Things to know:
 - An envelope older than the location's current permission time keeps its content but does not change
   the permissions. A replay cannot grant back a revoked principal.
 - Every grant and revocation is written to `raw.acl_audit`.
-- `make db-migrate` is idempotent. Run it twice and the second run changes nothing.
+- `make db-migrate` is idempotent. Run it twice and the second run changes nothing. It re-runs every
+  migration file in order inside one transaction (ADR-14): a later file amends an earlier one, so it
+  either applies completely or not at all.
 
 ## Data plane: back-dated rows, deletions and resets (ADR-13)
 
@@ -205,6 +212,21 @@ Things to know:
   are picked up and unchanged items are duplicates.
 - **`ts_quality` flags:** `pre_2018` (before 2018-01-01) and `future` (after the load day). Values are
   kept as written and are flagged, never corrected.
+- **A file with a modification time in the future moves its connector's cursor ahead** (ADR-14,
+  deferred item). Files changed later, but with an earlier time, are then skipped. If the DQ report
+  flags a `future` date on a file, reset that connector's `ops.cursor` row after fixing the clock.
+  The permissions are not affected: their time is never later than now.
+- **A file that changes back** (A, then B, then A again) keeps three versions. Rereading unchanged
+  files after a cursor reset adds none: same content, source version and time is a replay.
+- **Dead letters carry the cursor position** (`ops.dead_letter.cursor_position`), redacted like the
+  error text. Use it to see where a stream stopped.
+- **REST paging limits (ADR-14):** a next link must stay on the start URL's scheme, host and port,
+  a repeated page stops the stream, and one run reads at most 10,000 pages, then resumes from the
+  next page on the following run. A stopped stream shows as a dead letter.
+- **Files are read without following links**, only if they are regular files, and only up to 256 MiB
+  (the same cap for S3 objects). A refused file is a dead letter.
+- **Two connectors of one type** (two folders for `tabular`, say) need their own `stream` in
+  `run_incremental`, or they share one cursor. `run_pass` refuses two of one type.
 - **Embedding near-duplicates are not built.** Linking uses MinHash with the numbers-and-dates guard
   only. The embedding model `BAAI/bge-small-en-v1.5` is approved (ADR-13, item 8). It is not wired yet, and
 no embedding threshold is set until it is calibrated (D3).

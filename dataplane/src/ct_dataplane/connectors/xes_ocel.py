@@ -15,7 +15,14 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from ct_dataplane.connector import Item, ReadResult, RecordError
-from ct_dataplane.connectors.filemarks import Entry, Mark, listing, mark_parse, mark_text
+from ct_dataplane.connectors.filemarks import (
+    Entry,
+    Mark,
+    listing,
+    mark_parse,
+    mark_text,
+    read_regular_file,
+)
 from ct_dataplane.envelope import Envelope, sha256_hex
 
 SOURCE = "xes_ocel"
@@ -140,7 +147,7 @@ class XesOcelConnector:
         if problem is not None:
             return RecordError(source_uri=rel, error=problem, cursor=cursor)
         try:
-            data = path.read_bytes()
+            data = read_regular_file(path)
         except OSError as exc:
             return RecordError(
                 source_uri=rel, error=f"could not read file: {type(exc).__name__}", cursor=cursor

@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ct_dataplane.connector import Item, RecordError
+from ct_dataplane.connectors.filemarks import read_regular_file
 from ct_dataplane.connectors.tabular import parse_csv
 from ct_dataplane.connectors.watermark import row_items
 
@@ -53,7 +54,14 @@ class MysqlMariadbConnector:
     def read_incremental(self, cursor: str | None) -> Iterator[Item]:
         after = cursor or ""
         try:
-            _, rows = parse_csv(self._export.read_bytes())
+            _, rows = parse_csv(read_regular_file(self._export))
+        except OSError as exc:  # unreadable, or refused by read_regular_file
+            yield RecordError(
+                source_uri=self._export.name,
+                error=f"could not read file: {type(exc).__name__}: {exc}",
+                cursor=after,
+            )
+            return
         except (ValueError, csv.Error) as exc:
             yield RecordError(source_uri=self._export.name, error=str(exc), cursor=after)
             return

@@ -164,8 +164,8 @@ class FakeBody:
     def __init__(self, data: bytes) -> None:
         self._data = data
 
-    def read(self) -> bytes:
-        return self._data
+    def read(self, amt: int | None = None) -> bytes:
+        return self._data if amt is None else self._data[:amt]
 
 
 class FakeS3Client:

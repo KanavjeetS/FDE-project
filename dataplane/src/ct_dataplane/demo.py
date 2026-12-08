@@ -258,6 +258,10 @@ def run_pass(
     cursors: CursorStore,
     dead_letters: DeadLetterSink,
 ) -> dict[str, RunSummary]:
+    names = [connector.name for connector in connectors]
+    if len(set(names)) != len(names):
+        # One cursor per (name, stream): two instances of one type here would share a cursor.
+        raise ValueError("run_pass takes one connector per type; run others with their own stream")
     rng = random.Random(0)  # noqa: S311 - seeded retry jitter for the demo, not security
     return {
         connector.name: run_incremental(

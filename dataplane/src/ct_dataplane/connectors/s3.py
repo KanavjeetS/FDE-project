@@ -21,7 +21,7 @@ from typing import Any, Protocol
 from botocore.exceptions import BotoCoreError, ClientError  # type: ignore[import-untyped]
 
 from ct_dataplane.connector import Item, ReadResult, RecordError
-from ct_dataplane.connectors.filemarks import Mark, mark_parse, mark_text
+from ct_dataplane.connectors.filemarks import MAX_FILE_BYTES, Mark, mark_parse, mark_text
 from ct_dataplane.envelope import Envelope, sha256_hex
 
 SOURCE = "s3"
@@ -157,9 +157,12 @@ class Boto3Store:
     def read(self, key: str) -> bytes:
         try:
             response = self._client.get_object(Bucket=self._bucket, Key=key)
-            body: bytes = response["Body"].read()
+            # Read one byte past the cap, so an object too large is refused without being held.
+            body: bytes = response["Body"].read(MAX_FILE_BYTES + 1)
         except (BotoCoreError, ClientError) as exc:
             raise StoreError(f"read failed: {type(exc).__name__}") from exc
+        if len(body) > MAX_FILE_BYTES:
+            raise StoreError(f"object is larger than {MAX_FILE_BYTES} bytes")
         return body
 
     def put(self, key: str, data: bytes) -> None:

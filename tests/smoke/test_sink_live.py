@@ -11,6 +11,8 @@ import uuid
 from datetime import UTC, datetime
 
 import psycopg
+import psycopg.errors
+import pytest
 
 from ct_dataplane.cursor import SqlExecutor
 from ct_dataplane.envelope import Envelope
@@ -122,4 +124,81 @@ def test_an_older_envelope_does_not_change_the_permissions_it_is_behind(
         uri, older, ("group:east", "group:finance"), datetime(2026, 11, 1, tzinfo=UTC)
     )
     assert sink.accept(stale) is True
+    assert _location_principals(transaction, uri) == ["group:finance"]
+
+
+def _versions(conn: Conn, uri: str) -> int:
+    _as_owner(conn)
+    with conn.cursor() as cursor:
+        cursor.execute("SELECT count(*) FROM raw.manifest WHERE source_uri = %s", (uri,))
+        row = cursor.fetchone()
+    _as_ingest(conn)
+    assert row is not None
+    return int(row[0])
+
+
+def test_a_file_that_changes_back_keeps_every_version(
+    transaction: Conn, executor: SqlExecutor
+) -> None:
+    """A -> B -> A is three versions: the newest content is never lost (ADR-14)."""
+    _as_ingest(transaction)
+    sink = SqlEnvelopeSink(executor)
+    uri = f"probe-{uuid.uuid4().hex}.csv"
+    a = hashlib.sha256(uuid.uuid4().bytes).hexdigest()
+    b = hashlib.sha256(uuid.uuid4().bytes).hexdigest()
+    finance = ("group:finance",)
+
+    assert sink.accept(_envelope(uri, a, finance, datetime(2026, 11, 1, tzinfo=UTC))) is True
+    assert sink.accept(_envelope(uri, b, finance, datetime(2026, 11, 2, tzinfo=UTC))) is True
+    assert sink.accept(_envelope(uri, a, finance, datetime(2026, 11, 3, tzinfo=UTC))) is True
+    assert _versions(transaction, uri) == 3
+
+
+def test_a_replay_of_a_stored_version_is_not_a_new_version(
+    transaction: Conn, executor: SqlExecutor
+) -> None:
+    """A cursor reset replays unchanged files: same content, version and time adds nothing."""
+    _as_ingest(transaction)
+    sink = SqlEnvelopeSink(executor)
+    uri = f"probe-{uuid.uuid4().hex}.csv"
+    a = hashlib.sha256(uuid.uuid4().bytes).hexdigest()
+    b = hashlib.sha256(uuid.uuid4().bytes).hexdigest()
+    first = _envelope(uri, a, ("group:finance",), datetime(2026, 11, 1, tzinfo=UTC))
+    sink.accept(first)
+    sink.accept(_envelope(uri, b, ("group:finance",), datetime(2026, 11, 2, tzinfo=UTC)))
+
+    assert sink.accept(first) is False
+    assert _versions(transaction, uri) == 2
+
+
+def test_the_function_refuses_a_principal_with_a_comma(transaction: Conn) -> None:
+    """Checked in the database too, so the snapshot table never holds one (ADR-14)."""
+    _as_ingest(transaction)
+    digest = hashlib.sha256(uuid.uuid4().bytes).hexdigest()
+    with pytest.raises(psycopg.errors.RaiseException), transaction.transaction():
+        transaction.execute(
+            "SELECT raw.accept_version('tabular', %s, %s, 'text/csv', NULL, NULL, now(), "
+            "'probe', '{}'::jsonb, NULL, %s::text[])",
+            (f"probe-{uuid.uuid4().hex}.csv", digest, ["group:east,group:finance"]),
+        )
+
+
+def test_a_future_modified_at_does_not_freeze_the_permissions(
+    transaction: Conn, executor: SqlExecutor
+) -> None:
+    """A source clock years ahead is clamped to now, so a later revocation still applies."""
+    _as_ingest(transaction)
+    sink = SqlEnvelopeSink(executor)
+    uri = f"probe-{uuid.uuid4().hex}.csv"
+    future = datetime(2099, 1, 1, tzinfo=UTC)
+    sink.accept(
+        _envelope(
+            uri,
+            hashlib.sha256(uuid.uuid4().bytes).hexdigest(),
+            ("group:east", "group:finance"),
+            future,
+        )
+    )
+    # The next envelope has no source time, so its time is the ingest time: now.
+    sink.accept(_envelope(uri, hashlib.sha256(uuid.uuid4().bytes).hexdigest(), ("group:finance",)))
     assert _location_principals(transaction, uri) == ["group:finance"]

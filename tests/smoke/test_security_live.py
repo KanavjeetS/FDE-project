@@ -161,3 +161,28 @@ def test_the_ingest_role_cannot_rewrite_history(transaction: Conn, executor: Sql
     _denied(transaction, "UPDATE raw.manifest SET load_id = load_id WHERE false")
     _denied(transaction, "DELETE FROM raw.acl_audit WHERE false")
     _denied(transaction, "UPDATE raw.acl_audit SET load_id = load_id WHERE false")
+
+
+def test_the_ingest_role_changes_permissions_only_through_accept_version(
+    transaction: Conn, executor: SqlExecutor
+) -> None:
+    """Direct writes would skip the audit trail (ADR-14), so the role has none."""
+    transaction.execute("SET ROLE ct_ingest")
+    _denied(
+        transaction,
+        "INSERT INTO raw.location_acl (source_system, source_uri, principal, granted_load_id) "
+        "VALUES ('tabular', 'x', 'group:x', 'probe')",
+    )
+    _denied(transaction, "DELETE FROM raw.location_acl WHERE false")
+    _denied(transaction, "UPDATE raw.location SET acl_as_of = 'infinity' WHERE false")
+    _denied(
+        transaction,
+        "INSERT INTO raw.acl_audit (source_system, source_uri, principal, change, as_of, load_id) "
+        "VALUES ('tabular', 'x', 'group:x', 'granted', now(), 'probe')",
+    )
+    _denied(transaction, "DELETE FROM raw.manifest_acl WHERE false")
+    _denied(transaction, "DELETE FROM stg.content WHERE false")
+
+    # The one write path still works, and still audits.
+    uri = _uri()
+    assert _write(transaction, executor, _envelope(uri, _digest(), ("group:east",), T1)) is True

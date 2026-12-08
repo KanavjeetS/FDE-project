@@ -288,14 +288,13 @@ def test_a_file_that_cannot_be_read_is_dead_lettered_and_the_others_still_load(
 ) -> None:
     (tmp_path / "bad.csv").write_text("a,b\n1,2\n", encoding="utf-8")
     (tmp_path / "good.csv").write_text("a,b\n3,4\n", encoding="utf-8")
-    original = Path.read_bytes
 
-    def read_bytes(self: Path) -> bytes:
-        if self.name == "bad.csv":
+    def read_regular_file(path: Path, max_bytes: int = 0) -> bytes:
+        if path.name == "bad.csv":
             raise PermissionError("denied")
-        return original(self)
+        return path.read_bytes()
 
-    monkeypatch.setattr(Path, "read_bytes", read_bytes)
+    monkeypatch.setattr("ct_dataplane.connectors.tabular.read_regular_file", read_regular_file)
     good, bad = _split(list(_tabular(tmp_path).read_incremental(None)))
     assert [item.envelope.source_uri for item in good] == ["good.csv"]
     assert [error.source_uri for error in bad] == ["bad.csv"]
