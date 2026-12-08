@@ -5,7 +5,8 @@
 -- 1. A file that changes A -> B -> A keeps three versions. The location + hash UNIQUE rule made the
 --    second A a duplicate of the first, so the newest content was lost. A version is now new when
 --    it differs from the location's latest version and is not a replay of one already stored.
--- 2. raw.accept_version runs as its owner (SECURITY DEFINER, fixed search_path). The ingest role
+-- 2. raw.accept_version runs as its owner (SECURITY DEFINER, fixed search_path; the owner is
+--    ct_writer, not a superuser, from 0005 on). The ingest role
 --    keeps EXECUTE and loses its direct writes to the version, permission and audit tables, so every
 --    permission change goes through the function and leaves an audit row.
 -- 3. The time a location's permissions were taken is never in the future: a future modified_at
@@ -153,7 +154,8 @@ REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON
 REVOKE USAGE ON ALL SEQUENCES IN SCHEMA raw FROM ct_ingest;
 
 -- Its row policies shrink to match: read only, so a privilege granted back by mistake does not
--- become a write path at once. raw.accept_version runs as the owner and is not bound by them.
+-- become a write path at once. raw.accept_version runs as its owner and is not bound by them.
+-- (0005 makes ct_writer the owner; ct_writer is bound by its own writer_* policies instead.)
 DROP POLICY IF EXISTS ingest_all ON raw.manifest;
 DROP POLICY IF EXISTS ingest_read ON raw.manifest;
 CREATE POLICY ingest_read ON raw.manifest FOR SELECT TO ct_ingest USING (true);

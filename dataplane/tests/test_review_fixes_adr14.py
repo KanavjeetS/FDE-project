@@ -434,6 +434,32 @@ def test_refused_single_files_are_record_errors_not_stream_failures(tmp_path: Pa
         assert "UnsafeFileError" in item.error
 
 
+# --- Application login (ADR-15) ---
+
+
+def test_the_app_login_names_the_fix_when_its_password_is_missing() -> None:
+    from ct_dataplane.db import MissingAppLoginError, connect_app
+
+    with pytest.raises(MissingAppLoginError, match="make env"):
+        connect_app({"PG_APP_USER": "ct_app", "PG_APP_PASSWORD": ""})
+
+
+def test_a_refused_app_login_names_db_migrate_and_never_the_password(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import psycopg
+
+    from ct_dataplane import db
+
+    def refuse(**_: object) -> None:
+        raise psycopg.OperationalError('password authentication failed for user "ct_app"')
+
+    monkeypatch.setattr(db.psycopg, "connect", refuse)
+    with pytest.raises(db.MissingAppLoginError, match="make db-migrate") as caught:
+        db.connect_app({"PG_APP_PASSWORD": "s3cret-probe"})
+    assert "s3cret-probe" not in str(caught.value)
+
+
 # --- Principals ---
 
 

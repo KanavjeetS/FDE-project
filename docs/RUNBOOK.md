@@ -178,9 +178,14 @@ Things to know:
   `raw` or `stg`. It saves cursors and dead letters in `ops` directly. `ct_reader` reads only the rows
   its principals can see and has no access to `ops` or `raw.acl_audit`. The service account switches
   with `SET ROLE`. The demo does this with `SET ROLE ct_ingest`.
-- **Open (ADR-14, item A):** the demo and the tests log in as the database owner, a superuser.
-  `SET ROLE` applies the policies, but `RESET ROLE` gets the superuser back. A non-superuser login
-  role is needed before anything but local development uses this database.
+- **The application logs in as `ct_app`** (ADR-15), not as the owner. It is not a superuser and is a
+  member of `ct_ingest` only, so `RESET ROLE` gives back nothing more. `raw.accept_version` is owned
+  by `ct_writer`, a no-login role, so it does not run as a superuser either. The owner login
+  (`PG_USER`) is for migrations, `make dq-report` and the row-security tests only.
+- **The `ct_app` password** is `PG_APP_PASSWORD` in `.env`: `make env` fills it with a random value
+  when it is empty, and `make db-migrate` applies it. To rotate it: clear the value in `.env`, run
+  `make env`, then `make db-migrate`. If `make db-migrate` stops with "PG_APP_PASSWORD is empty",
+  run `make env` first.
 - A reader sets its principals for the current transaction only:
   `SELECT set_config('ct.principals', 'group:east,group:finance', true)`. Unset or empty means it sees
   nothing (deny by default).

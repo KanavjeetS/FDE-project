@@ -15,7 +15,8 @@ gets an entry below. An accepted ADR is changed only by a new ADR that supersede
 | ADR-11 | Row-level security and database roles for the data plane | Accepted | 8 Dec 2026 |
 | ADR-12 | Access is per location: a revoked permission reaches every version | Accepted | 8 Dec 2026 |
 | ADR-13 | Triage decisions: back-dated rows, deletions, REST and XES fidelity, timestamp flags, cursor secrets, embeddings | Accepted; embedding threshold open | 8 Dec 2026 |
-| ADR-14 | Phase 1 review fixes: versions, audited permission writes, REST paging, safe reads, redaction | Accepted; items A–C need the owner | 8 Dec 2026 |
+| ADR-14 | Phase 1 review fixes: versions, audited permission writes, REST paging, safe reads, redaction | Accepted; item A closed by ADR-15, B and C need the owner | 8 Dec 2026 |
+| ADR-15 | The application logs in as `ct_app`, not as the superuser owner | Accepted | 8 Dec 2026 |
 
 Build order (not an ADR, recorded for traceability): P2P first. Phases 0–7, then Phase 8
 (knowledge layer), then Phase 9. Decided 2 Dec 2026.
@@ -481,5 +482,48 @@ what was fixed, what needs the owner, and what is deferred.
 
 **Consequences.** Version counts can grow when content returns to an earlier state, which is the
 intended history. The ingest role has less power. Every permission change has an audit row. The
-superuser login (A) is the main remaining gap and blocks any shared or staging use of the database.
+superuser login (A) was the main remaining gap; ADR-15 closes it.
+
+---
+
+## ADR-15 — The application logs in as `ct_app`, not as the superuser owner
+
+**Status:** Accepted, 8 Dec 2026. The owner asked for it ("Yes, set it up") after ADR-14 item A.
+
+**Context.** The demo logged in as the database owner `ct`, a superuser. `SET ROLE ct_ingest`
+applied the grants and row policies, but `RESET ROLE` returned to the superuser, and
+`raw.accept_version` (`SECURITY DEFINER`) ran as that superuser. ADR-11 item 5 was not met.
+
+**Decision.**
+
+1. **`ct_app`** is the application's login (migration `0005_app_login.sql`): `LOGIN`, not a
+   superuser, no `CREATEROLE`, `CREATEDB`, `REPLICATION` or `BYPASSRLS`, at most 20 connections,
+   and a member of `ct_ingest` only. After `RESET ROLE` it has the ingest rights and nothing more,
+   and it cannot `SET ROLE` to the owner, the writer or the reader role.
+2. **`ct_writer`** owns `raw.accept_version`. It is `NOLOGIN`, no role is a member of it, and it
+   holds only the table rights the function needs, under row policies of its own. The function no
+   longer runs as a superuser.
+3. **The password** is a random local value in `.env` (`PG_APP_PASSWORD`), filled by `make env`
+   like the other local-only secrets, and applied by `make db-migrate`
+   (`infra/scripts/db_app_role.sh`). It is never printed, never on a command line, and never in a
+   migration file: psql reads it from the environment with `\getenv`. CI gets its own in the same
+   way, since it runs `make env` before `make up-erp`.
+4. **Who uses which login.** The data plane (`make ingest-demo`, `connect_app`) uses `ct_app`. The
+   owner login (`PG_USER`) is kept for migrations and operator tools: `make dq-report` (ADR-11 item 7)
+   and the live tests that check row security with `SET ROLE`.
+
+**Consequences.** An application bug or injection can no longer reach superuser rights or rewrite
+history. `make db-migrate` stops with the fix ("run `make env`") when `PG_APP_PASSWORD` is empty.
+Staging and production (Phase 9) use the same roles, with the password from the secret store instead
+of `.env`. ADR-14 item B (who sets a reader's principals) is still open.
+
+**Review, 8 Dec 2026** (Opus `code-reviewer` and `security-reviewer`): no blocker or important
+finding. Fixed from the minor ones: `db_app_role.sh` reads `.env` the way the Python code does
+(drops a trailing ` # ...`, spaces and a CR), and turns statement logging off for its session so a
+failed `ALTER ROLE` never writes the password to the server log; a refused `ct_app` login raises
+`MissingAppLoginError` naming `make db-migrate`, and `make ingest-demo` checks the password before
+its S3 and Docling work; the smoke test also checks that `ct_writer` cannot log in or bypass row
+security. Left as is: `PUBLIC` keeps `CONNECT` and `TEMP` on the database, which is harmless here
+(`pg_temp` is last in the function's `search_path`, and `PUBLIC` cannot create in `public` on
+Postgres 17).
 

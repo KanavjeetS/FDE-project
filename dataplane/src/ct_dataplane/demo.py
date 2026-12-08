@@ -49,7 +49,7 @@ from ct_dataplane.connectors.sharepoint import SharepointConnector
 from ct_dataplane.connectors.tabular import TabularConnector
 from ct_dataplane.connectors.xes_ocel import XesOcelConnector
 from ct_dataplane.cursor import CursorStore, InMemoryCursorStore, SqlCursorStore
-from ct_dataplane.db import REPO_ROOT, connect, settings
+from ct_dataplane.db import REPO_ROOT, app_password, connect_app, settings
 from ct_dataplane.dead_letter import DeadLetterSink, InMemoryDeadLetters, SqlDeadLetters
 from ct_dataplane.envelope import sha256_hex
 from ct_dataplane.pg import PgExecutor
@@ -321,11 +321,13 @@ def main() -> int:
     now = datetime.now(UTC)
     stamp = now.strftime("%Y%m%dT%H%M%SZ")
     values = settings()
+    app_password(values)  # fail before the S3 upload and the Docling setup, not after
     s3 = _s3_store(values)
     uploaded, already = seed_objects(s3, FIXTURES / "s3" / "objects")
     print(f"S3 sample objects: {len(uploaded)} uploaded, {len(already)} already in {DEMO_PREFIX}")
     converter = DoclingConverter()
-    with connect(values) as conn:
+    # The application login, not the owner: no superuser rights to fall back on (ADR-15).
+    with connect_app(values) as conn:
         db = PgExecutor(conn)
         # Writes run as the ingest role, so database grants and row policies apply (ADR-11).
         db.execute("SET ROLE ct_ingest")

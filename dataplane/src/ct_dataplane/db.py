@@ -37,6 +37,10 @@ def settings(root: Path = REPO_ROOT) -> dict[str, str]:
 
 
 def connect(values: Mapping[str, str]) -> psycopg.Connection[tuple[object, ...]]:
+    """The database owner's login (PG_USER): migrations and operator tools such as dq-report only.
+
+    The owner is a superuser and bypasses row-level security, so the application never uses it.
+    """
     return psycopg.connect(
         host=values.get("PG_HOST", "localhost"),
         port=int(values.get("PG_PORT", "5432")),
@@ -44,3 +48,38 @@ def connect(values: Mapping[str, str]) -> psycopg.Connection[tuple[object, ...]]
         user=values.get("PG_USER", "ct"),
         password=values.get("PG_PASSWORD", ""),
     )
+
+
+class MissingAppLoginError(RuntimeError):
+    """The application login cannot be used: no password in .env, or the login was refused."""
+
+
+def app_password(values: Mapping[str, str]) -> str:
+    """PG_APP_PASSWORD, or MissingAppLoginError naming the fix. Call it early to fail fast."""
+    password = values.get("PG_APP_PASSWORD", "")
+    if not password:
+        raise MissingAppLoginError(
+            "PG_APP_PASSWORD is empty: run `make env` and then `make db-migrate`"
+        )
+    return password
+
+
+def connect_app(values: Mapping[str, str]) -> psycopg.Connection[tuple[object, ...]]:
+    """The application's login, ct_app (migration 0005, ADR-15): not a superuser, ingest rights
+    only. Raises MissingAppLoginError, naming the fix, when its password is not in .env or the
+    login is refused (most often because `make db-migrate` has not run since the last pull)."""
+    password = app_password(values)
+    user = values.get("PG_APP_USER", "ct_app")
+    try:
+        return psycopg.connect(
+            host=values.get("PG_HOST", "localhost"),
+            port=int(values.get("PG_PORT", "5432")),
+            dbname=values.get("PG_DB", "controltower"),
+            user=user,
+            password=password,
+        )
+    except psycopg.OperationalError as exc:
+        raise MissingAppLoginError(
+            f"could not log in as {user} ({type(exc).__name__}: {exc}). If the database is up, "
+            "run `make db-migrate`: it creates the role and sets its password from .env"
+        ) from exc

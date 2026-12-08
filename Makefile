@@ -82,6 +82,8 @@ db-migrate: ## Apply infra/postgres/migrations/*.sql to the core Postgres (idemp
 	@for f in infra/postgres/migrations/*.sql; do echo "applying $$f"; done
 	@cat infra/postgres/migrations/*.sql | \
 		$(COMPOSE) --profile core exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -q --single-transaction -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
+	@# The application login (ct_app, migration 0005) gets its password from .env (ADR-15).
+	@bash infra/scripts/db_app_role.sh
 
 down: ## Stop the local stack (keeps volumes)
 	$(COMPOSE) $(ALL_PROFILES) down
