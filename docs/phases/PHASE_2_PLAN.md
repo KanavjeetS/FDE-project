@@ -86,8 +86,10 @@ yet).
 
 ## Ontology for the pack (DESIGN §4)
 
-Every type has `id: ID! @primary`, equal to the deterministic key `<prefix>:<source>:<natural key>`,
-and the row provenance properties `srcSystem`, `srcRecordId`, `loadId`, `loadedAt`. The provenance
+Every type has `id: ID! @primary`, equal to the deterministic key `<prefix>.<source>.<natural key>`.
+Keys use `.`, not `:`, because OpenFGA rejects `:` and `#` in object ids (owner decision, 12 Dec 2026;
+the deviation from DESIGN.md:119 is recorded for ADR-16 in `PHASE_2_ADR16_INPUTS.md`). Every type
+also has the row provenance properties `srcSystem`, `srcRecordId`, `loadId`, `loadedAt`. The provenance
 class of each property lives in `ont.property`; the pack carries a generated copy,
 `packs/p2p/provenance.yaml`, and a CI test checks that the two match (ADR-10 item 5). ERPNext names go
 in `erpName` on the operational types and in `ont.external_id`. "Bridged" means the type is in the
@@ -95,23 +97,23 @@ open-foundry operational slice (ADR-6).
 
 | Type | Key prefix and source | Main properties (beyond provenance) | Bridged |
 | --- | --- | --- | --- |
-| Supplier | `sup:bpi:<vendor>` | vendorCode, name (synthetic), blockedForInvoices, contactEmail, riskScore | Yes |
-| LegalEntity | `le:gleif:<lei>` | lei, legalName, status (LeiStatus), jurisdiction, reportingExceptions | Yes |
-| PurchaseRequisition | `pr:bpi:<doc>_<item>` | createdAt | Sample only |
-| PurchaseOrder | `po:bpi:<company>_<doc>` | documentNo, company, docType, status (PoStatus), grandTotalEur, requestedById, erpName | Yes |
-| PoItem | `poi:bpi:<doc>_<item>` | flowType (FlowType), spendArea, netValueEur (observed), quantity and unitPriceEur (synthetic), promisedDate (synthetic) | Yes |
-| GoodsReceipt | `gr:bpi:<event id>` | postedAt, quantity, valueEur, erpName | Yes |
-| Invoice | `inv:bpi:<event id>` | erpName, supplierInvoiceNo (synthetic), amountEur, outstandingEur, status (InvoiceStatus), isReturn, onHold, holdComment, postedAt | Yes |
-| Payment | `pay:bpi:<event id>` | clearedAt, amountEur | Yes |
-| Material | `mat:bpi:<spend area>_<item type>` | spendAreaText, itemType (a material group) | Yes |
-| Employee | `emp:bpi:<user>` | userCode, isSystemActor, approvalLimitEur (synthetic) | Yes (consent-gated) |
-| Email | `eml:<source>:<message-id>` | subject, sentAt, direction, status | Supplier queries only (consent-gated) |
-| ProcessEvent | `evt:bpi:<event id>` | activity, occurredAt, recordedAt, tsQuality (TsQuality) | No (stays in `ont`); defined for API parity |
-| Exception | `exc:<rule>:<object key>` | ruleId (RuleId), ruleVersion, status (ExceptionStatus), severity, subjectKey, valueAtRiskEur | Yes (open ones) |
-| Action | `act:ct:<uuid>` | actionType, state (ActionState), requesterId, approverId, aiAssisted, ofActionId, targetKey | Yes |
-| AuditRecord | `aud:ct:<uuid>` | actionKey, hashPrev, hash, createdAt | No (the `actions/` hash chain is authoritative, ADR-7); defined read-only |
+| Supplier | `sup.bpi.<vendor>` | vendorCode, name (synthetic), blockedForInvoices, contactEmail, riskScore | Yes |
+| LegalEntity | `le.gleif.<lei>` | lei, legalName, status (LeiStatus), jurisdiction, reportingExceptions | Yes |
+| PurchaseRequisition | `pr.bpi.<doc>_<item>` | createdAt | Sample only |
+| PurchaseOrder | `po.bpi.<company>_<doc>` | documentNo, company, docType, status (PoStatus), grandTotalEur, requestedById, erpName | Yes |
+| PoItem | `poi.bpi.<doc>_<item>` | flowType (FlowType), spendArea, netValueEur (observed), quantity and unitPriceEur (synthetic), promisedDate (synthetic) | Yes |
+| GoodsReceipt | `gr.bpi.<event id>` | postedAt, quantity, valueEur, erpName | Yes |
+| Invoice | `inv.bpi.<event id>` | erpName, supplierInvoiceNo (synthetic), amountEur, outstandingEur, status (InvoiceStatus), isReturn, onHold, holdComment, postedAt | Yes |
+| Payment | `pay.bpi.<event id>` | clearedAt, amountEur | Yes |
+| Material | `mat.bpi.<spend area>_<item type>` | spendAreaText, itemType (a material group) | Yes |
+| Employee | `emp.bpi.<user>` | userCode, isSystemActor, approvalLimitEur (synthetic) | Yes (consent-gated) |
+| Email | `eml.<source>.<message-id>` | subject, sentAt, direction, status | Supplier queries only (consent-gated) |
+| ProcessEvent | `evt.bpi.<event id>` | activity, occurredAt, recordedAt, tsQuality (TsQuality) | No (stays in `ont`); defined for API parity |
+| Exception | `exc.<rule>.<object key>` | ruleId (RuleId), ruleVersion, status (ExceptionStatus), severity, subjectKey, valueAtRiskEur | Yes (open ones) |
+| Action | `act.ct.<uuid>` | actionType, state (ActionState), requesterId, approverId, aiAssisted, ofActionId, targetKey | Yes |
+| AuditRecord | `aud.ct.<uuid>` | actionKey, hashPrev, hash, createdAt | No (the `actions/` hash chain is authoritative, ADR-7); defined read-only |
 
-`Organization` (key `org:ct:<company>`) is a 16th, technical type used only for FGA. If the owner
+`Organization` (key `org.ct.<company>`) is a 16th, technical type used only for FGA. If the owner
 wants exactly 15, the organisation becomes a property and the bridge writes the FGA tuples directly.
 
 **Links** (cardinality names checked against `packages/schema` in task 2.1):
@@ -197,7 +199,7 @@ object→organisation tuples by the bridge.
 
 **Data used in Phase 2.** Phase 3's BPI loader is what fills `ont` with real data. Phase 2 uses
 `bridge/fixture.py`, a seeded generator (seed 20261209) that writes **10,000 object rows** into `ont`
-with `_src_system = 'fixture'` and keys such as `inv:fixture:000123`:
+with `_src_system = 'fixture'` and keys such as `inv.fixture.000123`:
 
 | Type | Rows |
 | --- | --- |

@@ -25,6 +25,7 @@ from typing import Final
 
 import psycopg
 
+from ct_dataplane.bridge.keys import make_key, split_key
 from ct_dataplane.bridge.ont_hash import ont_hash
 from ct_dataplane.bridge.provenance import (
     MIGRATION,
@@ -39,7 +40,7 @@ SEED: Final[int] = 20261209
 LOAD_ID: Final[str] = "fixture-20261209"
 LOADED_AT: Final[datetime] = datetime(2026, 12, 9, tzinfo=UTC)
 SOURCE: Final[str] = "fixture"
-ORG_ID: Final[str] = "org:ct:fixture"
+ORG_ID: Final[str] = make_key("org", "ct", SOURCE)  # org.ct.fixture
 DAY_ONE: Final[date] = date(2018, 1, 1)
 ERP_SYSTEM: Final[str] = "erpnext"
 ALNUM: Final[str] = string.ascii_uppercase + string.digits
@@ -87,21 +88,27 @@ FK_LINK_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
 }
 BOOKKEEPING: Final[frozenset[str]] = frozenset({"_load_id", "_loaded_at", "_ont_hash"})
 
+
+def _key(prefix: str, number: int) -> str:
+    """A fixture key, <prefix>.fixture.<six digits>, built by the one key helper (keys.py)."""
+    return make_key(prefix, SOURCE, f"{number:06d}")
+
+
 GATE_KEYS: Final[Mapping[str, str]] = {
-    "invoice_holdable": "inv:fixture:000001",
-    "invoice_paid": "inv:fixture:000002",
-    "invoice_held": "inv:fixture:000003",
-    "invoice_held_over_10k": "inv:fixture:000004",
-    "invoice_over_10k": "inv:fixture:000005",
-    "invoice_return": "inv:fixture:000006",
-    "invoice_draft": "inv:fixture:000007",
-    "supplier_open": "sup:fixture:000001",
-    "supplier_blocked": "sup:fixture:000002",
-    "supplier_no_email": "sup:fixture:000003",
-    "po_draft": "po:fixture:000001",
-    "po_pending_over_10k": "po:fixture:000002",
-    "po_approved": "po:fixture:000003",
-    "employee_gated": "emp:fixture:000001",
+    "invoice_holdable": _key("inv", 1),
+    "invoice_paid": _key("inv", 2),
+    "invoice_held": _key("inv", 3),
+    "invoice_held_over_10k": _key("inv", 4),
+    "invoice_over_10k": _key("inv", 5),
+    "invoice_return": _key("inv", 6),
+    "invoice_draft": _key("inv", 7),
+    "supplier_open": _key("sup", 1),
+    "supplier_blocked": _key("sup", 2),
+    "supplier_no_email": _key("sup", 3),
+    "po_draft": _key("po", 1),
+    "po_pending_over_10k": _key("po", 2),
+    "po_approved": _key("po", 3),
+    "employee_gated": _key("emp", 1),
     "org": ORG_ID,
 }
 
@@ -155,10 +162,6 @@ class LoadReport:
     inserted: int
     updated: int
     deleted: int
-
-
-def _key(prefix: str, number: int) -> str:
-    return f"{prefix}:fixture:{number:06d}"
 
 
 def _money(value: float | int) -> Decimal:
@@ -328,7 +331,7 @@ def generate(seed: int = SEED) -> Fixture:
             }
         )
     for row in rows["purchase_order"]:
-        number = int(str(row["id"]).rsplit(":", 1)[1])
+        number = int(split_key(str(row["id"]))[2])
         row["grand_total_eur"] = totals[number]
 
     chosen = sorted(rng.sample(range(1, 3301), 240))

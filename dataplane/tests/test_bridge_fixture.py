@@ -18,18 +18,38 @@ from ct_dataplane.bridge.fixture import (
     FK_LINK_COLUMNS,
     GATE_KEYS,
     LOAD_ID,
+    OBJECT_TABLES,
     SEED,
     Fixture,
     fixture_hash,
     generate,
     hashed_props,
 )
+from ct_dataplane.bridge.keys import KEY_RE
 from ct_dataplane.bridge.ont_hash import ont_hash
 from ct_dataplane.bridge.provenance import pascal_case
 
-GOLDEN_FIXTURE_HASH = "9811fc20e1887ceebf897e60172a85c4379b38285eef0705ad33b1998c675d64"
+# Changed on 12 Dec 2026 only because every key changed from colon to dot form (ADR-16 input).
+GOLDEN_FIXTURE_HASH = "3d2b5d60f32a6c799f965d6746eb03ee6a1c6610e591151d16548e6cbf3d0029"
 ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:@-]{0,199}$")  # the spec's id regex (section 1)
-TABLE_CHECK_ID = re.compile(r"^[a-z]+:(ct|fixture|[a-z0-9]+):[A-Za-z0-9._:@-]+$")
+TABLE_PREFIX: dict[str, str] = {
+    "organization": "org",
+    "legal_entity": "le",
+    "supplier": "sup",
+    "employee": "emp",
+    "material": "mat",
+    "purchase_order": "po",
+    "po_item": "poi",
+    "purchase_requisition": "pr",
+    "goods_receipt": "gr",
+    "invoice": "inv",
+    "payment": "pay",
+    "email": "eml",
+    "process_event": "evt",
+    "exception": "exc",
+    "action": "act",
+    "audit_record": "aud",
+}
 # The table that each link column points at (the migration's REFERENCES clauses).
 LINK_TARGET: dict[str, str] = {
     "parent_id": "legal_entity",
@@ -75,9 +95,28 @@ def test_every_object_id_matches_the_table_check_and_the_id_regex() -> None:
         if table in ("external_id", "event_object"):
             continue
         for row in _rows(table):
-            assert TABLE_CHECK_ID.match(str(row["id"])), (table, row["id"])
-            assert ID_PATTERN.match(str(row["id"])), (table, row["id"])
-            assert len(str(row["id"])) <= 200
+            key = str(row["id"])
+            assert KEY_RE.fullmatch(key), (table, key)
+            assert key.split(".", 1)[0] == TABLE_PREFIX[table], (table, key)
+            assert ID_PATTERN.match(key), (table, key)
+            assert len(key) <= 200
+
+
+def test_every_fixture_key_is_dot_separated_with_no_colon_or_hash() -> None:
+    """OpenFGA rejects ':' and '#' in object ids, so no key the fixture writes may contain them."""
+    keys: list[str] = []
+    for table in OBJECT_TABLES:
+        for row in _rows(table):
+            keys.append(str(row["id"]))
+            for column in ("org_id", *FK_LINK_COLUMNS.get(table, ())):
+                if row.get(column) is not None:
+                    keys.append(str(row[column]))
+    keys.extend(str(row["object_key"]) for row in _rows("external_id"))
+    keys.extend(GATE_KEYS.values())
+    assert len(keys) > 10_000
+    for key in keys:
+        assert KEY_RE.fullmatch(key), key
+        assert ":" not in key and "#" not in key, key
 
 
 def test_every_foreign_key_points_at_a_generated_key() -> None:
@@ -92,7 +131,7 @@ def test_every_foreign_key_points_at_a_generated_key() -> None:
                     continue
                 assert value in keys[LINK_TARGET[column]], f"{table}.{column} -> {value}"
     for row in _rows("invoice"):
-        assert row["org_id"] == "org:ct:fixture"
+        assert row["org_id"] == "org.ct.fixture"
 
 
 def test_the_gate_scenarios_have_their_states() -> None:
@@ -126,7 +165,7 @@ def test_the_gate_scenarios_have_their_states() -> None:
     assert orders[GATE_KEYS["po_approved"]]["approved_by_id"] is not None
     employees = {row["id"]: row for row in _rows("employee")}
     assert employees[GATE_KEYS["employee_gated"]]["is_system_actor"] is False
-    assert GATE_KEYS["org"] == "org:ct:fixture"
+    assert GATE_KEYS["org"] == "org.ct.fixture"
 
 
 def test_generation_is_deterministic_and_the_golden_hash_is_committed() -> None:

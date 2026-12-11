@@ -21,18 +21,19 @@ from ct_dataplane.bridge.ont_hash import OBJECT_PROPERTIES, canonical_json, ont_
 # The canonical JSON of the Invoice below, written out by hand (sorted keys, no spaces).
 INVOICE_CANONICAL = (
     '{"amountEur":"1250.00","dueDate":"2018-03-31","erpName":"ACC-PINV-2018-00042",'
-    '"holdComment":null,"id":"inv:fixture:000001","isReturn":false,"onHold":false,'
-    '"orgId":"org:ct:fixture","outstandingEur":"1250.00","postedAt":"2018-03-01T08:00:00.000000Z",'
+    '"holdComment":null,"id":"inv.fixture.000001","isReturn":false,"onHold":false,'
+    '"orgId":"org.ct.fixture","outstandingEur":"1250.00","postedAt":"2018-03-01T08:00:00.000000Z",'
     '"srcRecordId":"000001","srcSystem":"fixture","status":"SUBMITTED",'
     '"supplierInvoiceNo":"SI-000001"}'
 )
-GOLDEN_INVOICE_HASH = "30098a218fcb8c658ed39ad58610bec3298c981b6f4916077c401c5b729ab0a9"
+# Changed on 12 Dec 2026 only because the id format changed (colon keys to dot keys, ADR-16 input).
+GOLDEN_INVOICE_HASH = "b8488e8f61b4759c155c8b10c8796327f40cefdffe15bb873df08317860cc040"
 
 INVOICE_PROPS: dict[str, object] = {
-    "id": "inv:fixture:000001",
+    "id": "inv.fixture.000001",
     "srcSystem": "fixture",
     "srcRecordId": "000001",
-    "orgId": "org:ct:fixture",
+    "orgId": "org.ct.fixture",
     "erpName": "ACC-PINV-2018-00042",
     "supplierInvoiceNo": "SI-000001",
     "amountEur": Decimal("1250.00"),
@@ -121,10 +122,10 @@ def test_an_int_is_a_json_integer_not_a_string() -> None:
     canonical = canonical_json(
         "PoItem",
         {
-            "id": "poi:fixture:000001",
+            "id": "poi.fixture.000001",
             "srcSystem": "fixture",
             "srcRecordId": "000001",
-            "orgId": "org:ct:fixture",
+            "orgId": "org.ct.fixture",
             "flowType": "TWO_WAY",
             "spendArea": None,
             "netValueEur": Decimal("10"),

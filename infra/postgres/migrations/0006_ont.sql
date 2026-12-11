@@ -7,7 +7,7 @@
 -- The pack that these tables mirror is packs/p2p/schema; tests/smoke/test_ont_live.py and
 -- dataplane/tests/test_pack_parity.py check the two against each other.
 --
--- Columns: every object table has id (the key, <prefix>:<source>:<natural>), _src_system,
+-- Columns: every object table has id (the key, <prefix>.<source>.<natural>; OpenFGA rejects ':'), _src_system,
 -- _src_record_id, _load_id, _loaded_at, _ont_hash and org_id. Organization has no org_id (it is
 -- the tenant itself). Scalar columns are NOT NULL where the pack says so; the 2.11 addendum columns
 -- are nullable, because other sources lack them.
@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS ont.organization (
     _ont_hash      text NOT NULL,
     name           text NOT NULL,
     CONSTRAINT organization_pkey PRIMARY KEY (id),
-    CONSTRAINT organization_id_check CHECK (id ~ '^org:ct:[A-Za-z0-9._:@-]+$' AND length(id) <= 200),
+    CONSTRAINT organization_id_check CHECK (id ~ '^org\.ct\.[A-Za-z0-9._@-]+$' AND length(id) <= 200),
     CONSTRAINT organization_src_system_check CHECK (_src_system ~ '^[a-z][a-z0-9_]*$'),
     CONSTRAINT organization_src_key UNIQUE (_src_system, _src_record_id),
     CONSTRAINT organization_ont_hash_check CHECK (_ont_hash ~ '^[0-9a-f]{64}$')
@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS ont.legal_entity (
     reporting_exceptions text,
     parent_id            text,
     CONSTRAINT legal_entity_pkey PRIMARY KEY (id),
-    CONSTRAINT legal_entity_id_check CHECK (id ~ '^le:[a-z0-9]+:[A-Za-z0-9._:@-]+$' AND length(id) <= 200),
+    CONSTRAINT legal_entity_id_check CHECK (id ~ '^le\.[a-z0-9]+\.[A-Za-z0-9._@-]+$' AND length(id) <= 200),
     CONSTRAINT legal_entity_src_system_check CHECK (_src_system ~ '^[a-z][a-z0-9_]*$'),
     CONSTRAINT legal_entity_src_key UNIQUE (_src_system, _src_record_id),
     CONSTRAINT legal_entity_ont_hash_check CHECK (_ont_hash ~ '^[0-9a-f]{64}$'),
@@ -83,7 +83,7 @@ CREATE TABLE IF NOT EXISTS ont.supplier (
     rating               text,
     payment_terms        text,
     CONSTRAINT supplier_pkey PRIMARY KEY (id),
-    CONSTRAINT supplier_id_check CHECK (id ~ '^sup:[a-z0-9]+:[A-Za-z0-9._:@-]+$' AND length(id) <= 200),
+    CONSTRAINT supplier_id_check CHECK (id ~ '^sup\.[a-z0-9]+\.[A-Za-z0-9._@-]+$' AND length(id) <= 200),
     CONSTRAINT supplier_src_system_check CHECK (_src_system ~ '^[a-z][a-z0-9_]*$'),
     CONSTRAINT supplier_src_key UNIQUE (_src_system, _src_record_id),
     CONSTRAINT supplier_ont_hash_check CHECK (_ont_hash ~ '^[0-9a-f]{64}$'),
@@ -104,7 +104,7 @@ CREATE TABLE IF NOT EXISTS ont.employee (
     is_system_actor    boolean NOT NULL,
     approval_limit_eur numeric(18,2),
     CONSTRAINT employee_pkey PRIMARY KEY (id),
-    CONSTRAINT employee_id_check CHECK (id ~ '^emp:[a-z0-9]+:[A-Za-z0-9._:@-]+$' AND length(id) <= 200),
+    CONSTRAINT employee_id_check CHECK (id ~ '^emp\.[a-z0-9]+\.[A-Za-z0-9._@-]+$' AND length(id) <= 200),
     CONSTRAINT employee_src_system_check CHECK (_src_system ~ '^[a-z][a-z0-9_]*$'),
     CONSTRAINT employee_src_key UNIQUE (_src_system, _src_record_id),
     CONSTRAINT employee_ont_hash_check CHECK (_ont_hash ~ '^[0-9a-f]{64}$'),
@@ -122,7 +122,7 @@ CREATE TABLE IF NOT EXISTS ont.material (
     spend_area_text text NOT NULL,
     item_type       text NOT NULL,
     CONSTRAINT material_pkey PRIMARY KEY (id),
-    CONSTRAINT material_id_check CHECK (id ~ '^mat:[a-z0-9]+:[A-Za-z0-9._:@-]+$' AND length(id) <= 200),
+    CONSTRAINT material_id_check CHECK (id ~ '^mat\.[a-z0-9]+\.[A-Za-z0-9._@-]+$' AND length(id) <= 200),
     CONSTRAINT material_src_system_check CHECK (_src_system ~ '^[a-z][a-z0-9_]*$'),
     CONSTRAINT material_src_key UNIQUE (_src_system, _src_record_id),
     CONSTRAINT material_ont_hash_check CHECK (_ont_hash ~ '^[0-9a-f]{64}$'),
@@ -149,7 +149,7 @@ CREATE TABLE IF NOT EXISTS ont.purchase_order (
     approved_by_id  text,
     order_date      date,
     CONSTRAINT purchase_order_pkey PRIMARY KEY (id),
-    CONSTRAINT purchase_order_id_check CHECK (id ~ '^po:[a-z0-9]+:[A-Za-z0-9._:@-]+$' AND length(id) <= 200),
+    CONSTRAINT purchase_order_id_check CHECK (id ~ '^po\.[a-z0-9]+\.[A-Za-z0-9._@-]+$' AND length(id) <= 200),
     CONSTRAINT purchase_order_src_system_check CHECK (_src_system ~ '^[a-z][a-z0-9_]*$'),
     CONSTRAINT purchase_order_src_key UNIQUE (_src_system, _src_record_id),
     CONSTRAINT purchase_order_ont_hash_check CHECK (_ont_hash ~ '^[0-9a-f]{64}$'),
@@ -178,7 +178,7 @@ CREATE TABLE IF NOT EXISTS ont.po_item (
     purchase_order_id text NOT NULL,
     material_id       text,
     CONSTRAINT po_item_pkey PRIMARY KEY (id),
-    CONSTRAINT po_item_id_check CHECK (id ~ '^poi:[a-z0-9]+:[A-Za-z0-9._:@-]+$' AND length(id) <= 200),
+    CONSTRAINT po_item_id_check CHECK (id ~ '^poi\.[a-z0-9]+\.[A-Za-z0-9._@-]+$' AND length(id) <= 200),
     CONSTRAINT po_item_src_system_check CHECK (_src_system ~ '^[a-z][a-z0-9_]*$'),
     CONSTRAINT po_item_src_key UNIQUE (_src_system, _src_record_id),
     CONSTRAINT po_item_ont_hash_check CHECK (_ont_hash ~ '^[0-9a-f]{64}$'),
@@ -205,7 +205,7 @@ CREATE TABLE IF NOT EXISTS ont.purchase_requisition (
     status           text,
     purchase_order_id text,
     CONSTRAINT purchase_requisition_pkey PRIMARY KEY (id),
-    CONSTRAINT purchase_requisition_id_check CHECK (id ~ '^pr:[a-z0-9]+:[A-Za-z0-9._:@-]+$' AND length(id) <= 200),
+    CONSTRAINT purchase_requisition_id_check CHECK (id ~ '^pr\.[a-z0-9]+\.[A-Za-z0-9._@-]+$' AND length(id) <= 200),
     CONSTRAINT purchase_requisition_src_system_check CHECK (_src_system ~ '^[a-z][a-z0-9_]*$'),
     CONSTRAINT purchase_requisition_src_key UNIQUE (_src_system, _src_record_id),
     CONSTRAINT purchase_requisition_ont_hash_check CHECK (_ont_hash ~ '^[0-9a-f]{64}$'),
@@ -232,7 +232,7 @@ CREATE TABLE IF NOT EXISTS ont.goods_receipt (
     "condition"    text,
     po_item_id     text NOT NULL,
     CONSTRAINT goods_receipt_pkey PRIMARY KEY (id),
-    CONSTRAINT goods_receipt_id_check CHECK (id ~ '^gr:[a-z0-9]+:[A-Za-z0-9._:@-]+$' AND length(id) <= 200),
+    CONSTRAINT goods_receipt_id_check CHECK (id ~ '^gr\.[a-z0-9]+\.[A-Za-z0-9._@-]+$' AND length(id) <= 200),
     CONSTRAINT goods_receipt_src_system_check CHECK (_src_system ~ '^[a-z][a-z0-9_]*$'),
     CONSTRAINT goods_receipt_src_key UNIQUE (_src_system, _src_record_id),
     CONSTRAINT goods_receipt_ont_hash_check CHECK (_ont_hash ~ '^[0-9a-f]{64}$'),
@@ -262,7 +262,7 @@ CREATE TABLE IF NOT EXISTS ont.invoice (
     po_item_id          text NOT NULL,
     supplier_id         text NOT NULL,
     CONSTRAINT invoice_pkey PRIMARY KEY (id),
-    CONSTRAINT invoice_id_check CHECK (id ~ '^inv:[a-z0-9]+:[A-Za-z0-9._:@-]+$' AND length(id) <= 200),
+    CONSTRAINT invoice_id_check CHECK (id ~ '^inv\.[a-z0-9]+\.[A-Za-z0-9._@-]+$' AND length(id) <= 200),
     CONSTRAINT invoice_src_system_check CHECK (_src_system ~ '^[a-z][a-z0-9_]*$'),
     CONSTRAINT invoice_src_key UNIQUE (_src_system, _src_record_id),
     CONSTRAINT invoice_ont_hash_check CHECK (_ont_hash ~ '^[0-9a-f]{64}$'),
@@ -288,7 +288,7 @@ CREATE TABLE IF NOT EXISTS ont.payment (
     payment_method text,
     invoice_id     text NOT NULL,
     CONSTRAINT payment_pkey PRIMARY KEY (id),
-    CONSTRAINT payment_id_check CHECK (id ~ '^pay:[a-z0-9]+:[A-Za-z0-9._:@-]+$' AND length(id) <= 200),
+    CONSTRAINT payment_id_check CHECK (id ~ '^pay\.[a-z0-9]+\.[A-Za-z0-9._@-]+$' AND length(id) <= 200),
     CONSTRAINT payment_src_system_check CHECK (_src_system ~ '^[a-z][a-z0-9_]*$'),
     CONSTRAINT payment_src_key UNIQUE (_src_system, _src_record_id),
     CONSTRAINT payment_ont_hash_check CHECK (_ont_hash ~ '^[0-9a-f]{64}$'),
@@ -311,7 +311,7 @@ CREATE TABLE IF NOT EXISTS ont.email (
     status         text NOT NULL,
     supplier_id    text,
     CONSTRAINT email_pkey PRIMARY KEY (id),
-    CONSTRAINT email_id_check CHECK (id ~ '^eml:[a-z0-9]+:[a-f0-9]{32}$' AND length(id) <= 200),
+    CONSTRAINT email_id_check CHECK (id ~ '^eml\.[a-z0-9]+\.[a-f0-9]{32}$' AND length(id) <= 200),
     CONSTRAINT email_src_system_check CHECK (_src_system ~ '^[a-z][a-z0-9_]*$'),
     CONSTRAINT email_src_key UNIQUE (_src_system, _src_record_id),
     CONSTRAINT email_ont_hash_check CHECK (_ont_hash ~ '^[0-9a-f]{64}$'),
@@ -336,7 +336,7 @@ CREATE TABLE IF NOT EXISTS ont.process_event (
     cost_center     text,
     performed_by_id text,
     CONSTRAINT process_event_pkey PRIMARY KEY (id),
-    CONSTRAINT process_event_id_check CHECK (id ~ '^evt:[a-z0-9]+:[A-Za-z0-9._:@-]+$' AND length(id) <= 200),
+    CONSTRAINT process_event_id_check CHECK (id ~ '^evt\.[a-z0-9]+\.[A-Za-z0-9._@-]+$' AND length(id) <= 200),
     CONSTRAINT process_event_src_system_check CHECK (_src_system ~ '^[a-z][a-z0-9_]*$'),
     CONSTRAINT process_event_src_key UNIQUE (_src_system, _src_record_id),
     CONSTRAINT process_event_ont_hash_check CHECK (_ont_hash ~ '^[0-9a-f]{64}$'),
@@ -346,7 +346,7 @@ CREATE TABLE IF NOT EXISTS ont.process_event (
 );
 
 -- The OCEL link table (DESIGN.md:141): an event touches an object. object_key is polymorphic, so it
--- has no foreign key; the Touches link maps only the poi: rows (the PoItem objects).
+-- has no foreign key; the Touches link maps only the poi rows (the PoItem objects).
 CREATE TABLE IF NOT EXISTS ont.event_object (
     event_id       text NOT NULL,
     object_key     text NOT NULL,
@@ -379,7 +379,7 @@ CREATE TABLE IF NOT EXISTS ont.exception (
     purchase_order_id text,
     supplier_id       text,
     CONSTRAINT exception_pkey PRIMARY KEY (id),
-    CONSTRAINT exception_id_check CHECK (id ~ '^exc:[a-z0-9]+:[A-Za-z0-9._:@-]+$' AND length(id) <= 200),
+    CONSTRAINT exception_id_check CHECK (id ~ '^exc\.[a-z0-9]+\.[A-Za-z0-9._@-]+$' AND length(id) <= 200),
     CONSTRAINT exception_src_system_check CHECK (_src_system ~ '^[a-z][a-z0-9_]*$'),
     CONSTRAINT exception_src_key UNIQUE (_src_system, _src_record_id),
     CONSTRAINT exception_ont_hash_check CHECK (_ont_hash ~ '^[0-9a-f]{64}$'),
@@ -414,7 +414,7 @@ CREATE TABLE IF NOT EXISTS ont.action (
     invoice_id        text,
     purchase_order_id text,
     CONSTRAINT action_pkey PRIMARY KEY (id),
-    CONSTRAINT action_id_check CHECK (id ~ '^act:ct:[A-Za-z0-9._:@-]+$' AND length(id) <= 200),
+    CONSTRAINT action_id_check CHECK (id ~ '^act\.ct\.[A-Za-z0-9._@-]+$' AND length(id) <= 200),
     CONSTRAINT action_src_system_check CHECK (_src_system ~ '^[a-z][a-z0-9_]*$'),
     CONSTRAINT action_src_key UNIQUE (_src_system, _src_record_id),
     CONSTRAINT action_ont_hash_check CHECK (_ont_hash ~ '^[0-9a-f]{64}$'),
@@ -438,7 +438,7 @@ CREATE TABLE IF NOT EXISTS ont.audit_record (
     created_at     timestamptz NOT NULL,
     action_key     text NOT NULL,
     CONSTRAINT audit_record_pkey PRIMARY KEY (id),
-    CONSTRAINT audit_record_id_check CHECK (id ~ '^aud:ct:[A-Za-z0-9._:@-]+$' AND length(id) <= 200),
+    CONSTRAINT audit_record_id_check CHECK (id ~ '^aud\.ct\.[A-Za-z0-9._@-]+$' AND length(id) <= 200),
     CONSTRAINT audit_record_src_system_check CHECK (_src_system ~ '^[a-z][a-z0-9_]*$'),
     CONSTRAINT audit_record_src_key UNIQUE (_src_system, _src_record_id),
     CONSTRAINT audit_record_ont_hash_check CHECK (_ont_hash ~ '^[0-9a-f]{64}$'),
@@ -457,7 +457,7 @@ CREATE TABLE IF NOT EXISTS ont.external_id (
     _loaded_at    timestamptz NOT NULL,
     CONSTRAINT external_id_pkey PRIMARY KEY (system, external_type, external_name),
     CONSTRAINT external_id_object_key_key UNIQUE (object_key, system, external_type),
-    CONSTRAINT external_id_object_key_check CHECK (split_part(object_key, ':', 1) IN (
+    CONSTRAINT external_id_object_key_check CHECK (split_part(object_key, '.', 1) IN (
         'org', 'sup', 'le', 'pr', 'po', 'poi', 'gr', 'inv', 'pay', 'mat', 'emp', 'eml', 'evt', 'exc', 'act', 'aud')),
     CONSTRAINT external_id_system_check CHECK (system ~ '^[a-z][a-z0-9_]*$')
 );

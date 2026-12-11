@@ -39,7 +39,7 @@ ONT_TABLES = {
 MIGRATION = "infra/postgres/migrations/0006_ont.sql"
 HASH = "a" * 64
 LOADED_AT = "2026-12-09T00:00:00Z"
-ORG = "org:ct:probe"
+ORG = "org.ct.probe"
 
 
 @pytest.fixture
@@ -171,7 +171,7 @@ def test_a_bad_key_prefix_is_rejected(owner: Conn) -> None:
         owner,
         psycopg.errors.CheckViolation,
         "organization",
-        {**_org_row("xyz:ct:probe"), "name": "x"},
+        {**_org_row("xyz.ct.probe"), "name": "x"},
     )
 
 
@@ -180,7 +180,33 @@ def test_an_id_with_a_space_is_rejected(owner: Conn) -> None:
         owner,
         psycopg.errors.CheckViolation,
         "organization",
-        {**_org_row("org:ct:pro be"), "name": "x"},
+        {**_org_row("org.ct.pro be"), "name": "x"},
+    )
+
+
+def test_an_old_style_colon_key_is_rejected_because_openfga_rejects_colons(owner: Conn) -> None:
+    _rejected(
+        owner,
+        psycopg.errors.CheckViolation,
+        "organization",
+        {**_org_row("org:ct:probe"), "name": "x"},
+    )
+    _rejected(
+        owner,
+        psycopg.errors.CheckViolation,
+        "invoice",
+        {
+            **_base("inv:probe:colon"),
+            "erp_name": "x",
+            "amount_eur": 1,
+            "outstanding_eur": 1,
+            "status": "SUBMITTED",
+            "is_return": False,
+            "on_hold": False,
+            "posted_at": LOADED_AT,
+            "po_item_id": "poi.probe.1",
+            "supplier_id": "sup.probe.1",
+        },
     )
 
 
@@ -190,7 +216,7 @@ def test_paid_with_an_outstanding_amount_is_rejected(owner: Conn) -> None:
         psycopg.errors.CheckViolation,
         "invoice",
         {
-            **_base("inv:probe:1"),
+            **_base("inv.probe.1"),
             "erp_name": "ACC-PINV-probe-1",
             "amount_eur": "10.00",
             "outstanding_eur": "10.00",
@@ -198,8 +224,8 @@ def test_paid_with_an_outstanding_amount_is_rejected(owner: Conn) -> None:
             "is_return": False,
             "on_hold": False,
             "posted_at": LOADED_AT,
-            "po_item_id": "poi:probe:1",
-            "supplier_id": "sup:probe:1",
+            "po_item_id": "poi.probe.1",
+            "supplier_id": "sup.probe.1",
         },
     )
 
@@ -210,13 +236,13 @@ def test_an_unknown_enum_value_is_rejected(owner: Conn) -> None:
         psycopg.errors.CheckViolation,
         "purchase_order",
         {
-            **_base("po:probe:1"),
+            **_base("po.probe.1"),
             "document_no": "D1",
             "company": "1000",
             "doc_type": "EC",
             "status": "BOGUS",
             "grand_total_eur": "0.00",
-            "supplier_id": "sup:probe:1",
+            "supplier_id": "sup.probe.1",
         },
     )
 
@@ -227,14 +253,14 @@ def test_an_exception_with_two_subjects_is_rejected(owner: Conn) -> None:
         psycopg.errors.CheckViolation,
         "exception",
         {
-            **_base("exc:probe:1"),
+            **_base("exc.probe.1"),
             "rule_id": "R1",
             "rule_version": "1",
             "status": "OPEN",
             "severity": "HIGH",
-            "subject_key": "inv:probe:1",
-            "invoice_id": "inv:probe:1",
-            "supplier_id": "sup:probe:1",
+            "subject_key": "inv.probe.1",
+            "invoice_id": "inv.probe.1",
+            "supplier_id": "sup.probe.1",
         },
     )
 
@@ -246,11 +272,11 @@ def test_a_dangling_foreign_key_is_rejected(owner: Conn) -> None:
         psycopg.errors.ForeignKeyViolation,
         "supplier",
         {
-            **_base("sup:probe:1"),
+            **_base("sup.probe.1"),
             "vendor_code": "V-PROBE-1",
             "name": "Probe Supplier",
             "blocked_for_invoices": False,
-            "legal_entity_id": "le:probe:missing",
+            "legal_entity_id": "le.probe.missing",
         },
     )
 
@@ -258,7 +284,7 @@ def test_a_dangling_foreign_key_is_rejected(owner: Conn) -> None:
 def test_a_duplicate_source_record_is_rejected(owner: Conn) -> None:
     _org(owner)
     values = {
-        **_base("sup:probe:1"),
+        **_base("sup.probe.1"),
         "vendor_code": "V-PROBE-1",
         "name": "Probe Supplier",
         "blocked_for_invoices": False,
@@ -268,7 +294,7 @@ def test_a_duplicate_source_record_is_rejected(owner: Conn) -> None:
         owner,
         psycopg.errors.UniqueViolation,
         "supplier",
-        {**values, "id": "sup:probe:2"},
+        {**values, "id": "sup.probe.2"},
     )
 
 
@@ -277,7 +303,7 @@ def test_an_ont_hash_that_is_not_64_hex_is_rejected(owner: Conn) -> None:
         owner,
         psycopg.errors.CheckViolation,
         "organization",
-        {**_org_row("org:ct:probe2"), "_ont_hash": "XYZ", "name": "x"},
+        {**_org_row("org.ct.probe2"), "_ont_hash": "XYZ", "name": "x"},
     )
 
 
@@ -288,7 +314,7 @@ def test_a_rejected_requisition_has_no_order_item(owner: Conn) -> None:
         owner,
         "purchase_requisition",
         {
-            **_base("pr:probe:1"),
+            **_base("pr.probe.1"),
             "created_at": LOADED_AT,
             "status": "REJECTED",
             "total_amount_eur": "120.00",
@@ -303,7 +329,7 @@ def test_a_requisition_status_outside_the_enum_is_rejected(owner: Conn) -> None:
         owner,
         psycopg.errors.CheckViolation,
         "purchase_requisition",
-        {**_base("pr:probe:2"), "created_at": LOADED_AT, "status": "DONE"},
+        {**_base("pr.probe.2"), "created_at": LOADED_AT, "status": "DONE"},
     )
 
 
@@ -313,7 +339,7 @@ def test_a_negative_requisition_total_is_rejected(owner: Conn) -> None:
         psycopg.errors.CheckViolation,
         "purchase_requisition",
         {
-            **_base("pr:probe:3"),
+            **_base("pr.probe.3"),
             "created_at": LOADED_AT,
             "status": "CREATED",
             "total_amount_eur": "-1.00",
@@ -337,7 +363,7 @@ def test_ct_bridge_reads_ont_after_set_role(app: Conn) -> None:
 @pytest.mark.parametrize(
     "sql",
     [
-        "INSERT INTO ont.invoice (id) VALUES ('inv:probe:9')",
+        "INSERT INTO ont.invoice (id) VALUES ('inv.probe.9')",
         "UPDATE ont.invoice SET id = id WHERE false",
         "DELETE FROM ont.invoice WHERE false",
         "TRUNCATE ont.invoice",
