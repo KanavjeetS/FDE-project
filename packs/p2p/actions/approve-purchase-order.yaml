@@ -1,0 +1,37 @@
+action: ApprovePurchaseOrder
+version: 1
+reversible: true
+preconditions:
+  - expr: "actor.hasRole('approver')"
+    error: "Only an approver may approve a purchase order"
+  - expr: "po.status == 'DRAFT' || po.status == 'PENDING_APPROVAL'"
+    error: "Only a draft or pending purchase order can be approved"
+  - expr: "!has(po.requestedById) || po.requestedById != actor.id"
+    error: "You cannot approve a purchase order you requested"
+effects:
+  - type: updateObject
+    target: "po"
+    set:
+      status: "'APPROVED'"
+sideEffects:
+  - name: notifyActions
+    type: webhook
+    retries: 2
+    config:
+      url: "${ACTIONS_URL}/actions/ApprovePurchaseOrder"
+      timeoutMs: 5000
+      headers:
+        Authorization: "Bearer ${ACTIONS_TOKEN}"
+        Idempotency-Key: "action.id"
+      body:
+        contract_version: 1
+        of_action_id: "action.id"
+        action_type: "action.type"
+        actor_id: "actor.id"
+        target_type: "PurchaseOrder"
+        target_key: "po.id"
+        erp_name: "po.erpName"
+        params:
+          comment: "params.comment"
+rollback:
+  onSideEffectFailure: ROLLBACK_ALL

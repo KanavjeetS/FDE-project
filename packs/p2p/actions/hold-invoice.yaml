@@ -2,19 +2,46 @@ action: HoldInvoice
 version: 1
 reversible: true
 preconditions:
-  - expr: "invoice.status == 'SUBMITTED'"
-    error: "Only a submitted invoice can be held"
+  - expr: "actor.hasRole('ap_clerk') || actor.hasRole('ap_manager')"
+    error: "Only an AP clerk or AP manager may hold an invoice"
+  - expr: "invoice.isReturn == false"
+    error: "A return (debit note) cannot be held"
   - expr: "invoice.outstandingEur > 0.0"
     error: "A paid invoice cannot be held"
+  - expr: "invoice.status == 'SUBMITTED'"
+    error: "Only a submitted invoice can be held"
   - expr: "invoice.onHold == false"
     error: "Invoice is already on hold"
-  - expr: "actor.hasRole('ap_clerk')"
-    error: "Only AP clerks may hold invoices"
+  - expr: "type(params.reason) == string && params.reason.matches('[^[:space:]]')"
+    error: "A reason is required to hold an invoice"
+  - expr: "size(params.reason) <= 500"
+    error: "The reason must be at most 500 characters"
 effects:
   - type: updateObject
     target: "invoice"
     set:
       onHold: true
       holdComment: "params.reason"
+sideEffects:
+  - name: notifyActions
+    type: webhook
+    retries: 2
+    config:
+      url: "${ACTIONS_URL}/actions/HoldInvoice"
+      timeoutMs: 5000
+      headers:
+        Authorization: "Bearer ${ACTIONS_TOKEN}"
+        Idempotency-Key: "action.id"
+      body:
+        contract_version: 1
+        of_action_id: "action.id"
+        action_type: "action.type"
+        actor_id: "actor.id"
+        target_type: "Invoice"
+        target_key: "invoice.id"
+        erp_name: "invoice.erpName"
+        params:
+          reason: "params.reason"
+          exception_id: "params.exceptionId"
 rollback:
   onSideEffectFailure: ROLLBACK_ALL

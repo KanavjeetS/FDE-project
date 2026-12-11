@@ -1,0 +1,43 @@
+action: RaisePurchaseOrder
+version: 1
+reversible: true
+preconditions:
+  - expr: "actor.hasRole('buyer')"
+    error: "Only a buyer may raise a purchase order"
+  - expr: "supplier.blockedForInvoices == false"
+    error: "The supplier is blocked; no new orders can be raised"
+  - expr: "material != null"
+    error: "The material does not exist"
+  - expr: "type(params.quantity) == double && params.quantity > 0.0 && type(params.unitPriceEur) == double && params.unitPriceEur > 0.0"
+    error: "Quantity and unit price must be greater than zero"
+  - expr: "type(params.approverId) == string && params.approverId.matches('[^[:space:]]') && params.approverId != actor.id"
+    error: "Name an approver other than yourself"
+  - expr: "requisition == null || requisition.status == 'APPROVED'"
+    error: "The linked requisition is not approved"
+effects: []
+sideEffects:
+  - name: notifyActions
+    type: webhook
+    retries: 2
+    config:
+      url: "${ACTIONS_URL}/actions/RaisePurchaseOrder"
+      timeoutMs: 5000
+      headers:
+        Authorization: "Bearer ${ACTIONS_TOKEN}"
+        Idempotency-Key: "action.id"
+      body:
+        contract_version: 1
+        of_action_id: "action.id"
+        action_type: "action.type"
+        actor_id: "actor.id"
+        target_type: "Supplier"
+        target_key: "supplier.id"
+        erp_name: null
+        params:
+          material_key: "material.id"
+          quantity: "params.quantity"
+          unit_price_eur: "params.unitPriceEur"
+          approver_id: "params.approverId"
+          requisition_key: "requisition.id"
+rollback:
+  onSideEffectFailure: ROLLBACK_ALL

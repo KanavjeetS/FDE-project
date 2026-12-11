@@ -2,12 +2,40 @@ action: ReleaseInvoice
 version: 1
 reversible: true
 preconditions:
+  - expr: "actor.hasRole('ap_manager')"
+    error: "Only an AP manager may release an invoice"
   - expr: "invoice.onHold == true"
     error: "Invoice is not on hold"
+  - expr: "invoice.amountEur <= 10000.0 || (has(params.secondApproverId) && type(params.secondApproverId) == string && params.secondApproverId.matches('[^[:space:]]') && params.secondApproverId != actor.id)"
+    error: "Releasing an invoice over EUR 10,000 needs a second approver other than you"
+  - expr: "(has(params.overrideReason) && type(params.overrideReason) == string && params.overrideReason.matches('[^[:space:]]')) || (has(params.exceptionsResolved) && params.exceptionsResolved == true)"
+    error: "Give an override reason, or confirm that the linked exceptions are resolved"
 effects:
   - type: updateObject
     target: "invoice"
     set:
       onHold: false
+sideEffects:
+  - name: notifyActions
+    type: webhook
+    retries: 2
+    config:
+      url: "${ACTIONS_URL}/actions/ReleaseInvoice"
+      timeoutMs: 5000
+      headers:
+        Authorization: "Bearer ${ACTIONS_TOKEN}"
+        Idempotency-Key: "action.id"
+      body:
+        contract_version: 1
+        of_action_id: "action.id"
+        action_type: "action.type"
+        actor_id: "actor.id"
+        target_type: "Invoice"
+        target_key: "invoice.id"
+        erp_name: "invoice.erpName"
+        params:
+          override_reason: "params.overrideReason"
+          exceptions_resolved: "params.exceptionsResolved"
+          second_approver_id: "params.secondApproverId"
 rollback:
-  onSideEffectFailure: LOG_AND_CONTINUE
+  onSideEffectFailure: ROLLBACK_ALL

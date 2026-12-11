@@ -1,0 +1,39 @@
+action: OpenSupplierQuery
+version: 1
+reversible: false
+preconditions:
+  - expr: "actor.hasRole('buyer') || actor.hasRole('ap_clerk')"
+    error: "Only a buyer or AP clerk may open a supplier query"
+  - expr: "has(supplier.contactEmail) && supplier.contactEmail != null && supplier.contactEmail != ''"
+    error: "The supplier has no contact email"
+  - expr: "type(params.subject) == string && params.subject.matches('[^[:space:]]') && type(params.body) == string && params.body.matches('[^[:space:]]')"
+    error: "A subject and a message are required"
+  - expr: "type(params.draftApprovedBy) == string && params.draftApprovedBy.matches('[^[:space:]]')"
+    error: "The draft must be approved by a person before it is sent"
+  - expr: "params.confirmSend == true"
+    error: "A sent email cannot be unsent: confirm the send"
+effects: []
+sideEffects:
+  - name: notifyActions
+    type: webhook
+    retries: 2
+    config:
+      url: "${ACTIONS_URL}/actions/OpenSupplierQuery"
+      timeoutMs: 5000
+      headers:
+        Authorization: "Bearer ${ACTIONS_TOKEN}"
+        Idempotency-Key: "action.id"
+      body:
+        contract_version: 1
+        of_action_id: "action.id"
+        action_type: "action.type"
+        actor_id: "actor.id"
+        target_type: "Supplier"
+        target_key: "supplier.id"
+        erp_name: null
+        params:
+          subject: "params.subject"
+          body: "params.body"
+          draft_approved_by: "params.draftApprovedBy"
+rollback:
+  onSideEffectFailure: ROLLBACK_ALL

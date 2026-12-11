@@ -27,6 +27,9 @@ schema:
 actions:
   - actions/hold-invoice.yaml
   - actions/release-invoice.yaml
+  - actions/raise-purchase-order.yaml
+  - actions/approve-purchase-order.yaml
+  - actions/open-supplier-query.yaml
 permissions:
   - permissions/p2p-roles.fga
 consent:

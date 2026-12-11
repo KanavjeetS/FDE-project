@@ -1,8 +1,36 @@
-extend schema @namespace(name: "ct.p2p", version: "0.1.0")
+extend schema @namespace(name: "ct.p2p", version: "0.2.0")
+
 type HoldInvoice @actionType(permission: "can_hold") {
   invoice: Invoice! @param
   reason: String! @param
+  exceptionId: String @param
 }
+
 type ReleaseInvoice @actionType(permission: "can_release") {
   invoice: Invoice! @param
+  overrideReason: String @param
+  exceptionsResolved: Boolean @param
+  secondApproverId: String @param
+}
+
+type RaisePurchaseOrder @actionType(permission: "can_raise_po") {
+  supplier: Supplier! @param
+  material: Material! @param
+  quantity: Int! @param
+  unitPriceEur: Float! @param
+  approverId: String! @param
+  requisition: PurchaseRequisition @param
+}
+
+type ApprovePurchaseOrder @actionType(permission: "can_approve") {
+  po: PurchaseOrder! @param
+  comment: String @param
+}
+
+type OpenSupplierQuery @actionType(permission: "can_query") {
+  supplier: Supplier! @param
+  subject: String! @param
+  body: String! @param
+  draftApprovedBy: String! @param
+  confirmSend: Boolean! @param
 }
