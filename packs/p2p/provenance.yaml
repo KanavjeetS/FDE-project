@@ -1,0 +1,300 @@
+# Generated from infra/postgres/migrations/0006_ont.sql. Do not edit.
+version: 0.2.0
+objectTypes:
+  Action:
+    table: action
+    properties:
+      actionType: {column: action_type, datatype: String, class: derived}
+      aiAssisted: {column: ai_assisted, datatype: Boolean, class: derived}
+      approverId: {column: approver_id, datatype: String, class: derived}
+      id: {column: id, datatype: ID, class: derived}
+      loadId: {column: _load_id, datatype: String, class: derived}
+      loadedAt: {column: _loaded_at, datatype: DateTime, class: derived}
+      ofActionId: {column: of_action_id, datatype: String, class: derived}
+      ontHash: {column: _ont_hash, datatype: String, class: derived}
+      orgId: {column: org_id, datatype: ID, class: derived}
+      reason: {column: reason, datatype: String, class: derived}
+      requesterId: {column: requester_id, datatype: String, class: derived}
+      srcRecordId: {column: _src_record_id, datatype: String, class: observed}
+      srcSystem: {column: _src_system, datatype: String, class: observed}
+      state: {column: state, datatype: enum:ActionState, class: derived}
+      targetKey: {column: target_key, datatype: String, class: derived}
+    links:
+      Resolves: {column: exception_id, class: derived}
+      ActsOnInvoice: {column: invoice_id, class: derived}
+      ActsOnPurchaseOrder: {column: purchase_order_id, class: derived}
+  AuditRecord:
+    table: audit_record
+    properties:
+      createdAt: {column: created_at, datatype: DateTime, class: derived}
+      hash: {column: hash, datatype: String, class: derived}
+      hashPrev: {column: hash_prev, datatype: String, class: derived}
+      id: {column: id, datatype: ID, class: derived}
+      loadId: {column: _load_id, datatype: String, class: derived}
+      loadedAt: {column: _loaded_at, datatype: DateTime, class: derived}
+      ontHash: {column: _ont_hash, datatype: String, class: derived}
+      orgId: {column: org_id, datatype: ID, class: derived}
+      srcRecordId: {column: _src_record_id, datatype: String, class: observed}
+      srcSystem: {column: _src_system, datatype: String, class: observed}
+    links:
+      Records: {column: action_key, class: derived}
+  Email:
+    table: email
+    properties:
+      direction: {column: direction, datatype: enum:EmailDirection, class: observed}
+      id: {column: id, datatype: ID, class: derived}
+      loadId: {column: _load_id, datatype: String, class: derived}
+      loadedAt: {column: _loaded_at, datatype: DateTime, class: derived}
+      messageId: {column: message_id, datatype: String, class: observed}
+      ontHash: {column: _ont_hash, datatype: String, class: derived}
+      orgId: {column: org_id, datatype: ID, class: derived}
+      sentAt: {column: sent_at, datatype: DateTime, class: observed}
+      srcRecordId: {column: _src_record_id, datatype: String, class: observed}
+      srcSystem: {column: _src_system, datatype: String, class: observed}
+      status: {column: status, datatype: enum:EmailStatus, class: observed}
+      subject: {column: subject, datatype: String, class: observed}
+    links:
+      Concerns: {column: supplier_id, class: observed}
+  Employee:
+    table: employee
+    properties:
+      approvalLimitEur: {column: approval_limit_eur, datatype: Float, class: synthetic}
+      id: {column: id, datatype: ID, class: derived}
+      isSystemActor: {column: is_system_actor, datatype: Boolean, class: derived}
+      loadId: {column: _load_id, datatype: String, class: derived}
+      loadedAt: {column: _loaded_at, datatype: DateTime, class: derived}
+      ontHash: {column: _ont_hash, datatype: String, class: derived}
+      orgId: {column: org_id, datatype: ID, class: derived}
+      srcRecordId: {column: _src_record_id, datatype: String, class: observed}
+      srcSystem: {column: _src_system, datatype: String, class: observed}
+      userCode: {column: user_code, datatype: String, class: observed}
+    links: {}
+  Exception:
+    table: exception
+    properties:
+      id: {column: id, datatype: ID, class: derived}
+      loadId: {column: _load_id, datatype: String, class: derived}
+      loadedAt: {column: _loaded_at, datatype: DateTime, class: derived}
+      ontHash: {column: _ont_hash, datatype: String, class: derived}
+      orgId: {column: org_id, datatype: ID, class: derived}
+      ruleId: {column: rule_id, datatype: enum:RuleId, class: derived}
+      ruleVersion: {column: rule_version, datatype: String, class: derived}
+      severity: {column: severity, datatype: enum:Severity, class: derived}
+      srcRecordId: {column: _src_record_id, datatype: String, class: observed}
+      srcSystem: {column: _src_system, datatype: String, class: observed}
+      status: {column: status, datatype: enum:ExceptionStatus, class: derived}
+      subjectKey: {column: subject_key, datatype: String, class: derived}
+      valueAtRiskEur: {column: value_at_risk_eur, datatype: Float, class: derived}
+    links:
+      FlagsInvoice: {column: invoice_id, class: derived}
+      FlagsPoItem: {column: po_item_id, class: derived}
+      FlagsPurchaseOrder: {column: purchase_order_id, class: derived}
+      FlagsSupplier: {column: supplier_id, class: derived}
+  GoodsReceipt:
+    table: goods_receipt
+    properties:
+      condition: {column: condition, datatype: String, class: observed}
+      erpName: {column: erp_name, datatype: String, class: observed}
+      id: {column: id, datatype: ID, class: derived}
+      loadId: {column: _load_id, datatype: String, class: derived}
+      loadedAt: {column: _loaded_at, datatype: DateTime, class: derived}
+      ontHash: {column: _ont_hash, datatype: String, class: derived}
+      orgId: {column: org_id, datatype: ID, class: derived}
+      postedAt: {column: posted_at, datatype: DateTime, class: observed}
+      quantity: {column: quantity, datatype: Int, class: synthetic}
+      srcRecordId: {column: _src_record_id, datatype: String, class: observed}
+      srcSystem: {column: _src_system, datatype: String, class: observed}
+      valueEur: {column: value_eur, datatype: Float, class: observed}
+    links:
+      ReceiptFor: {column: po_item_id, class: observed}
+  Invoice:
+    table: invoice
+    properties:
+      amountEur: {column: amount_eur, datatype: Float, class: observed}
+      dueDate: {column: due_date, datatype: Date, class: derived}
+      erpName: {column: erp_name, datatype: String, class: observed}
+      holdComment: {column: hold_comment, datatype: String, class: observed}
+      id: {column: id, datatype: ID, class: derived}
+      isReturn: {column: is_return, datatype: Boolean, class: observed}
+      loadId: {column: _load_id, datatype: String, class: derived}
+      loadedAt: {column: _loaded_at, datatype: DateTime, class: derived}
+      onHold: {column: on_hold, datatype: Boolean, class: observed}
+      ontHash: {column: _ont_hash, datatype: String, class: derived}
+      orgId: {column: org_id, datatype: ID, class: derived}
+      outstandingEur: {column: outstanding_eur, datatype: Float, class: observed}
+      postedAt: {column: posted_at, datatype: DateTime, class: observed}
+      srcRecordId: {column: _src_record_id, datatype: String, class: observed}
+      srcSystem: {column: _src_system, datatype: String, class: observed}
+      status: {column: status, datatype: enum:InvoiceStatus, class: observed}
+      supplierInvoiceNo: {column: supplier_invoice_no, datatype: String, class: synthetic}
+    links:
+      InvoiceFor: {column: po_item_id, class: observed}
+      BilledBy: {column: supplier_id, class: observed}
+  LegalEntity:
+    table: legal_entity
+    properties:
+      id: {column: id, datatype: ID, class: derived}
+      jurisdiction: {column: jurisdiction, datatype: String, class: observed}
+      legalName: {column: legal_name, datatype: String, class: observed}
+      lei: {column: lei, datatype: String, class: observed}
+      loadId: {column: _load_id, datatype: String, class: derived}
+      loadedAt: {column: _loaded_at, datatype: DateTime, class: derived}
+      ontHash: {column: _ont_hash, datatype: String, class: derived}
+      orgId: {column: org_id, datatype: ID, class: derived}
+      reportingExceptions: {column: reporting_exceptions, datatype: String, class: observed}
+      srcRecordId: {column: _src_record_id, datatype: String, class: observed}
+      srcSystem: {column: _src_system, datatype: String, class: observed}
+      status: {column: status, datatype: enum:LeiStatus, class: observed}
+    links:
+      ChildOf: {column: parent_id, class: observed}
+  Material:
+    table: material
+    properties:
+      id: {column: id, datatype: ID, class: derived}
+      itemType: {column: item_type, datatype: String, class: observed}
+      loadId: {column: _load_id, datatype: String, class: derived}
+      loadedAt: {column: _loaded_at, datatype: DateTime, class: derived}
+      ontHash: {column: _ont_hash, datatype: String, class: derived}
+      orgId: {column: org_id, datatype: ID, class: derived}
+      spendAreaText: {column: spend_area_text, datatype: String, class: observed}
+      srcRecordId: {column: _src_record_id, datatype: String, class: observed}
+      srcSystem: {column: _src_system, datatype: String, class: observed}
+    links: {}
+  Organization:
+    table: organization
+    properties:
+      id: {column: id, datatype: ID, class: derived}
+      loadId: {column: _load_id, datatype: String, class: derived}
+      loadedAt: {column: _loaded_at, datatype: DateTime, class: derived}
+      name: {column: name, datatype: String, class: derived}
+      ontHash: {column: _ont_hash, datatype: String, class: derived}
+      srcRecordId: {column: _src_record_id, datatype: String, class: observed}
+      srcSystem: {column: _src_system, datatype: String, class: observed}
+    links: {}
+  Payment:
+    table: payment
+    properties:
+      amountEur: {column: amount_eur, datatype: Float, class: observed}
+      clearedAt: {column: cleared_at, datatype: DateTime, class: observed}
+      id: {column: id, datatype: ID, class: derived}
+      loadId: {column: _load_id, datatype: String, class: derived}
+      loadedAt: {column: _loaded_at, datatype: DateTime, class: derived}
+      ontHash: {column: _ont_hash, datatype: String, class: derived}
+      orgId: {column: org_id, datatype: ID, class: derived}
+      paymentMethod: {column: payment_method, datatype: String, class: observed}
+      srcRecordId: {column: _src_record_id, datatype: String, class: observed}
+      srcSystem: {column: _src_system, datatype: String, class: observed}
+    links:
+      Pays: {column: invoice_id, class: observed}
+  PoItem:
+    table: po_item
+    properties:
+      flowType: {column: flow_type, datatype: enum:FlowType, class: observed}
+      id: {column: id, datatype: ID, class: derived}
+      loadId: {column: _load_id, datatype: String, class: derived}
+      loadedAt: {column: _loaded_at, datatype: DateTime, class: derived}
+      netValueEur: {column: net_value_eur, datatype: Float, class: observed}
+      ontHash: {column: _ont_hash, datatype: String, class: derived}
+      orgId: {column: org_id, datatype: ID, class: derived}
+      promisedDate: {column: promised_date, datatype: Date, class: synthetic}
+      quantity: {column: quantity, datatype: Int, class: synthetic}
+      spendArea: {column: spend_area, datatype: String, class: observed}
+      srcRecordId: {column: _src_record_id, datatype: String, class: observed}
+      srcSystem: {column: _src_system, datatype: String, class: observed}
+      unitPriceEur: {column: unit_price_eur, datatype: Float, class: synthetic}
+    links:
+      OfMaterial: {column: material_id, class: observed}
+      HasItem: {column: purchase_order_id, class: observed}
+  ProcessEvent:
+    table: process_event
+    properties:
+      activity: {column: activity, datatype: String, class: observed}
+      costCenter: {column: cost_center, datatype: String, class: observed}
+      id: {column: id, datatype: ID, class: derived}
+      loadId: {column: _load_id, datatype: String, class: derived}
+      loadedAt: {column: _loaded_at, datatype: DateTime, class: derived}
+      occurredAt: {column: occurred_at, datatype: DateTime, class: observed}
+      ontHash: {column: _ont_hash, datatype: String, class: derived}
+      orgId: {column: org_id, datatype: ID, class: derived}
+      recordedAt: {column: recorded_at, datatype: DateTime, class: observed}
+      srcRecordId: {column: _src_record_id, datatype: String, class: observed}
+      srcSystem: {column: _src_system, datatype: String, class: observed}
+      tsQuality: {column: ts_quality, datatype: enum:TsQuality, class: derived}
+    links:
+      PerformedBy: {column: performed_by_id, class: observed}
+  PurchaseOrder:
+    table: purchase_order
+    properties:
+      company: {column: company, datatype: String, class: observed}
+      docType: {column: doc_type, datatype: String, class: observed}
+      documentNo: {column: document_no, datatype: String, class: observed}
+      erpName: {column: erp_name, datatype: String, class: observed}
+      grandTotalEur: {column: grand_total_eur, datatype: Float, class: derived}
+      id: {column: id, datatype: ID, class: derived}
+      loadId: {column: _load_id, datatype: String, class: derived}
+      loadedAt: {column: _loaded_at, datatype: DateTime, class: derived}
+      ontHash: {column: _ont_hash, datatype: String, class: derived}
+      orderDate: {column: order_date, datatype: Date, class: observed}
+      orgId: {column: org_id, datatype: ID, class: derived}
+      requestedById: {column: requested_by_id, datatype: String, class: observed}
+      srcRecordId: {column: _src_record_id, datatype: String, class: observed}
+      srcSystem: {column: _src_system, datatype: String, class: observed}
+      status: {column: status, datatype: enum:PoStatus, class: observed}
+    links:
+      ApprovedBy: {column: approved_by_id, class: observed}
+      CreatedBy: {column: created_by_id, class: observed}
+      OrderedFrom: {column: supplier_id, class: observed}
+  PurchaseRequisition:
+    table: purchase_requisition
+    properties:
+      createdAt: {column: created_at, datatype: DateTime, class: derived}
+      department: {column: department, datatype: String, class: observed}
+      id: {column: id, datatype: ID, class: derived}
+      loadId: {column: _load_id, datatype: String, class: derived}
+      loadedAt: {column: _loaded_at, datatype: DateTime, class: derived}
+      ontHash: {column: _ont_hash, datatype: String, class: derived}
+      orgId: {column: org_id, datatype: ID, class: derived}
+      priority: {column: priority, datatype: String, class: observed}
+      srcRecordId: {column: _src_record_id, datatype: String, class: observed}
+      srcSystem: {column: _src_system, datatype: String, class: observed}
+      status: {column: status, datatype: enum:PrStatus, class: observed}
+      totalAmountEur: {column: total_amount_eur, datatype: Float, class: observed}
+    links:
+      RequisitionFor: {column: po_item_id, class: observed}
+      RequisitionBecomes: {column: purchase_order_id, class: observed}
+  Supplier:
+    table: supplier
+    properties:
+      blockedForInvoices: {column: blocked_for_invoices, datatype: Boolean, class: observed}
+      contactEmail: {column: contact_email, datatype: String, class: synthetic}
+      id: {column: id, datatype: ID, class: derived}
+      loadId: {column: _load_id, datatype: String, class: derived}
+      loadedAt: {column: _loaded_at, datatype: DateTime, class: derived}
+      name: {column: name, datatype: String, class: synthetic}
+      ontHash: {column: _ont_hash, datatype: String, class: derived}
+      orgId: {column: org_id, datatype: ID, class: derived}
+      paymentTerms: {column: payment_terms, datatype: String, class: observed}
+      rating: {column: rating, datatype: String, class: derived}
+      riskScore: {column: risk_score, datatype: Float, class: derived}
+      srcRecordId: {column: _src_record_id, datatype: String, class: observed}
+      srcSystem: {column: _src_system, datatype: String, class: observed}
+      vendorCode: {column: vendor_code, datatype: String, class: observed}
+    links:
+      IdentifiedAs: {column: legal_entity_id, class: assigned_for_teaching}
+tables:
+  event_object:
+    _load_id: {datatype: String, class: derived}
+    _loaded_at: {datatype: DateTime, class: derived}
+    _src_record_id: {datatype: String, class: observed}
+    _src_system: {datatype: String, class: observed}
+    event_id: {datatype: link:Touches, class: observed}
+    object_key: {datatype: String, class: observed}
+    qualifier: {datatype: String, class: observed}
+  external_id:
+    _load_id: {datatype: crosswalk, class: derived}
+    _loaded_at: {datatype: crosswalk, class: derived}
+    external_name: {datatype: crosswalk, class: observed}
+    external_type: {datatype: crosswalk, class: observed}
+    object_key: {datatype: crosswalk, class: derived}
+    object_type: {datatype: crosswalk, class: derived}
+    system: {datatype: crosswalk, class: observed}

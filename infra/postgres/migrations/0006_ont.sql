@@ -526,51 +526,123 @@ CREATE INDEX IF NOT EXISTS organization_load_id_idx ON ont.organization (_load_i
 
 -- 4. Catalog ------------------------------------------------------------------------------------
 -- One ont.property row per column of every ont table except property (tests/smoke/test_catalog_live.py).
--- The seven common columns come from information_schema below, so a new object table gets them too;
--- the type-specific columns are listed one by one with their class.
--- source_system is the key source of the table: bpi, gleif, enron or ct (the Phase 3 loader's source).
--- transform_ref is set only on _ont_hash; source_field is NULL everywhere.
-
-INSERT INTO ont.property (object_type, name, datatype, provenance_class, source_system, source_field, transform_ref)
-SELECT c.table_name::text,
-       c.column_name::text,
-       CASE c.column_name
-           WHEN 'id' THEN 'ID'
-           WHEN 'org_id' THEN 'ID'
-           WHEN '_src_system' THEN 'String'
-           WHEN '_src_record_id' THEN 'String'
-           WHEN '_load_id' THEN 'String'
-           WHEN '_loaded_at' THEN 'DateTime'
-           WHEN '_ont_hash' THEN 'String'
-       END,
-       CASE c.column_name
-           WHEN '_src_system' THEN 'observed'
-           WHEN '_src_record_id' THEN 'observed'
-           ELSE 'derived'
-       END,
-       CASE c.table_name::text
-           WHEN 'legal_entity' THEN 'gleif'
-           WHEN 'email' THEN 'enron'
-           WHEN 'exception' THEN 'ct'
-           WHEN 'action' THEN 'ct'
-           WHEN 'audit_record' THEN 'ct'
-           WHEN 'organization' THEN 'ct'
-           ELSE 'bpi'
-       END,
-       NULL,
-       CASE WHEN c.column_name = '_ont_hash' THEN 'ct_dataplane.bridge.ont_hash' END
-FROM information_schema.columns AS c
-WHERE c.table_schema = 'ont'
-  AND c.table_name NOT IN ('property', 'external_id', 'event_object')
-  AND c.column_name IN ('id', 'org_id', '_src_system', '_src_record_id', '_load_id', '_loaded_at', '_ont_hash')
-ON CONFLICT (object_type, name) DO UPDATE SET
-    datatype = EXCLUDED.datatype,
-    provenance_class = EXCLUDED.provenance_class,
-    source_system = EXCLUDED.source_system,
-    source_field = EXCLUDED.source_field,
-    transform_ref = EXCLUDED.transform_ref;
+-- One INSERT with a row per column: the common columns of each table first, then the type-specific
+-- columns. source_system is the key source of the table: bpi, gleif, enron or ct (the Phase 3
+-- loader's source). transform_ref is set only on _ont_hash; source_field is NULL everywhere.
 
 INSERT INTO ont.property (object_type, name, datatype, provenance_class, source_system, source_field, transform_ref) VALUES
+    -- the seven common columns of each object table (the key source of the table decides source_system)
+    ('organization', 'id', 'ID', 'derived', 'ct', NULL, NULL),
+    ('organization', '_src_system', 'String', 'observed', 'ct', NULL, NULL),
+    ('organization', '_src_record_id', 'String', 'observed', 'ct', NULL, NULL),
+    ('organization', '_load_id', 'String', 'derived', 'ct', NULL, NULL),
+    ('organization', '_loaded_at', 'DateTime', 'derived', 'ct', NULL, NULL),
+    ('organization', '_ont_hash', 'String', 'derived', 'ct', NULL, 'ct_dataplane.bridge.ont_hash'),
+    ('legal_entity', 'id', 'ID', 'derived', 'gleif', NULL, NULL),
+    ('legal_entity', 'org_id', 'ID', 'derived', 'gleif', NULL, NULL),
+    ('legal_entity', '_src_system', 'String', 'observed', 'gleif', NULL, NULL),
+    ('legal_entity', '_src_record_id', 'String', 'observed', 'gleif', NULL, NULL),
+    ('legal_entity', '_load_id', 'String', 'derived', 'gleif', NULL, NULL),
+    ('legal_entity', '_loaded_at', 'DateTime', 'derived', 'gleif', NULL, NULL),
+    ('legal_entity', '_ont_hash', 'String', 'derived', 'gleif', NULL, 'ct_dataplane.bridge.ont_hash'),
+    ('supplier', 'id', 'ID', 'derived', 'bpi', NULL, NULL),
+    ('supplier', 'org_id', 'ID', 'derived', 'bpi', NULL, NULL),
+    ('supplier', '_src_system', 'String', 'observed', 'bpi', NULL, NULL),
+    ('supplier', '_src_record_id', 'String', 'observed', 'bpi', NULL, NULL),
+    ('supplier', '_load_id', 'String', 'derived', 'bpi', NULL, NULL),
+    ('supplier', '_loaded_at', 'DateTime', 'derived', 'bpi', NULL, NULL),
+    ('supplier', '_ont_hash', 'String', 'derived', 'bpi', NULL, 'ct_dataplane.bridge.ont_hash'),
+    ('employee', 'id', 'ID', 'derived', 'bpi', NULL, NULL),
+    ('employee', 'org_id', 'ID', 'derived', 'bpi', NULL, NULL),
+    ('employee', '_src_system', 'String', 'observed', 'bpi', NULL, NULL),
+    ('employee', '_src_record_id', 'String', 'observed', 'bpi', NULL, NULL),
+    ('employee', '_load_id', 'String', 'derived', 'bpi', NULL, NULL),
+    ('employee', '_loaded_at', 'DateTime', 'derived', 'bpi', NULL, NULL),
+    ('employee', '_ont_hash', 'String', 'derived', 'bpi', NULL, 'ct_dataplane.bridge.ont_hash'),
+    ('material', 'id', 'ID', 'derived', 'bpi', NULL, NULL),
+    ('material', 'org_id', 'ID', 'derived', 'bpi', NULL, NULL),
+    ('material', '_src_system', 'String', 'observed', 'bpi', NULL, NULL),
+    ('material', '_src_record_id', 'String', 'observed', 'bpi', NULL, NULL),
+    ('material', '_load_id', 'String', 'derived', 'bpi', NULL, NULL),
+    ('material', '_loaded_at', 'DateTime', 'derived', 'bpi', NULL, NULL),
+    ('material', '_ont_hash', 'String', 'derived', 'bpi', NULL, 'ct_dataplane.bridge.ont_hash'),
+    ('purchase_order', 'id', 'ID', 'derived', 'bpi', NULL, NULL),
+    ('purchase_order', 'org_id', 'ID', 'derived', 'bpi', NULL, NULL),
+    ('purchase_order', '_src_system', 'String', 'observed', 'bpi', NULL, NULL),
+    ('purchase_order', '_src_record_id', 'String', 'observed', 'bpi', NULL, NULL),
+    ('purchase_order', '_load_id', 'String', 'derived', 'bpi', NULL, NULL),
+    ('purchase_order', '_loaded_at', 'DateTime', 'derived', 'bpi', NULL, NULL),
+    ('purchase_order', '_ont_hash', 'String', 'derived', 'bpi', NULL, 'ct_dataplane.bridge.ont_hash'),
+    ('po_item', 'id', 'ID', 'derived', 'bpi', NULL, NULL),
+    ('po_item', 'org_id', 'ID', 'derived', 'bpi', NULL, NULL),
+    ('po_item', '_src_system', 'String', 'observed', 'bpi', NULL, NULL),
+    ('po_item', '_src_record_id', 'String', 'observed', 'bpi', NULL, NULL),
+    ('po_item', '_load_id', 'String', 'derived', 'bpi', NULL, NULL),
+    ('po_item', '_loaded_at', 'DateTime', 'derived', 'bpi', NULL, NULL),
+    ('po_item', '_ont_hash', 'String', 'derived', 'bpi', NULL, 'ct_dataplane.bridge.ont_hash'),
+    ('purchase_requisition', 'id', 'ID', 'derived', 'bpi', NULL, NULL),
+    ('purchase_requisition', 'org_id', 'ID', 'derived', 'bpi', NULL, NULL),
+    ('purchase_requisition', '_src_system', 'String', 'observed', 'bpi', NULL, NULL),
+    ('purchase_requisition', '_src_record_id', 'String', 'observed', 'bpi', NULL, NULL),
+    ('purchase_requisition', '_load_id', 'String', 'derived', 'bpi', NULL, NULL),
+    ('purchase_requisition', '_loaded_at', 'DateTime', 'derived', 'bpi', NULL, NULL),
+    ('purchase_requisition', '_ont_hash', 'String', 'derived', 'bpi', NULL, 'ct_dataplane.bridge.ont_hash'),
+    ('goods_receipt', 'id', 'ID', 'derived', 'bpi', NULL, NULL),
+    ('goods_receipt', 'org_id', 'ID', 'derived', 'bpi', NULL, NULL),
+    ('goods_receipt', '_src_system', 'String', 'observed', 'bpi', NULL, NULL),
+    ('goods_receipt', '_src_record_id', 'String', 'observed', 'bpi', NULL, NULL),
+    ('goods_receipt', '_load_id', 'String', 'derived', 'bpi', NULL, NULL),
+    ('goods_receipt', '_loaded_at', 'DateTime', 'derived', 'bpi', NULL, NULL),
+    ('goods_receipt', '_ont_hash', 'String', 'derived', 'bpi', NULL, 'ct_dataplane.bridge.ont_hash'),
+    ('invoice', 'id', 'ID', 'derived', 'bpi', NULL, NULL),
+    ('invoice', 'org_id', 'ID', 'derived', 'bpi', NULL, NULL),
+    ('invoice', '_src_system', 'String', 'observed', 'bpi', NULL, NULL),
+    ('invoice', '_src_record_id', 'String', 'observed', 'bpi', NULL, NULL),
+    ('invoice', '_load_id', 'String', 'derived', 'bpi', NULL, NULL),
+    ('invoice', '_loaded_at', 'DateTime', 'derived', 'bpi', NULL, NULL),
+    ('invoice', '_ont_hash', 'String', 'derived', 'bpi', NULL, 'ct_dataplane.bridge.ont_hash'),
+    ('payment', 'id', 'ID', 'derived', 'bpi', NULL, NULL),
+    ('payment', 'org_id', 'ID', 'derived', 'bpi', NULL, NULL),
+    ('payment', '_src_system', 'String', 'observed', 'bpi', NULL, NULL),
+    ('payment', '_src_record_id', 'String', 'observed', 'bpi', NULL, NULL),
+    ('payment', '_load_id', 'String', 'derived', 'bpi', NULL, NULL),
+    ('payment', '_loaded_at', 'DateTime', 'derived', 'bpi', NULL, NULL),
+    ('payment', '_ont_hash', 'String', 'derived', 'bpi', NULL, 'ct_dataplane.bridge.ont_hash'),
+    ('email', 'id', 'ID', 'derived', 'enron', NULL, NULL),
+    ('email', 'org_id', 'ID', 'derived', 'enron', NULL, NULL),
+    ('email', '_src_system', 'String', 'observed', 'enron', NULL, NULL),
+    ('email', '_src_record_id', 'String', 'observed', 'enron', NULL, NULL),
+    ('email', '_load_id', 'String', 'derived', 'enron', NULL, NULL),
+    ('email', '_loaded_at', 'DateTime', 'derived', 'enron', NULL, NULL),
+    ('email', '_ont_hash', 'String', 'derived', 'enron', NULL, 'ct_dataplane.bridge.ont_hash'),
+    ('process_event', 'id', 'ID', 'derived', 'bpi', NULL, NULL),
+    ('process_event', 'org_id', 'ID', 'derived', 'bpi', NULL, NULL),
+    ('process_event', '_src_system', 'String', 'observed', 'bpi', NULL, NULL),
+    ('process_event', '_src_record_id', 'String', 'observed', 'bpi', NULL, NULL),
+    ('process_event', '_load_id', 'String', 'derived', 'bpi', NULL, NULL),
+    ('process_event', '_loaded_at', 'DateTime', 'derived', 'bpi', NULL, NULL),
+    ('process_event', '_ont_hash', 'String', 'derived', 'bpi', NULL, 'ct_dataplane.bridge.ont_hash'),
+    ('exception', 'id', 'ID', 'derived', 'ct', NULL, NULL),
+    ('exception', 'org_id', 'ID', 'derived', 'ct', NULL, NULL),
+    ('exception', '_src_system', 'String', 'observed', 'ct', NULL, NULL),
+    ('exception', '_src_record_id', 'String', 'observed', 'ct', NULL, NULL),
+    ('exception', '_load_id', 'String', 'derived', 'ct', NULL, NULL),
+    ('exception', '_loaded_at', 'DateTime', 'derived', 'ct', NULL, NULL),
+    ('exception', '_ont_hash', 'String', 'derived', 'ct', NULL, 'ct_dataplane.bridge.ont_hash'),
+    ('action', 'id', 'ID', 'derived', 'ct', NULL, NULL),
+    ('action', 'org_id', 'ID', 'derived', 'ct', NULL, NULL),
+    ('action', '_src_system', 'String', 'observed', 'ct', NULL, NULL),
+    ('action', '_src_record_id', 'String', 'observed', 'ct', NULL, NULL),
+    ('action', '_load_id', 'String', 'derived', 'ct', NULL, NULL),
+    ('action', '_loaded_at', 'DateTime', 'derived', 'ct', NULL, NULL),
+    ('action', '_ont_hash', 'String', 'derived', 'ct', NULL, 'ct_dataplane.bridge.ont_hash'),
+    ('audit_record', 'id', 'ID', 'derived', 'ct', NULL, NULL),
+    ('audit_record', 'org_id', 'ID', 'derived', 'ct', NULL, NULL),
+    ('audit_record', '_src_system', 'String', 'observed', 'ct', NULL, NULL),
+    ('audit_record', '_src_record_id', 'String', 'observed', 'ct', NULL, NULL),
+    ('audit_record', '_load_id', 'String', 'derived', 'ct', NULL, NULL),
+    ('audit_record', '_loaded_at', 'DateTime', 'derived', 'ct', NULL, NULL),
+    ('audit_record', '_ont_hash', 'String', 'derived', 'ct', NULL, 'ct_dataplane.bridge.ont_hash'),
     -- organization
     ('organization', 'name', 'String', 'derived', 'ct', NULL, NULL),
     -- legal_entity
