@@ -360,6 +360,27 @@ services:
     ports: !override
       - "127.0.0.1:${CEL_PORT:-50051}:50051"
 
+  # Stand-in for the Phase 5 `actions/` service: records every webhook the action executor sends.
+  # Stdlib script from tests/mocks, run on a stock Python image (nothing is built).
+  mock-actions:
+    image: python:3.12-slim-bookworm
+    profiles: [foundry]
+    restart: unless-stopped
+    command: ["python", "-I", "/app/mock_actions.py", "--host", "0.0.0.0", "--port", "8099"]
+    environment:
+      ACTIONS_TOKEN: ${ACTIONS_TOKEN:?run make env}
+    volumes:
+      - ../tests/mocks/mock_actions.py:/app/mock_actions.py:ro
+    ports:
+      - "127.0.0.1:${MOCK_ACTIONS_PORT:-8099}:8099"
+    networks:
+      - foundry
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8099/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
   api-gateway:
     extends:
       file: ../platform/open-foundry/deploy/docker-compose.yaml
@@ -377,6 +398,31 @@ services:
       FHIR_BASE_URL: "http://localhost:4000/fhir"
       DOMAIN_PACKS: p2p
       DOMAIN_PACKS_EXTRA_DIRS: /ct-packs
+      # Tenant for tokens without a tenant_id claim. The ct-* test users and ct-bridge carry it explicitly.
+      OIDC_DEFAULT_TENANT: ct
+      SEED_TENANT: ct
+      # Consent: the upstream default exemption is NHS-shaped, so it is off. Own purpose vocabulary.
+      CONSENT_DIRECT_CARE_EXEMPTION: "false"
+      CONSENT_PURPOSES: P2P_OPERATIONS
+      DEFAULT_CONSENT_PURPOSE: P2P_OPERATIONS
+      CONSENT_SUBJECT_TYPES: Employee
+      CONSENT_RECORDER_ROLES: admin
+      # The grant API is closed: no human holds this role. Tuples come only from foundry_auth.py and the bridge.
+      RELATIONSHIP_GRANTER_ROLES: ct_fga_granter
+      # Action webhooks (ADR-7). Only these two names may appear as ${NAME} in a manifest url or header.
+      ACTIONS_URL: ${ACTIONS_URL:-http://mock-actions:8099}
+      ACTIONS_TOKEN: ${ACTIONS_TOKEN:?run make env}
+      WEBHOOK_ENV_ALLOWLIST: ACTIONS_URL,ACTIONS_TOKEN
+      # Bulk upsert route for the bridge (patch 4). The bridged slice: ProcessEvent, AuditRecord and
+      # their links (PerformedBy, Touches, Records) are not bridged.
+      BULK_UPSERT_CLIENT_IDS: ct-bridge
+      BULK_UPSERT_ROLE: bridge
+      BULK_UPSERT_TENANTS: ct
+      BULK_UPSERT_TYPES: "Organization,Supplier,LegalEntity,PurchaseRequisition,PurchaseOrder,PoItem,GoodsReceipt,Invoice,Payment,Material,Employee,Email,Exception,Action,OrderedFrom,HasItem,RequisitionFor,RequisitionBecomes,ReceiptFor,InvoiceFor,BilledBy,Pays,OfMaterial,IdentifiedAs,ChildOf,CreatedBy,ApprovedBy,Concerns,FlagsInvoice,FlagsPoItem,FlagsPurchaseOrder,FlagsSupplier,Resolves,ActsOnInvoice,ActsOnPurchaseOrder"
+    # Merged with the upstream depends_on: the webhook target must be up before the executor can call it.
+    depends_on:
+      mock-actions:
+        condition: service_healthy
     volumes:
       - ../packs:/ct-packs:ro
 

@@ -118,6 +118,49 @@ def test_example_values_have_no_inline_comments() -> None:
     assert offenders == [], f"inline comments in .env.example values: {offenders}"
 
 
+PHASE2_SECRET_KEYS = [
+    "CT_PW_BUYER",
+    "CT_PW_AP_CLERK",
+    "CT_PW_AP_MANAGER",
+    "CT_PW_AP_MANAGER_2",
+    "CT_PW_APPROVER",
+    "CT_PW_ANALYST",
+    "CT_PW_ADMIN",
+    "CT_PW_NOBODY",
+    "CT_PW_FGA_ONLY",
+    "CT_BRIDGE_CLIENT_SECRET",
+    "ACTIONS_TOKEN",
+]
+
+
+def test_phase2_secrets_are_filled_distinct_and_never_printed(tmp_path: Path) -> None:
+    # Runs the real .env.example, so a key dropped from LOCAL_SECRET_KEYS fails here.
+    root = tmp_path / "repo"
+    (root / "infra" / "scripts").mkdir(parents=True)
+    (root / "infra" / "scripts" / "local_env.sh").write_bytes(SCRIPT.read_bytes())
+    (root / ".env.example").write_bytes((REPO_ROOT / ".env.example").read_bytes())
+    env = os.environ.copy()
+    result = subprocess.run(
+        ["bash", str(root / "infra" / "scripts" / "local_env.sh")],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    values = read_env(root)
+    secrets = [values[key] for key in PHASE2_SECRET_KEYS]
+    assert all(secret.isalnum() and len(secret) == 32 for secret in secrets)
+    assert len(set(secrets)) == len(secrets)
+    for key in PHASE2_SECRET_KEYS:
+        assert f"filled {key}" in result.stdout
+    for secret in secrets:
+        assert secret not in result.stdout + result.stderr
+    assert values["CT_ORG_IDS"] == "org.ct.fixture"
+    assert values["ACTIONS_URL"] == "http://mock-actions:8099"
+
+
 def test_existing_env_without_trailing_newline_gets_clean_lines(layout: Path) -> None:
     (layout / ".env").write_bytes(b"PG_PASSWORD=keepme")
     run_env(layout)

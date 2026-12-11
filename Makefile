@@ -22,11 +22,11 @@ ERP_WAIT := healthy:db healthy:redis-cache healthy:redis-queue exit0:configurato
 # Split in two. api-gateway refuses to start until foundry-init writes a real OPENFGA_STORE_ID, so
 # the gateway and the services after it are waited on only after the store exists (see `up`).
 FOUNDRY_PRE_WAIT := healthy:postgresql exit0:openfga-migrate healthy:openfga
-FOUNDRY_POST_WAIT := healthy:keycloak healthy:redis healthy:api-gateway healthy:cel-evaluator healthy:security-service
+FOUNDRY_POST_WAIT := healthy:keycloak healthy:redis healthy:mock-actions healthy:api-gateway healthy:cel-evaluator healthy:security-service
 # The only services whose config reads OPENFGA_STORE_ID (platform/open-foundry/deploy/docker-compose.yaml).
 FOUNDRY_STORE_SERVICES := api-gateway security-service
 
-.PHONY: help env up up-core up-erp up-foundry down ps stats build-erp foundry-init db-migrate reset-db reset \
+.PHONY: help env up up-core up-erp up-foundry down ps stats build-erp foundry-init foundry-auth db-migrate reset-db reset \
         lint test test-py test-web smoke e2e \
         ingest-demo dq-report bridge \
         seed bench eval deploy reset-learner
@@ -51,6 +51,7 @@ up: env ## Start the whole local stack: core, erp and foundry profiles
 	# also re-run the exited one-shot jobs (create-bucket, configurator, create-site, openfga-migrate).
 	$(COMPOSE) $(ALL_PROFILES) up -d --no-deps $(FOUNDRY_STORE_SERVICES)
 	bash infra/scripts/wait_stack.sh 1200 $(FOUNDRY_POST_WAIT)
+	$(MAKE) foundry-auth
 	$(MAKE) db-migrate
 	@echo "up: ERPNext http://localhost:$${ERP_PORT:-8080}  open-foundry http://localhost:$${API_PORT:-4000}  S3 http://localhost:$${S3_PORT:-8333}"
 
@@ -71,10 +72,21 @@ up-foundry: env ## Start core and foundry (open-foundry in production mode)
 	$(MAKE) foundry-init
 	$(COMPOSE) --profile core --profile foundry up -d --no-deps $(FOUNDRY_STORE_SERVICES)
 	bash infra/scripts/wait_stack.sh 900 $(FOUNDRY_POST_WAIT)
+	$(MAKE) foundry-auth
 	$(MAKE) db-migrate
 
 foundry-init: env ## Create the OpenFGA store for open-foundry and write its id to .env
 	bash infra/scripts/foundry_init.sh
+
+# Needs api-gateway to have pushed the p2p model (so run it after the stack is healthy).
+# .env is copied into the environment of this one command with `read`/`export` (no `source`, so a
+# value with a space or a $ cannot run code). The line is not echoed and nothing prints a value.
+foundry-auth: env ## Keycloak roles, test users and ct-bridge client; user-to-organisation tuples in OpenFGA
+	@while IFS='=' read -r key value || [ -n "$$key" ]; do \
+	  case "$$key" in ''|'#'*|*[!A-Za-z0-9_]*) continue ;; esac; \
+	  export "$$key=$$value"; \
+	done < .env; \
+	exec python3 -I infra/scripts/foundry_auth.py
 
 db-migrate: ## Apply infra/postgres/migrations/*.sql to the core Postgres (idempotent; needs core up)
 	@# Every file runs again in order, in ONE transaction: a later file amends an earlier one
@@ -138,7 +150,7 @@ ingest-demo: py-install ## Load one fixture of every connector into Postgres and
 dq-report: py-install ## HTML data-quality report at build/dq-report.html (Phase 1; run ingest-demo first)
 	uv run python -m ct_dataplane.dq_report
 
-bridge: ## Map stg tables to open-foundry objects with provenance (Phase 2)
+bridge: ## Map ont tables to open-foundry objects with provenance (Phase 2)
 	@echo "make bridge: not built until Phase 2 (see docs/BUILD_PLAN.md)"; exit 1
 
 seed: ## Load pack seeds and the synthetic layer (Phase 3)

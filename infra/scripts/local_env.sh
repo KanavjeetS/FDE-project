@@ -19,7 +19,7 @@ chmod 600 "$TARGET"
 
 # Random local-only value: 32 alphanumeric characters.
 random_value() {
-  head -c 64 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9' | head -c 32
+  head -c 512 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9' | head -c 32
 }
 
 # Read the current value of KEY from .env (empty if unset). A value that starts with '#' is a
