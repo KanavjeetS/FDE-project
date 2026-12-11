@@ -24,13 +24,15 @@ from ct_dataplane.bridge.fixture import (
     fixture_hash,
     generate,
     hashed_props,
+    keycloak_user_id,
 )
 from ct_dataplane.bridge.keys import KEY_RE
 from ct_dataplane.bridge.ont_hash import ont_hash
 from ct_dataplane.bridge.provenance import pascal_case
 
-# Changed on 12 Dec 2026 only because every key changed from colon to dot form (ADR-16 input).
-GOLDEN_FIXTURE_HASH = "3d2b5d60f32a6c799f965d6746eb03ee6a1c6610e591151d16548e6cbf3d0029"
+# Changed on 12 Dec 2026 for the dot-form keys (ADR-16 input), and again for po.fixture.000002
+# requested_by_id = ct-approver (spec_2_13 O5). Only that one row's _ont_hash and value differ.
+GOLDEN_FIXTURE_HASH = "30e847ab2db9be0a15d5b5a70449ce1a1463279182ebc4403d8baec5cb52724e"
 ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:@-]{0,199}$")  # the spec's id regex (section 1)
 TABLE_PREFIX: dict[str, str] = {
     "organization": "org",
@@ -273,3 +275,44 @@ def test_money_has_two_decimals_and_risk_is_0_to_100() -> None:
 @pytest.mark.parametrize("table", ["supplier", "employee", "purchase_order"])
 def test_the_table_is_not_empty(table: str) -> None:
     assert _rows(table)
+
+
+def test_the_approver_requested_the_second_purchase_order_by_its_keycloak_id() -> None:
+    """Segregation of duties (spec_2_13 O5): po 2 was requested by ct-approver, nobody else."""
+    approver = keycloak_user_id("ct-approver")
+    assert approver == "c7000000-0000-4000-8000-000000000005"
+    orders = {row["id"]: row for row in _rows("purchase_order")}
+    assert orders[GATE_KEYS["po_pending_over_10k"]]["requested_by_id"] == approver
+    requested = {key for key, row in orders.items() if row["requested_by_id"] is not None}
+    assert requested == {GATE_KEYS["po_pending_over_10k"]}
+
+
+def test_the_material_and_requisition_gate_keys_have_their_states() -> None:
+    assert GATE_KEYS["material"] == "mat.fixture.000001"
+    materials = {row["id"] for row in _rows("material")}
+    assert GATE_KEYS["material"] in materials
+    requisitions = {row["id"]: row for row in _rows("purchase_requisition")}
+    rejected = requisitions[GATE_KEYS["pr_rejected"]]
+    assert (rejected["status"], rejected["po_item_id"]) == ("REJECTED", None)
+    approved = requisitions[GATE_KEYS["pr_approved"]]
+    assert approved["status"] == "APPROVED"
+    assert approved["po_item_id"] is not None
+
+
+def test_every_gate_key_names_a_generated_row() -> None:
+    ids: set[object] = set()
+    for table in OBJECT_TABLES:
+        ids.update(row["id"] for row in _rows(table))
+    for name, key in GATE_KEYS.items():
+        assert key in ids, (name, key)
+
+
+def test_the_gate_keys_are_dot_keys_only() -> None:
+    for name, key in GATE_KEYS.items():
+        assert KEY_RE.fullmatch(key) and ":" not in key, (name, key)
+
+
+def test_the_fixture_reads_the_approver_id_from_the_users_file_only() -> None:
+    assert keycloak_user_id("ct-approver") == "c7000000-0000-4000-8000-000000000005"
+    with pytest.raises(ValueError, match="no test user"):
+        keycloak_user_id("ct-nobody-such")

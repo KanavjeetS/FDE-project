@@ -3,18 +3,92 @@ model
 
 type user
 
-type invoice
+type organization
   relations
+    define buyer: [user]
     define ap_clerk: [user]
     define ap_manager: [user]
+    define approver: [user]
+    define analyst: [user]
     define admin: [user]
-    define viewer: [user] or ap_clerk or ap_manager or admin
-    define editor: ap_clerk or ap_manager or admin
-    define can_hold: ap_clerk or ap_manager or admin
-    define can_release: ap_manager or admin
+    define viewer: buyer or ap_clerk or ap_manager or approver or analyst or admin
+
+type invoice
+  relations
+    define org: [organization]
+    define viewer: viewer from org
+    define can_hold: ap_clerk from org or ap_manager from org
+    define can_release: ap_manager from org
 
 type supplier
   relations
-    define admin: [user]
-    define viewer: [user] or admin
-    define editor: admin
+    define org: [organization]
+    define viewer: viewer from org
+    define can_raise_po: buyer from org
+    define can_query: buyer from org or ap_clerk from org
+
+type purchase_order
+  relations
+    define org: [organization]
+    define viewer: viewer from org
+    define can_approve: approver from org
+
+type legal_entity
+  relations
+    define org: [organization]
+    define viewer: viewer from org
+
+type purchase_requisition
+  relations
+    define org: [organization]
+    define viewer: viewer from org
+
+type po_item
+  relations
+    define org: [organization]
+    define viewer: viewer from org
+
+type goods_receipt
+  relations
+    define org: [organization]
+    define viewer: viewer from org
+
+type payment
+  relations
+    define org: [organization]
+    define viewer: viewer from org
+
+type material
+  relations
+    define org: [organization]
+    define viewer: viewer from org
+
+type employee
+  relations
+    define org: [organization]
+    define viewer: viewer from org
+
+type email
+  relations
+    define org: [organization]
+    define viewer: viewer from org
+
+type process_event
+  relations
+    define org: [organization]
+    define viewer: viewer from org
+
+type exception
+  relations
+    define org: [organization]
+    define viewer: viewer from org
+
+type action
+  relations
+    define org: [organization]
+    define viewer: viewer from org
+
+type audit_record
+  relations
+    define org: [organization]
+    define viewer: viewer from org

@@ -1,0 +1,16 @@
+{
+  "realm": "openfoundry",
+  "tenant": "ct",
+  "users": [
+    {"username": "ct-buyer",        "id": "c7000000-0000-4000-8000-000000000001", "realmRoles": ["buyer"],      "fgaRoles": ["buyer"],    "passwordEnv": "CT_PW_BUYER"},
+    {"username": "ct-ap-clerk",     "id": "c7000000-0000-4000-8000-000000000002", "realmRoles": ["ap_clerk"],   "fgaRoles": ["ap_clerk"], "passwordEnv": "CT_PW_AP_CLERK"},
+    {"username": "ct-ap-manager",   "id": "c7000000-0000-4000-8000-000000000003", "realmRoles": ["ap_manager"], "fgaRoles": ["ap_manager"], "passwordEnv": "CT_PW_AP_MANAGER"},
+    {"username": "ct-ap-manager-2", "id": "c7000000-0000-4000-8000-000000000004", "realmRoles": ["ap_manager"], "fgaRoles": ["ap_manager"], "passwordEnv": "CT_PW_AP_MANAGER_2"},
+    {"username": "ct-approver",     "id": "c7000000-0000-4000-8000-000000000005", "realmRoles": ["approver"],   "fgaRoles": ["approver"], "passwordEnv": "CT_PW_APPROVER"},
+    {"username": "ct-analyst",      "id": "c7000000-0000-4000-8000-000000000006", "realmRoles": ["analyst"],    "fgaRoles": ["analyst"],  "passwordEnv": "CT_PW_ANALYST"},
+    {"username": "ct-admin",        "id": "c7000000-0000-4000-8000-000000000007", "realmRoles": ["admin"],      "fgaRoles": ["admin"],    "passwordEnv": "CT_PW_ADMIN"},
+    {"username": "ct-nobody",       "id": "c7000000-0000-4000-8000-000000000008", "realmRoles": [],             "fgaRoles": [],           "passwordEnv": "CT_PW_NOBODY"},
+    {"username": "ct-fga-only",     "id": "c7000000-0000-4000-8000-000000000009", "realmRoles": [],             "fgaRoles": ["ap_clerk"], "passwordEnv": "CT_PW_FGA_ONLY"}
+  ],
+  "disableUpstreamUsers": ["dr-test", "admin-test"]
+}

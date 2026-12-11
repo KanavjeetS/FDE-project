@@ -12,6 +12,7 @@ CLI: `uv run python -m ct_dataplane.bridge.fixture hash` prints the fixture hash
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import random
 import string
@@ -21,6 +22,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from typing import Final
 
 import psycopg
@@ -94,7 +96,28 @@ def _key(prefix: str, number: int) -> str:
     return make_key(prefix, SOURCE, f"{number:06d}")
 
 
+CT_USERS_FILE: Final[Path] = (
+    Path(__file__).resolve().parents[4] / "infra" / "keycloak" / "ct-test-users.json"
+)
+
+
+def keycloak_user_id(username: str) -> str:
+    """The fixed Keycloak id of a test user, read from infra/keycloak/ct-test-users.json.
+
+    That file is the one source of truth for the ids (spec_2_13 section 2.2, O5). The fixture
+    uses it for requested_by_id, so a segregation-of-duties check can name a real subject.
+    """
+    data = json.loads(CT_USERS_FILE.read_text(encoding="utf-8"))
+    for user in data["users"]:
+        if user["username"] == username:
+            return str(user["id"])
+    raise ValueError(f"no test user {username!r} in {CT_USERS_FILE.name}")
+
+
 GATE_KEYS: Final[Mapping[str, str]] = {
+    "material": _key("mat", 1),
+    "pr_approved": _key("pr", 1),
+    "pr_rejected": _key("pr", 241),
     "invoice_holdable": _key("inv", 1),
     "invoice_paid": _key("inv", 2),
     "invoice_held": _key("inv", 3),
@@ -274,6 +297,7 @@ def generate(seed: int = SEED) -> Fixture:
     statuses[0:3] = ["DRAFT", "PENDING_APPROVAL", "APPROVED"]
     order_date: dict[int, date] = {}
     po_supplier: dict[int, int] = {}
+    approver_id = keycloak_user_id("ct-approver")  # po 2 is the segregation-of-duties case
     for n in range(1, 1001):
         status = statuses[n - 1]
         supplier = 1 if n <= 3 else rng.randint(1, 150)
@@ -288,7 +312,7 @@ def generate(seed: int = SEED) -> Fixture:
                 "doc_type": "EC",
                 "status": status,
                 "grand_total_eur": Decimal("0.00"),
-                "requested_by_id": None,
+                "requested_by_id": approver_id if n == 2 else None,
                 "erp_name": f"PUR-ORD-2018-{10000 + n}",
                 "supplier_id": _key("sup", supplier),
                 "created_by_id": _key("emp", rng.randint(1, 100)),
