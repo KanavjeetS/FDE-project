@@ -8,7 +8,7 @@ preconditions:
     error: "A paid invoice cannot be held"
   - expr: "invoice.onHold == false"
     error: "Invoice is already on hold"
-  - expr: "actor.hasRole('ap_clerk') || actor.hasRole('admin')"
+  - expr: "actor.hasRole('ap_clerk')"
     error: "Only AP clerks may hold invoices"
 effects:
   - type: updateObject
@@ -16,19 +16,5 @@ effects:
     set:
       onHold: true
       holdComment: "params.reason"
-sideEffects:
-  - name: erpnextBlockInvoice
-    type: webhook
-    config:
-      url: "http://127.0.0.1:8765/api/method/run_doc_method"
-      headers:
-        Authorization: "token spike_key:spike_secret"
-      body:
-        dt: "Purchase Invoice"
-        dn: "invoice.erpName"
-        method: "block_invoice"
-        args:
-          hold_comment: "params.reason"
-    retries: 2
 rollback:
   onSideEffectFailure: ROLLBACK_ALL

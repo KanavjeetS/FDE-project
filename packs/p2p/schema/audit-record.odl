@@ -1,0 +1,14 @@
+extend schema @namespace(name: "ct.p2p", version: "0.2.0")
+
+type AuditRecord @objectType {
+  id: ID! @primary
+  hashPrev: String
+  hash: String!
+  createdAt: DateTime!
+  orgId: ID! @indexed
+  srcSystem: String!
+  srcRecordId: String! @unique @indexed
+  loadId: String!
+  loadedAt: DateTime!
+  ontHash: String! @indexed
+}

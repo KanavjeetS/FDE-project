@@ -1,13 +1,27 @@
 name: p2p
-version: 0.1.0
+version: 0.2.0
 namespace: ct.p2p
-description: "P2P control tower spike: Supplier, Invoice, HoldInvoice with ERPNext write-back"
+description: "P2P control tower: 15 object types + Organization (DESIGN section 4, PHASE_2_PLAN)"
 dependencies:
   openfoundry.core: ">=1.0.0"
 schema:
   - schema/enums.odl
+  - schema/organization.odl
+  - schema/legal-entity.odl
   - schema/supplier.odl
+  - schema/employee.odl
+  - schema/material.odl
+  - schema/purchase-order.odl
+  - schema/po-item.odl
+  - schema/purchase-requisition.odl
+  - schema/goods-receipt.odl
   - schema/invoice.odl
+  - schema/payment.odl
+  - schema/email.odl
+  - schema/process-event.odl
+  - schema/exception.odl
+  - schema/action.odl
+  - schema/audit-record.odl
   - schema/links.odl
   - schema/actions.odl
 actions:
@@ -15,5 +29,19 @@ actions:
   - actions/release-invoice.yaml
 permissions:
   - permissions/p2p-roles.fga
-seed:
-  - seeds/sample.yaml
+consent:
+  exemptObjectTypes:
+    - Organization
+    - Supplier
+    - LegalEntity
+    - PurchaseRequisition
+    - PurchaseOrder
+    - PoItem
+    - GoodsReceipt
+    - Invoice
+    - Payment
+    - Material
+    - ProcessEvent
+    - Exception
+    - Action
+    - AuditRecord

@@ -1,0 +1,17 @@
+extend schema @namespace(name: "ct.p2p", version: "0.2.0")
+
+type Exception @objectType {
+  id: ID! @primary
+  ruleId: RuleId!
+  ruleVersion: String!
+  status: ExceptionStatus! @indexed
+  severity: Severity!
+  subjectKey: String!
+  valueAtRiskEur: Float
+  orgId: ID! @indexed
+  srcSystem: String!
+  srcRecordId: String! @unique @indexed
+  loadId: String!
+  loadedAt: DateTime!
+  ontHash: String! @indexed
+}

@@ -1,6 +1,91 @@
-extend schema @namespace(name: "ct.p2p", version: "0.1.0")
+extend schema @namespace(name: "ct.p2p", version: "0.2.0")
+
 enum InvoiceStatus {
   DRAFT
   SUBMITTED
   PAID
+  CANCELLED
+}
+
+enum PoStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  ON_HOLD
+  CLOSED
+  CANCELLED
+}
+
+enum FlowType {
+  THREE_WAY_INV_AFTER_GR
+  THREE_WAY_INV_BEFORE_GR
+  TWO_WAY
+  CONSIGNMENT
+}
+
+enum TsQuality {
+  OK
+  PRE_2018
+  FUTURE
+  TIED
+}
+
+enum RuleId {
+  R1
+  R2
+  R3
+  R4
+  R5
+  R6
+  R7
+  R8
+  DQ1
+}
+
+enum ExceptionStatus {
+  OPEN
+  ASSIGNED
+  SNOOZED
+  DISMISSED
+  RESOLVED
+}
+
+enum ActionState {
+  REQUESTED
+  ACCEPTED
+  REFUSED
+  EXECUTED
+  FAILED
+  UNDONE
+}
+
+enum LeiStatus {
+  ISSUED
+  LAPSED
+  RETIRED
+  ANNULLED
+}
+
+enum Severity {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum EmailDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum EmailStatus {
+  QUEUED
+  SENT
+  RECEIVED
+  FAILED
+}
+
+enum PrStatus {
+  CREATED
+  APPROVED
+  REJECTED
 }

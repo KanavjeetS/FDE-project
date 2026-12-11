@@ -1,0 +1,16 @@
+extend schema @namespace(name: "ct.p2p", version: "0.2.0")
+
+type LegalEntity @objectType {
+  id: ID! @primary
+  lei: String! @indexed
+  legalName: String!
+  status: LeiStatus! @indexed
+  jurisdiction: String
+  reportingExceptions: String
+  orgId: ID! @indexed
+  srcSystem: String!
+  srcRecordId: String! @unique @indexed
+  loadId: String!
+  loadedAt: DateTime!
+  ontHash: String! @indexed
+}

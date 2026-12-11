@@ -1,12 +1,21 @@
-extend schema @namespace(name: "ct.p2p", version: "0.1.0")
+extend schema @namespace(name: "ct.p2p", version: "0.2.0")
+
 type Invoice @objectType {
   id: ID! @primary
-  erpName: String! @unique @indexed
-  billNo: String @indexed
+  erpName: String @unique @indexed
+  supplierInvoiceNo: String
   amountEur: Float!
   outstandingEur: Float!
-  status: InvoiceStatus!
+  status: InvoiceStatus! @indexed
+  isReturn: Boolean!
   onHold: Boolean!
   holdComment: String
-  supplier: Supplier @link(type: "BilledBy", direction: OUTBOUND)
+  postedAt: DateTime!
+  dueDate: Date
+  orgId: ID! @indexed
+  srcSystem: String!
+  srcRecordId: String! @unique @indexed
+  loadId: String!
+  loadedAt: DateTime!
+  ontHash: String! @indexed
 }

@@ -1,0 +1,13 @@
+extend schema @namespace(name: "ct.p2p", version: "0.2.0")
+
+type Material @objectType {
+  id: ID! @primary
+  spendAreaText: String!
+  itemType: String!
+  orgId: ID! @indexed
+  srcSystem: String!
+  srcRecordId: String! @unique @indexed
+  loadId: String!
+  loadedAt: DateTime!
+  ontHash: String! @indexed
+}

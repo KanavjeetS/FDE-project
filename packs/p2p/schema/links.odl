@@ -1,4 +1,98 @@
-extend schema @namespace(name: "ct.p2p", version: "0.1.0")
+extend schema @namespace(name: "ct.p2p", version: "0.2.0")
+
+type OrderedFrom @linkType(from: "PurchaseOrder", to: "Supplier", cardinality: MANY_TO_ONE) {
+  id: ID! @primary
+}
+
+type HasItem @linkType(from: "PoItem", to: "PurchaseOrder", cardinality: MANY_TO_ONE) {
+  id: ID! @primary
+}
+
+type RequisitionFor @linkType(from: "PurchaseRequisition", to: "PoItem", cardinality: ONE_TO_ONE) {
+  id: ID! @primary
+}
+
+type RequisitionBecomes @linkType(from: "PurchaseRequisition", to: "PurchaseOrder", cardinality: MANY_TO_ONE) {
+  id: ID! @primary
+}
+
+type ReceiptFor @linkType(from: "GoodsReceipt", to: "PoItem", cardinality: MANY_TO_ONE) {
+  id: ID! @primary
+}
+
+type InvoiceFor @linkType(from: "Invoice", to: "PoItem", cardinality: MANY_TO_ONE) {
+  id: ID! @primary
+}
+
 type BilledBy @linkType(from: "Invoice", to: "Supplier", cardinality: MANY_TO_ONE) {
+  id: ID! @primary
+}
+
+type Pays @linkType(from: "Payment", to: "Invoice", cardinality: MANY_TO_ONE) {
+  id: ID! @primary
+}
+
+type OfMaterial @linkType(from: "PoItem", to: "Material", cardinality: MANY_TO_ONE) {
+  id: ID! @primary
+}
+
+type IdentifiedAs @linkType(from: "Supplier", to: "LegalEntity", cardinality: MANY_TO_ONE) {
+  id: ID! @primary
+}
+
+type ChildOf @linkType(from: "LegalEntity", to: "LegalEntity", cardinality: MANY_TO_ONE) {
+  id: ID! @primary
+}
+
+type CreatedBy @linkType(from: "PurchaseOrder", to: "Employee", cardinality: MANY_TO_ONE) {
+  id: ID! @primary
+}
+
+type ApprovedBy @linkType(from: "PurchaseOrder", to: "Employee", cardinality: MANY_TO_ONE) {
+  id: ID! @primary
+}
+
+type PerformedBy @linkType(from: "ProcessEvent", to: "Employee", cardinality: MANY_TO_ONE) {
+  id: ID! @primary
+}
+
+type Touches @linkType(from: "ProcessEvent", to: "PoItem", cardinality: MANY_TO_MANY) {
+  id: ID! @primary
+  qualifier: String!
+}
+
+type Concerns @linkType(from: "Email", to: "Supplier", cardinality: MANY_TO_ONE) {
+  id: ID! @primary
+}
+
+type FlagsInvoice @linkType(from: "Exception", to: "Invoice", cardinality: MANY_TO_ONE) {
+  id: ID! @primary
+}
+
+type FlagsPoItem @linkType(from: "Exception", to: "PoItem", cardinality: MANY_TO_ONE) {
+  id: ID! @primary
+}
+
+type FlagsPurchaseOrder @linkType(from: "Exception", to: "PurchaseOrder", cardinality: MANY_TO_ONE) {
+  id: ID! @primary
+}
+
+type FlagsSupplier @linkType(from: "Exception", to: "Supplier", cardinality: MANY_TO_ONE) {
+  id: ID! @primary
+}
+
+type Resolves @linkType(from: "Action", to: "Exception", cardinality: MANY_TO_ONE) {
+  id: ID! @primary
+}
+
+type ActsOnInvoice @linkType(from: "Action", to: "Invoice", cardinality: MANY_TO_ONE) {
+  id: ID! @primary
+}
+
+type ActsOnPurchaseOrder @linkType(from: "Action", to: "PurchaseOrder", cardinality: MANY_TO_ONE) {
+  id: ID! @primary
+}
+
+type Records @linkType(from: "AuditRecord", to: "Action", cardinality: MANY_TO_ONE) {
   id: ID! @primary
 }
