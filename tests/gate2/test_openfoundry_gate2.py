@@ -618,6 +618,9 @@ def test_openfoundry_pack_loads_in_production_mode(stack: Stack) -> None:
     assert "can_raise_po" in types["supplier"] and "can_query" in types["supplier"]
     assert "can_approve" in types["purchase_order"]
     # Production mode disables GraphQL introspection; development mode answers it.
+    # First a plain query, so a broken /graphql cannot pass as "introspection refused".
+    status, body = stack.call("POST", "/graphql", ANALYST, {"query": "{ __typename }"})
+    assert status == 200 and body.get("data"), f"/graphql does not answer: HTTP {status}"
     status, body = stack.call(
         "POST", "/graphql", ANALYST, {"query": "{ __schema { queryType { name } } }"}
     )
@@ -1227,9 +1230,10 @@ def test_openfoundry_invoice_readable_without_consent_employee_gated(stack: Stac
     assert user_code, "the fixture employee has no userCode to test the redaction with"
     status, body = stack.call("GET", f"/api/v1/employees/{EMPLOYEE}", ANALYST)
     text = json.dumps(body, default=str) if body is not None else ""
-    assert status != 200 or str(user_code) not in text, (
-        "Employee userCode is readable without consent (D7 gate)"
-    )
+    # The read must succeed and come back redacted: a 404 or 500 would prove nothing.
+    assert status == 200, f"employee read as analyst: HTTP {status}"
+    assert body["data"]["_consentRestricted"] is True, "Employee is not consent restricted"
+    assert str(user_code) not in text, "Employee userCode is readable without consent (D7 gate)"
 
 
 def test_openfoundry_provenance_preserved(stack: Stack) -> None:

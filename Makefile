@@ -167,7 +167,8 @@ foundry-reset: env ## Empty open-foundry's records, audit and tuples (needs CONF
 	$(MAKE) foundry-auth
 
 gate2: env py-install ## Gate 2 acceptance on the live open-foundry stack (runs real actions)
-	uv run pytest -q tests/gate2
+	@# short tracebacks: a failed database login must not print the connection string
+	uv run pytest -q --tb=short tests/gate2
 
 bridge-check: env ## Reconcile only: compare ont with open-foundry, change nothing
 	@while IFS='=' read -r key value || [ -n "$$key" ]; do \

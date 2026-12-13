@@ -11,6 +11,9 @@ BEGIN
   IF current_database() <> 'openfoundry' THEN
     RAISE EXCEPTION 'foundry reset runs only against the openfoundry database';
   END IF;
+  IF to_regclass('public.databasechangelog') IS NOT NULL THEN
+    RAISE EXCEPTION 'Keycloak tables are in schema public: reset refused';
+  END IF;
   SELECT string_agg(format('%I.%I', schemaname, tablename), ', ' ORDER BY schemaname, tablename)
     INTO targets
     FROM pg_tables
