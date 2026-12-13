@@ -409,7 +409,7 @@ services:
       CONSENT_RECORDER_ROLES: admin
       # The grant API is closed: no human holds this role. Tuples come only from foundry_auth.py and the bridge.
       RELATIONSHIP_GRANTER_ROLES: ct_fga_granter
-      # Action webhooks (ADR-7). Only these two names may appear as ${NAME} in a manifest url or header.
+      # Action webhooks (ADR-7). A manifest url or header may reference only these two variables.
       ACTIONS_URL: ${ACTIONS_URL:-http://mock-actions:8099}
       ACTIONS_TOKEN: ${ACTIONS_TOKEN:?run make env}
       WEBHOOK_ENV_ALLOWLIST: ACTIONS_URL,ACTIONS_TOKEN

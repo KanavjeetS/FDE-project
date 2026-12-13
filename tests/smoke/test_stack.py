@@ -21,7 +21,7 @@ REQUIRED_EXTENSIONS = {"vector", "pg_trgm"}
 # Production mode disables introspection (Apollo), so the smoke query is __typename.
 GRAPHQL_PING = "{ __typename }"
 OIDC_CONNECT_PATH = "/auth/realms/openfoundry/protocol/openid-connect/token"
-TEST_USER = "admin-test"
+TEST_USER = "ct-ap-clerk"  # foundry_auth disables the upstream users
 
 
 def _request(
@@ -45,20 +45,6 @@ def _request(
         return response.status, response.read()
     finally:
         conn.close()
-
-
-def _test_user_password(repo_root: Path, username: str) -> str:
-    """Password from open-foundry's realm import: upstream test data, not one of our secrets."""
-    realm_file = (
-        repo_root / "platform" / "open-foundry" / "deploy" / "keycloak" / "openfoundry-realm.json"
-    )
-    realm = json.loads(realm_file.read_text(encoding="utf-8"))
-    for user in realm.get("users", []):
-        if user.get("username") == username:
-            for credential in user.get("credentials", []):
-                if credential.get("type") == "password":
-                    return str(credential["value"])
-    raise AssertionError(f"no password credential for {username} in {realm_file}")
 
 
 def test_postgres_has_six_schemas_and_both_extensions(settings: dict[str, str]) -> None:
@@ -98,14 +84,14 @@ def test_erpnext_login_page_answers_200(settings: dict[str, str]) -> None:
 
 
 def test_openfoundry_graphql_answers_with_keycloak_token_and_refuses_without(
-    settings: dict[str, str], repo_root: Path
+    settings: dict[str, str],
 ) -> None:
     form = urllib.parse.urlencode(
         {
             "grant_type": "password",
             "client_id": "openfoundry",
             "username": TEST_USER,
-            "password": _test_user_password(repo_root, TEST_USER),
+            "password": settings["CT_PW_AP_CLERK"],
         }
     ).encode("utf-8")
     keycloak = settings.get("OF_OIDC_ISSUER_BASE", "http://localhost:8180") + OIDC_CONNECT_PATH
