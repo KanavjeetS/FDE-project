@@ -1,7 +1,8 @@
 """Offline tests of infra/scripts/foundry_auth.py (Phase 2, task 2.13; spec_2_13 section 2.4).
 
 No Docker and no network. The script talks HTTP through an injected transport, and FakeWorld
-below is an in-memory Keycloak 25 admin API, token endpoints and OpenFGA tuple API. The fake
+below is an in-memory Keycloak 25 admin API, token endpoints and OpenFGA tuple API. FakePg
+stands for psql on the open-foundry database (the ct_reconcile grants). The fake
 checks what the real servers check: bearer tokens, the fixed user ids, "already exists" on a
 duplicate tuple, the 100-key write limit, and the account-setup rules that the self-check relies
 on. Passwords and secrets in the fixtures are sentinels, so a leak is easy to find.
@@ -13,8 +14,9 @@ import base64
 import importlib.util
 import json
 import re
+import subprocess
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
 from types import ModuleType
 from typing import Any, Final
@@ -28,6 +30,21 @@ USERS_FILE: Final[Path] = REPO_ROOT / "infra" / "keycloak" / "ct-test-users.json
 ORG: Final[str] = "organization:org.ct.fixture"
 ADMIN_PASSWORD: Final[str] = "SENTINEL-keycloak-admin-7f3a"
 BRIDGE_SECRET: Final[str] = "SENTINEL-bridge-secret-91c2"
+DB_PASSWORD: Final[str] = "SENTINEL-reconcile-db-5d1e"
+# The pack tables the bridge loads (BULK_UPSERT_TYPES), pinned: 14 objects and 21 links.
+OBJECT_TABLES: Final[tuple[str, ...]] = tuple(
+    """organization supplier legal_entity purchase_requisition purchase_order po_item
+    goods_receipt invoice payment material employee email exception action""".split()  # noqa: SIM905
+)
+LINK_TABLES: Final[tuple[str, ...]] = tuple(
+    """ordered_from has_item requisition_for requisition_becomes receipt_for invoice_for
+    billed_by pays of_material identified_as child_of created_by approved_by concerns
+    flags_invoice flags_po_item flags_purchase_order flags_supplier resolves acts_on_invoice
+    acts_on_purchase_order""".split()  # noqa: SIM905
+)
+PACK_TABLES: Final[tuple[str, ...]] = OBJECT_TABLES + LINK_TABLES
+# Other tables of the same database that must stay out of reach (OpenFGA, unbridged, Keycloak).
+OTHER_PUBLIC_TABLES: Final[tuple[str, ...]] = ("tuple", "process_event", "invoice_history")
 UUID_RE: Final[re.Pattern[str]] = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 )
@@ -64,6 +81,71 @@ def _jwt(claims: Mapping[str, Any]) -> str:
     return f"{encode({'alg': 'none'})}.{encode(claims)}.sig"
 
 
+class FakePg:
+    """psql on the open-foundry database. Answers the inspect query and applies GRANT/REVOKE."""
+
+    def __init__(self) -> None:
+        self.tables: set[str] = {*PACK_TABLES, *OTHER_PUBLIC_TABLES}
+        self.role = False
+        self.password: str | None = None
+        self.attributes = ""
+        self.held: set[tuple[str, str, str]] = set()
+        self.public_db: set[str] = {"CONNECT", "TEMPORARY"}
+        self.members: set[str] = set()
+        self.public_grants: set[tuple[str, str]] = set()
+        self.exit_code = 0
+        self.scripts: list[str] = []
+
+    def __call__(self, sql: str) -> tuple[int, str]:
+        self.scripts.append(sql)
+        if self.exit_code:
+            return self.exit_code, f"ERROR near {DB_PASSWORD}"
+        if "BEGIN;" not in sql:
+            return 0, self._inspect()
+        self._apply(sql)
+        return 0, ""
+
+    def applied(self) -> str:
+        return "".join(script for script in self.scripts if "BEGIN;" in script)
+
+    def _inspect(self) -> str:
+        rows = ["db|openfoundry"]
+        rows += [f"table|{name}" for name in sorted(self.tables)]
+        rows += [f"held|DATABASE|openfoundry|{p}|PUBLIC" for p in sorted(self.public_db)]
+        if self.role:
+            rows.append("role|ct_reconcile")
+            rows += [f"held|{k}|{i}|{p}|ct_reconcile" for k, i, p in sorted(self.held)]
+            rows += [f"member|{name}" for name in sorted(self.members)]
+            effective = {(i, p) for k, i, p in self.held if k == "TABLE"} | self.public_grants
+            rows += [f"eff|{i}|{p}" for i, p in sorted(effective)]
+        return "\n".join(rows) + "\n"
+
+    def _apply(self, sql: str) -> None:
+        assert sql.index("SET log_statement = 'none';") < sql.index("BEGIN;")
+        assert sql.rstrip().endswith("COMMIT;")
+        for line in sql.splitlines():
+            if line == "CREATE ROLE ct_reconcile;":
+                assert not self.role
+                self.role = True
+            elif found := re.fullmatch(r"ALTER ROLE ct_reconcile WITH (.+) PASSWORD '(.*)';", line):
+                assert self.role
+                self.attributes = found[1]
+                self.password = found[2].replace("''", "'")
+            elif found := re.fullmatch(
+                r"(GRANT|REVOKE) (.+) ON (\w+) (\S+) (?:TO|FROM) (\w+);", line
+            ):
+                verb, privilege, kind, ident, grantee = found.groups()
+                if grantee == "PUBLIC":
+                    assert verb == "REVOKE" and kind == "DATABASE"
+                    self.public_db.discard(privilege)
+                elif verb == "GRANT":
+                    self.held.add((kind, ident, privilege))
+                else:
+                    self.held.remove((kind, ident, privilege))
+            elif found := re.fullmatch(r"REVOKE (\w+) FROM ct_reconcile;", line):
+                self.members.remove(found[1])
+
+
 class FakeWorld:
     """Keycloak and OpenFGA in memory. Callable as the script's transport."""
 
@@ -86,6 +168,7 @@ class FakeWorld:
         self.mutations: list[str] = []
         self.fga_call_sizes: list[int] = []
         self.counter = 0
+        self.pg = FakePg()
         for name, user_id in UPSTREAM.items():
             self.users[user_id] = _user_rep(user_id, name, enabled=True, tenant="default")
             self.user_roles[user_id] = {"admin"} if name == "admin-test" else set()
@@ -382,6 +465,7 @@ def _env(users: list[dict[str, Any]]) -> dict[str, str]:
         "KEYCLOAK_ADMIN_PASSWORD": ADMIN_PASSWORD,
         "CT_BRIDGE_CLIENT_SECRET": BRIDGE_SECRET,
         "OPENFGA_STORE_ID": "store-1",
+        "CT_RECONCILE_PASSWORD": DB_PASSWORD,
     }
     for user in users:
         env[user["passwordEnv"]] = f"SENTINEL-{user['passwordEnv']}-x"
@@ -404,10 +488,10 @@ def env() -> dict[str, str]:
 
 def _run(
     env: Mapping[str, str],
-    transport: Callable[..., tuple[int, bytes]],
+    transport: FakeWorld,
     capsys: pytest.CaptureFixture[str],
 ) -> tuple[int, str, str]:
-    code = foundry_auth.main(env, transport=transport)
+    code = foundry_auth.main(env, transport=transport, psql=transport.pg)
     captured = capsys.readouterr()
     return code, captured.out, captured.err
 
@@ -576,6 +660,7 @@ def test_the_script_is_stdlib_only_and_reads_no_dotenv() -> None:
         "json",
         "os",
         "re",
+        "subprocess",
         "sys",
         "dataclasses",
         "pathlib",
@@ -586,3 +671,153 @@ def test_the_script_is_stdlib_only_and_reads_no_dotenv() -> None:
         "uuid",
     }, imports
     assert re.search(r"\.env\b", text) is None  # os.environ is fine; a dotenv read is not
+
+
+# --- the read-only database login ct_reconcile (spec_2_16 section 2.9, question Q1) -------------
+
+
+def _desired_grants() -> set[tuple[str, str, str]]:
+    return {
+        ("DATABASE", "openfoundry", "CONNECT"),
+        ("SCHEMA", "public", "USAGE"),
+        *(("TABLE", f"public.{table}", "SELECT") for table in PACK_TABLES),
+    }
+
+
+def test_the_grant_list_is_the_35_bridged_pack_tables() -> None:
+    assert len(PACK_TABLES) == len(set(PACK_TABLES)) == 35
+    assert foundry_auth.pack_tables() == PACK_TABLES
+    schema = "".join(
+        path.read_text(encoding="utf-8")
+        for path in sorted((REPO_ROOT / "packs" / "p2p" / "schema").glob("*.odl"))
+    )
+    declared = {
+        re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
+        for name in re.findall(r"^type (\w+) @(?:objectType|linkType)", schema, re.MULTILINE)
+    }
+    assert set(PACK_TABLES) <= declared
+
+
+def test_first_run_creates_the_login_with_select_on_the_pack_tables_only(
+    world: FakeWorld, env: dict[str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, out, err = _run(env, world, capsys)
+    assert code == 0, err
+    assert world.pg.role and world.pg.password == DB_PASSWORD
+    assert world.pg.attributes.split() == [
+        "LOGIN",
+        "NOINHERIT",
+        "NOSUPERUSER",
+        "NOCREATEDB",
+        "NOCREATEROLE",
+        "NOREPLICATION",
+        "NOBYPASSRLS",
+    ]
+    assert world.pg.held == _desired_grants()
+    assert world.pg.public_db == set()
+    assert "DEFAULT PRIVILEGES" not in world.pg.applied()
+    assert (
+        "ok: database role ct_reconcile converged "
+        "(created 1, SELECT on 35 tables, granted 37, revoked 2)"
+    ) in out.splitlines()
+
+
+def test_second_run_grants_and_revokes_nothing(
+    world: FakeWorld, env: dict[str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _run(env, world, capsys)[0] == 0
+    world.pg.scripts.clear()
+    code, out, err = _run(env, world, capsys)
+    assert code == 0, err
+    assert not re.search(r"^(GRANT|REVOKE|CREATE) ", world.pg.applied(), re.MULTILINE)
+    assert "(created 0, SELECT on 35 tables, granted 0, revoked 0)" in out
+
+
+def test_rights_beyond_the_list_are_revoked(
+    world: FakeWorld, env: dict[str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _run(env, world, capsys)[0] == 0
+    world.pg.held |= {
+        ("TABLE", "openfoundry.user_entity", "SELECT"),
+        ("TABLE", "public.invoice", "INSERT"),
+        ("SCHEMA", "consent", "USAGE"),
+    }
+    world.pg.members.add("pg_read_all_data")
+    code, out, err = _run(env, world, capsys)
+    assert code == 0, err
+    assert world.pg.held == _desired_grants() and world.pg.members == set()
+    assert "granted 0, revoked 4)" in out
+
+
+def test_a_missing_pack_table_fails_loudly_before_any_change(
+    world: FakeWorld, env: dict[str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    world.pg.tables -= {"invoice", "pays"}
+    code, _out, err = _run(env, world, capsys)
+    assert code == 1
+    assert "invoice, pays" in err
+    assert world.pg.applied() == "" and not world.pg.role
+
+
+def test_access_reaching_the_login_through_public_fails_the_step(
+    world: FakeWorld, env: dict[str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    world.pg.public_grants.add(("public.tuple", "SELECT"))
+    code, _out, err = _run(env, world, capsys)
+    assert code == 1
+    assert "public.tuple SELECT" in err
+
+
+def test_a_failing_psql_shows_neither_its_output_nor_the_password(
+    world: FakeWorld, env: dict[str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    world.pg.exit_code = 3
+    code, out, err = _run(env, world, capsys)
+    assert code == 1
+    assert "database role" in err and "psql exit 3" in err
+    assert "SENTINEL" not in out + err
+
+
+def test_a_quote_in_the_password_stays_inside_the_sql_literal(
+    world: FakeWorld, env: dict[str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    env["CT_RECONCILE_PASSWORD"] = "a'b\\c"
+    assert _run(env, world, capsys)[0] == 0
+    assert world.pg.password == "a'b\\c"
+
+
+def test_only_the_ct_reconcile_login_can_be_managed(
+    world: FakeWorld, env: dict[str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    env["CT_RECONCILE_USER"] = "openfoundry"  # the owner: altering it would break the stack
+    code, _out, err = _run(env, world, capsys)
+    assert code == 2
+    assert "CT_RECONCILE_USER" in err
+    assert world.pg.scripts == [] and world.calls == []
+
+
+def test_a_missing_database_password_names_the_variable(
+    world: FakeWorld, env: dict[str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    del env["CT_RECONCILE_PASSWORD"]
+    code, _out, err = _run(env, world, capsys)
+    assert code == 2
+    assert "CT_RECONCILE_PASSWORD" in err
+    assert world.pg.scripts == []
+
+
+def test_psql_gets_the_sql_on_stdin_and_never_on_the_command_line(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: dict[str, Any] = {}
+
+    def fake_run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        seen.update(argv=argv, **kwargs)
+        return subprocess.CompletedProcess(argv, 0, "out", "err")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    assert foundry_auth.compose_psql(f"SELECT '{DB_PASSWORD}';") == (0, "out")
+    assert seen["input"] == f"SELECT '{DB_PASSWORD}';"
+    assert "SENTINEL" not in " ".join(seen["argv"])
+    assert seen["argv"][:2] == ["docker", "compose"]
+    assert {"exec", "-T", "postgresql"} <= set(seen["argv"])

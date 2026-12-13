@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""Converge the Keycloak test users, the ct-bridge client and the user-to-organisation tuples.
+"""Converge the Keycloak test users, the ct-bridge client, the user-to-organisation tuples and
+the read-only database login ct_reconcile.
 
 Phase 2, task 2.13 (spec_2_13 section 2.4). Run with `python3 -I infra/scripts/foundry_auth.py`
 after api-gateway has pushed the p2p model (the OpenFGA store and its model must exist). Each
 step converges to infra/keycloak/ct-test-users.json, so a second run creates nothing.
 
+The last step (spec_2_16 section 2.9) gives ct_reconcile SELECT on the bridged pack tables of the
+open-foundry database and nothing else; that database also holds Keycloak and OpenFGA data.
+
 Secrets come from the environment only. They are never printed, logged or put in a URL. A failed
-step raises AuthError with the step name and the HTTP status; response bodies are not shown.
+step raises AuthError with the step name and the HTTP status or psql exit code; response bodies
+and server error texts are not shown. SQL, with the password in it, reaches psql on stdin only.
 Standard library only.
 """
 
@@ -16,6 +21,7 @@ import base64
 import json
 import os
 import re
+import subprocess
 import sys
 import urllib.error
 import urllib.parse
@@ -27,6 +33,7 @@ from typing import Any, Final
 
 REPO_ROOT: Final[Path] = Path(__file__).resolve().parents[2]
 USERS_FILE: Final[Path] = REPO_ROOT / "infra" / "keycloak" / "ct-test-users.json"
+COMPOSE_FILE: Final[Path] = REPO_ROOT / "infra" / "docker-compose.yml"
 REALM_ROLES: Final[tuple[str, ...]] = (
     "buyer",
     "ap_clerk",
@@ -48,6 +55,7 @@ MODEL_MISSING: Final[str] = "api-gateway has not pushed the p2p model yet"
 
 Transport = Callable[[str, str, Mapping[str, str], bytes | None], tuple[int, bytes]]
 TupleKey = tuple[str, str, str]
+Psql = Callable[[str], tuple[int, str]]  # SQL on stdin -> (exit code, stdout)
 
 
 class AuthError(Exception):
@@ -90,6 +98,7 @@ class Config:
     users: tuple[UserSpec, ...]
     disable_upstream: tuple[str, ...]
     passwords: Mapping[str, str] = field(repr=False)
+    reconcile_password: str = field(repr=False)
 
 
 def urllib_transport(
@@ -130,11 +139,15 @@ def load_config(env: Mapping[str, str], users_path: Path = USERS_FILE) -> Config
         "KEYCLOAK_ADMIN_PASSWORD",
         "CT_BRIDGE_CLIENT_SECRET",
         "OPENFGA_STORE_ID",
+        "CT_RECONCILE_PASSWORD",
         *(user.password_env for user in spec.users),
     ]
     missing = [name for name in required if not env.get(name)]
     if missing:
         raise ConfigError(f"not set: {', '.join(missing)} (run make env)")
+    # The name is fixed: altering any other login (the owner, say) would break the stack.
+    if env.get("CT_RECONCILE_USER", "ct_reconcile") != "ct_reconcile":
+        raise ConfigError("CT_RECONCILE_USER must be ct_reconcile")
     store = env["OPENFGA_STORE_ID"]
     if store == PENDING_STORE:
         raise ConfigError("OPENFGA_STORE_ID is still pending: run make foundry-init first")
@@ -158,6 +171,7 @@ def load_config(env: Mapping[str, str], users_path: Path = USERS_FILE) -> Config
         users=spec.users,
         disable_upstream=spec.disable_upstream,
         passwords={user.username: env[user.password_env] for user in spec.users},
+        reconcile_password=env["CT_RECONCILE_PASSWORD"],
     )
 
 
@@ -626,7 +640,195 @@ def _self_check(http: Http, config: Config) -> list[str]:
     ]
 
 
-def run(config: Config, transport: Transport) -> list[str]:
+DATABASE_STEP: Final[str] = "database role"
+# current_database() and everything ct_reconcile holds, one "kind|..." row each. "held" rows are
+# direct grants (plus PUBLIC's on this database); "eff" rows are what the login can really reach.
+INSPECT_SQL: Final[str] = """\
+SET search_path = pg_catalog;
+SELECT 'db|' || quote_ident(current_database());
+SELECT 'table|' || tablename FROM pg_tables WHERE schemaname = 'public';
+SELECT 'role|' || rolname FROM pg_roles WHERE rolname = 'ct_reconcile';
+WITH me AS (SELECT oid FROM pg_roles WHERE rolname = 'ct_reconcile'),
+acls(kind, ident, acl) AS (
+  SELECT 'DATABASE', quote_ident(datname), coalesce(datacl, acldefault('d', datdba))
+    FROM pg_database
+  UNION ALL SELECT 'SCHEMA', quote_ident(nspname), nspacl FROM pg_namespace
+  UNION ALL SELECT CASE c.relkind WHEN 'S' THEN 'SEQUENCE' ELSE 'TABLE' END,
+    format('%I.%I', n.nspname, c.relname), c.relacl
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+  UNION ALL SELECT 'ROUTINE', oid::regprocedure::text, proacl FROM pg_proc
+)
+SELECT concat_ws('|', 'held', kind, ident, a.privilege_type,
+    CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE 'ct_reconcile' END)
+  FROM acls CROSS JOIN LATERAL aclexplode(acls.acl) a
+  WHERE a.grantee IN (SELECT oid FROM me)
+     OR (a.grantee = 0 AND kind = 'DATABASE' AND ident = quote_ident(current_database()));
+SELECT format('held|TABLE|%I.%I|%s (%I)|ct_reconcile',
+    n.nspname, c.relname, a.privilege_type, t.attname)
+  FROM pg_attribute t
+  JOIN pg_class c ON c.oid = t.attrelid
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  CROSS JOIN LATERAL aclexplode(t.attacl) a
+  WHERE a.grantee IN (SELECT oid FROM pg_roles WHERE rolname = 'ct_reconcile');
+SELECT 'member|' || quote_ident(g.rolname)
+  FROM pg_auth_members m
+  JOIN pg_roles g ON g.oid = m.roleid
+  JOIN pg_roles r ON r.oid = m.member
+  WHERE r.rolname = 'ct_reconcile';
+SELECT format('eff|%I.%I|%s', n.nspname, c.relname, p.priv)
+  FROM pg_roles r
+  CROSS JOIN pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE')) p(priv)
+  WHERE r.rolname = 'ct_reconcile'
+    AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+    AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+    AND has_schema_privilege(r.oid, n.oid, 'USAGE')
+    AND CASE WHEN p.priv IN ('SELECT', 'INSERT', 'UPDATE')
+             THEN has_any_column_privilege(r.oid, c.oid, p.priv)
+             ELSE has_table_privilege(r.oid, c.oid, p.priv) END;
+"""
+
+Grant = tuple[str, str, str]  # (kind, identifier, privilege)
+
+
+@dataclass
+class DatabaseState:
+    database: str = ""
+    role: bool = False
+    tables: set[str] = field(default_factory=set)
+    held: set[Grant] = field(default_factory=set)
+    public_database: set[str] = field(default_factory=set)
+    members: set[str] = field(default_factory=set)
+    effective: set[tuple[str, str]] = field(default_factory=set)
+
+
+def compose_psql(sql: str) -> tuple[int, str]:
+    """Run SQL as the owner inside the open-foundry postgresql service. The SQL goes on stdin.
+
+    Compose takes its variables from this process's environment (make foundry-auth exports them).
+    stderr is dropped: a server error can quote the statement it failed on.
+    """
+    argv = [
+        "docker",
+        "compose",
+        "-f",
+        str(COMPOSE_FILE),
+        "--profile",
+        "foundry",
+        "exec",
+        "-T",
+        "postgresql",
+        "sh",
+        "-c",
+        'psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"',
+    ]
+    done = subprocess.run(  # noqa: S603 - fixed argv, no shell; the SQL travels on stdin
+        argv, input=sql, capture_output=True, text=True, timeout=TIMEOUT_SECONDS, check=False
+    )
+    return done.returncode, done.stdout
+
+
+def pack_tables(compose: Path = COMPOSE_FILE) -> tuple[str, ...]:
+    """The public tables of the bridged pack types: BULK_UPSERT_TYPES in storage snake case."""
+    match = re.search(r'BULK_UPSERT_TYPES:\s*"([A-Za-z,]+)"', compose.read_text(encoding="utf-8"))
+    if match is None:
+        raise AuthError(f"{DATABASE_STEP}: BULK_UPSERT_TYPES not found in the compose file")
+    return tuple(re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower() for name in match[1].split(","))
+
+
+def _sql(psql: Psql, script: str) -> str:
+    try:
+        code, out = psql(script)
+    except (OSError, subprocess.SubprocessError):
+        raise AuthError(f"{DATABASE_STEP}: could not run psql") from None
+    if code != 0:
+        raise AuthError(f"{DATABASE_STEP}: psql exit {code}")
+    return out
+
+
+def _inspect(psql: Psql) -> DatabaseState:
+    state = DatabaseState()
+    for line in _sql(psql, INSPECT_SQL).splitlines():
+        kind, *parts = line.split("|")
+        if kind == "db":
+            state.database = parts[0]
+        elif kind == "role":
+            state.role = True
+        elif kind == "table":
+            state.tables.add(parts[0])
+        elif kind == "member":
+            state.members.add(parts[0])
+        elif kind == "eff":
+            state.effective.add((parts[0], parts[1]))
+        elif kind == "held":
+            object_kind, ident, privilege, grantee = parts
+            if grantee == "PUBLIC":
+                state.public_database.add(privilege)
+            else:
+                state.held.add((object_kind, ident, privilege))
+    return state
+
+
+def _database_role(psql: Psql, password: str) -> str:
+    """Converge the ct_reconcile login to CONNECT, USAGE on public and SELECT on the pack tables."""
+    tables = pack_tables()
+    before = _inspect(psql)
+    missing = [name for name in tables if name not in before.tables]
+    if missing:
+        raise AuthError(
+            f"{DATABASE_STEP}: missing table(s) in schema public: {', '.join(missing)} "
+            "(has api-gateway pushed the p2p pack?)"
+        )
+    desired: set[Grant] = {
+        ("DATABASE", before.database, "CONNECT"),
+        ("SCHEMA", "public", "USAGE"),
+        *(("TABLE", f"public.{name}", "SELECT") for name in tables),
+    }
+    revokes = [
+        f"REVOKE {privilege} ON DATABASE {before.database} FROM PUBLIC;"
+        for privilege in sorted(before.public_database)
+    ]
+    revokes += [f"REVOKE {role} FROM ct_reconcile;" for role in sorted(before.members)]
+    revokes += [
+        f"REVOKE {privilege} ON {kind} {ident} FROM ct_reconcile;"
+        for kind, ident, privilege in sorted(before.held - desired)
+    ]
+    grants = [
+        f"GRANT {privilege} ON {kind} {ident} TO ct_reconcile;"
+        for kind, ident, privilege in sorted(desired - before.held)
+    ]
+    literal = password.replace("'", "''")
+    script = [
+        # No statement text in the server log, not even for a failed statement.
+        "SET log_statement = 'none';",
+        "SET log_min_error_statement = panic;",
+        "SET standard_conforming_strings = on;",
+        "BEGIN;",
+        *([] if before.role else ["CREATE ROLE ct_reconcile;"]),
+        "ALTER ROLE ct_reconcile WITH LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE "
+        f"NOREPLICATION NOBYPASSRLS PASSWORD '{literal}';",
+        *revokes,
+        *grants,
+        "COMMIT;",
+    ]
+    _sql(psql, "\n".join(script) + "\n")
+
+    after = _inspect(psql)
+    wanted = {(f"public.{name}", "SELECT") for name in tables}
+    wrong = [f"{ident} {privilege}" for ident, privilege in sorted(after.effective ^ wanted)]
+    if wrong or after.held != desired or after.members or after.public_database:
+        raise AuthError(
+            f"{DATABASE_STEP}: rights differ from the list after the grants: "
+            f"{', '.join(wrong) or 'direct grants or memberships'}"
+        )
+    return (
+        f"ok: database role ct_reconcile converged (created {int(not before.role)}, "
+        f"SELECT on {len(tables)} tables, granted {len(grants)}, revoked {len(revokes)})"
+    )
+
+
+def run(config: Config, transport: Transport, psql: Psql) -> list[str]:
     """Run every step in order and return the ok lines. Raises AuthError at the first failure."""
     http = Http(transport)
     admin = f"{config.keycloak_url}/auth/admin/realms/{config.realm}"
@@ -650,6 +852,7 @@ def run(config: Config, transport: Transport) -> list[str]:
     lines.append(
         f"ok: OpenFGA organisation tuples converged (written {written}, deleted {deleted})"
     )
+    lines.append(_database_role(psql, config.reconcile_password))
     lines.extend(_self_check(http, config))
     upstream_left = [
         name
@@ -661,11 +864,15 @@ def run(config: Config, transport: Transport) -> list[str]:
     return lines
 
 
-def main(env: Mapping[str, str] | None = None, transport: Transport | None = None) -> int:
+def main(
+    env: Mapping[str, str] | None = None,
+    transport: Transport | None = None,
+    psql: Psql | None = None,
+) -> int:
     source: Mapping[str, str] = os.environ if env is None else env
     try:
         config = load_config(source)
-        lines = run(config, transport or urllib_transport)
+        lines = run(config, transport or urllib_transport, psql or compose_psql)
     except ConfigError as error:
         sys.stderr.write(f"foundry-auth: {error}\n")
         return 2

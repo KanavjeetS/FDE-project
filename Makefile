@@ -83,7 +83,7 @@ foundry-init: env ## Create the OpenFGA store for open-foundry and write its id 
 # Needs api-gateway to have pushed the p2p model (so run it after the stack is healthy).
 # .env is copied into the environment of this one command with `read`/`export` (no `source`, so a
 # value with a space or a $ cannot run code). The line is not echoed and nothing prints a value.
-foundry-auth: env ## Keycloak roles, test users and ct-bridge client; user-to-organisation tuples in OpenFGA
+foundry-auth: env ## Keycloak test users and ct-bridge client; OpenFGA org tuples; ct_reconcile DB login
 	@while IFS='=' read -r key value || [ -n "$$key" ]; do \
 	  case "$$key" in ''|'#'*|*[!A-Za-z0-9_]*) continue ;; esac; \
 	  export "$$key=$$value"; \

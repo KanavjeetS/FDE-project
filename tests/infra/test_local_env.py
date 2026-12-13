@@ -130,6 +130,7 @@ PHASE2_SECRET_KEYS = [
     "CT_PW_FGA_ONLY",
     "CT_BRIDGE_CLIENT_SECRET",
     "ACTIONS_TOKEN",
+    "CT_RECONCILE_PASSWORD",
 ]
 
 
@@ -159,6 +160,8 @@ def test_phase2_secrets_are_filled_distinct_and_never_printed(tmp_path: Path) ->
         assert secret not in result.stdout + result.stderr
     assert values["CT_ORG_IDS"] == "org.ct.fixture"
     assert values["ACTIONS_URL"] == "http://mock-actions:8099"
+    assert values["CT_RECONCILE_USER"] == "ct_reconcile"
+    assert values["POSTGRES_HOST"] == "127.0.0.1"
 
 
 def test_existing_env_without_trailing_newline_gets_clean_lines(layout: Path) -> None:
