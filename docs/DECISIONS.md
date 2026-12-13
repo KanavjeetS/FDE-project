@@ -533,8 +533,8 @@ Postgres 17).
 ## ADR-16 — Phase 2: open-foundry patches, pack, bridge and the Gate 2 wording
 
 **Status:** Accepted, 13 Dec 2026. D1–D10 were approved by the owner on 9 Dec 2026 ("Approve
-all", `docs/phases/PHASE_2_PLAN.md`); the later owner decisions are dated below. Gate 2 has not been
-run yet; its result goes in RUNBOOK (task 2.21), not here. Amends ADR-15 item 1.
+all", `docs/phases/PHASE_2_PLAN.md`); the later owner decisions are dated below. Gate 2 passed on
+13 Dec 2026 (56 of 56; evidence in RUNBOOK "open-foundry"). Amends ADR-15 item 1.
 
 **Context.** Phase 2 runs open-foundry in production mode with the `p2p` pack and loads it from
 `ont` (ADR-6). The fork at `v0.4.1` could not do this as shipped: webhook bodies were sent

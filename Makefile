@@ -30,7 +30,7 @@ FOUNDRY_STORE_SERVICES := api-gateway security-service
 
 .PHONY: help env up up-core up-erp up-foundry down ps stats build-erp foundry-init foundry-auth db-migrate reset-db reset \
         lint test test-py test-web smoke e2e \
-        ingest-demo dq-report bridge bridge-check gate2 \
+        ingest-demo dq-report bridge bridge-check gate2 foundry-reset \
         seed bench eval deploy reset-learner
 
 help: ## List every target and what it does
@@ -159,6 +159,12 @@ bridge: env ## Load ont into open-foundry, sync org tuples and reconcile (needs 
 	  export "$$key=$$value"; \
 	done < .env; \
 	exec uv run python -m ct_dataplane.bridge.run $(BRIDGE_ARGS)
+
+foundry-reset: env ## Empty open-foundry's records, audit and tuples (needs CONFIRM=yes; keeps Keycloak)
+	@if [ "$(CONFIRM)" != "yes" ]; then echo "refused: this deletes open-foundry's records, audit log and permission tuples. Run: make foundry-reset CONFIRM=yes"; exit 1; fi
+	$(COMPOSE) --profile core --profile foundry exec -T postgresql \
+	  psql -q -U openfoundry -d openfoundry -v ON_ERROR_STOP=1 -1 < infra/scripts/foundry_reset.sql
+	$(MAKE) foundry-auth
 
 gate2: env py-install ## Gate 2 acceptance on the live open-foundry stack (runs real actions)
 	uv run pytest -q tests/gate2

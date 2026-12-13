@@ -247,6 +247,8 @@ Production mode only (OPEN_FOUNDRY.md "Run modes"); decisions in ADR-16, HTTP co
 | `make foundry-auth` | Idempotent. Keycloak realm roles, the `ct-*` test users (passwords from `.env`), the `ct-bridge` client and its mappers; disables the upstream `admin-test` and `dr-test` users; writes the user→organisation OpenFGA tuples; creates the read-only login `ct_reconcile` with `SELECT` on the pack tables only; then checks the result. Needs `api-gateway` to have pushed the `p2p` model, so run it after the stack is healthy |
 | `make bridge` | Loads `ont` into open-foundry through `POST /api/v1/bulk/upsert` (objects, then links), converges the organisation→object tuples, then reconciles. Prints counts and timings only. Extra flags through `BRIDGE_ARGS`, for example `make bridge BRIDGE_ARGS="--ont-wins"` |
 | `make bridge-check` | Reconciliation only (`--check`): compares `ont` with open-foundry and OpenFGA; no token, no write |
+| `make foundry-reset CONFIRM=yes` | **Deletes data.** Empties open-foundry's records and history, audit log, consent, lineage and permission tuples (`infra/scripts/foundry_reset.sql`), then runs `make foundry-auth`. Keeps Keycloak, the schema registry, the OpenFGA store and models. Reload with `make bridge` |
+| `make gate2` | The Gate 2 suite on the live stack. Its first test needs the empty tenant that `foundry-reset` leaves; it changes and restores fixture records |
 
 `make bridge` flags: `--check`, `--no-reconcile`, `--ont-wins` (send rows held back by the
 write-back rule, ADR-16 item 5), `--batch-size N` (1–1,000, default 1,000 or `BRIDGE_BATCH_SIZE`),
@@ -294,4 +296,8 @@ $C up -d
 ```
 
 **Gate 2** runs from `tests/gate2/test_openfoundry_gate2.py` against `:4000` with real Keycloak
-tokens. Its evidence is added here by task 2.21.
+tokens. Run: `make foundry-reset CONFIRM=yes && make gate2`.
+
+Evidence, 13 Dec 2026 (local laptop, fork `v0.4.1-ct.2`): **56 of 56 passed** in 25 s on an empty
+tenant, including the load of 10,301 objects and 17,288 links within the 60 s limit, a second load
+that changed nothing, and a clean reconciliation.

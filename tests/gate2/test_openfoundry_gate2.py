@@ -589,6 +589,25 @@ def stack() -> Stack:
 # --- Gate 2 item: the pack loads in production mode -----------------------------------------
 
 
+# Must stay the first test: it needs the empty tenant that `make foundry-reset` leaves.
+def test_openfoundry_bridge_10k_under_60s(stack: Stack) -> None:
+    rows = stack.of_query("SELECT count(*) FROM public.invoice WHERE _tenant_id = %s", (TENANT,))[
+        0
+    ][0]
+    assert rows == 0, (
+        f"tenant {TENANT} already holds {rows} invoices: run make foundry-reset first "
+        "(the 60 s gate runs on a fresh tenant, spec Q5)"
+    )
+    run = stack.bridge()
+    assert run.code == 0, f"bridge exited {run.code}: {run.tail()}"
+    counts = run.counts()
+    assert counts.get("objects.created") == BRIDGE_OBJECTS, f"objects: {counts}"
+    assert counts.get("links.created") == BRIDGE_LINKS, f"links: {counts}"
+    assert counts.get("tuples.written") == BRIDGE_TUPLES, f"tuples: {counts}"
+    assert run.clean, f"reconciliation is not clean: {run.tail()}"
+    assert run.seconds < BRIDGE_BUDGET_SECONDS, f"bridge took {run.seconds:.1f} s"
+
+
 def test_openfoundry_pack_loads_in_production_mode(stack: Stack) -> None:
     status, _ = stack.call("GET", "/health")
     assert status == 200
@@ -1229,24 +1248,6 @@ def test_openfoundry_provenance_preserved(stack: Stack) -> None:
     loaded = str(payload.get("loadedAt", ""))
     assert loaded, "loadedAt is missing"
     assert datetime.fromisoformat(loaded.replace("Z", "+00:00")) == LOADED_AT, "loadedAt changed"
-
-
-def test_openfoundry_bridge_10k_under_60s(stack: Stack) -> None:
-    rows = stack.of_query("SELECT count(*) FROM public.invoice WHERE _tenant_id = %s", (TENANT,))[
-        0
-    ][0]
-    assert rows == 0, (
-        f"tenant {TENANT} already holds {rows} invoices: run make foundry-reset first "
-        "(the 60 s gate runs on a fresh tenant, spec Q5)"
-    )
-    run = stack.bridge()
-    assert run.code == 0, f"bridge exited {run.code}: {run.tail()}"
-    counts = run.counts()
-    assert counts.get("objects.created") == BRIDGE_OBJECTS, f"objects: {counts}"
-    assert counts.get("links.created") == BRIDGE_LINKS, f"links: {counts}"
-    assert counts.get("tuples.written") == BRIDGE_TUPLES, f"tuples: {counts}"
-    assert run.clean, f"reconciliation is not clean: {run.tail()}"
-    assert run.seconds < BRIDGE_BUDGET_SECONDS, f"bridge took {run.seconds:.1f} s"
 
 
 def test_openfoundry_bridge_second_run_changes_nothing(stack: Stack) -> None:
