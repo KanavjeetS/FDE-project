@@ -40,7 +40,7 @@ history tables) and copies of the schema ledger and registry were moved, not dro
 `spike_backup` so that `p2p` could register. That schema also holds the backed-up local Keycloak
 admin rows, including an old credential row. Drop it once the owner approves (ADR-16).
 
-## Our patches (`ct-patches`, tag `v0.4.1-ct.2`)
+## Our patches (`ct-patches`, tag `v0.4.1-ct.3`)
 
 Each patch is test-first and reviewed (`code-reviewer`; `security-reviewer` on patches 1 and 4).
 Full contract of patch 4 and of the webhook: `docs/API.md`. Decisions: ADR-16.
@@ -50,15 +50,15 @@ Full contract of patch 4 and of the webhook: `docs/API.md`. Decisions: ADR-16.
 | 1 | Webhook templating (D5) | `packages/actions/src/sideeffects/webhook-templates.ts`, `side-effect-executor.ts`, `executor/action-executor.ts` | Body and header values that are bare dot-paths (`invoice.erpName`, `params.reason`, `action.id`, `actor.id`) resolve in one pass and keep their type; inserted values are never resolved again. `${NAME}` resolves only in the URL and headers, only for names on `WEBHOOK_ENV_ALLOWLIST`; the URL may not reference `params`, `actor`, `action` or `now`. CR/LF in a header is refused. 4xx except 429 is not retried. Resolved headers never reach logs, audit records or errors. Adds `action: {id, type}` to the side-effect context |
 | 2 | Typed effects | `packages/actions/src/parser/index.ts`, `action-executor.ts` | YAML booleans and numbers in `set:` and `properties:` stay typed; `'true'` stays a string |
 | 3 | Consent exemption (D7) | `packages/api/src/schema-loader.ts`, `server.ts`, `graphql/resolver-generator.ts`, `rest/route-generator.ts`, the CDM and FHIR routers | `pack.yaml` `consent.exemptObjectTypes` skips the consent check for the listed types in GraphQL and REST; an unknown type fails at boot. `p2p` exempts every type except Employee and Email |
-| 4 | Bulk upsert (D2) | `packages/api/src/rest/bulk-route.ts`, `storage-postgres/src/bulk/bulk-upsert.ts`, memory provider, `spi`, `security` (`azp` → `clientId`, `writeRelationships`) | `POST /api/v1/bulk/upsert`: atomic batches of at most 1,000 upserts by caller key, only for an allowed client, role and tenant; one audit record per batch. No AGE mirror writes and no per-row events. No delete operation |
+| 4 | Bulk upsert (D2) | `packages/api/src/rest/bulk-route.ts`, `storage-postgres/src/bulk/bulk-upsert.ts`, memory provider, `spi`, `security` (`azp` → `clientId`, `writeRelationships`) | `POST /api/v1/bulk/upsert`: atomic batches of at most 1,000 upserts by caller key, only for an allowed client, role and tenant; one audit record per batch. No AGE mirror writes and no per-row events. Deletes came with patch 4b |
 | 5 | Audited precondition refusals (D9) | `packages/actions/src/executor/action-executor.ts` | `PRECONDITION_FAILED` and `PRECONDITION_EVAL_ERROR` write a denied audit record |
 | 6 | Compensation without `id` | `packages/actions/src/executor/action-executor.ts` | Undoing an action after a failed webhook no longer writes the `id` alias back, which made Postgres refuse the whole undo. Tag `v0.4.1-ct.2`. Still open: compensation writes no audit record, and a failed one is only logged |
+| 7 | Storage schema version (Phase 3 D4) | `packages/api/src/storage-schema-version.ts`, `server.ts`, `spi/src/storage-provider.ts`, `storage-postgres/src/postgres-storage-provider.ts`, memory provider | Boot calls `applySchema(..., { autoVersion: true })`: the storage picks the version from the DDL checksum (same DDL, same version; else `max + 1`) and logs `Storage schema version N (new\|unchanged)`, so a changed pack starts on an existing database. A `uq_` index of a field no longer unique is dropped. Without the option the old behaviour is unchanged |
+| 4b | Bulk deletes and re-targets (Phase 3 D5) | `packages/api/src/rest/bulk-route.ts`, `spi`, `storage-postgres/src/bulk/bulk-upsert.ts`, memory provider | The bulk route also takes `deleteObject` (soft, cascades to the object's links), `deleteLink` and `upsertLink` with `replaceExisting` (MANY_TO_ONE only), in the same atomic batch. At most 10,000 cascaded links per batch. Refused on tuple link types. No hard delete. Contract: `docs/API.md` |
 
-Known fork issues: the parser's `UNKNOWN_CEL_VARIABLE` warning is false on valid manifests
-(the pack check replaces it); the Postgres hard-delete test can lose a deadlock (rerun passes) and
-the `search-latin1` test can fail in teardown; the registered schema version is hard-coded to 1,
-which blocks pack schema changes until fixed (before Phase 3). Planned: patch 4b (delete operations
-and link re-targets), which needs the owner's approval.
+Patches 7 and 4b are tag `v0.4.1-ct.3`. Known fork issues: the parser's `UNKNOWN_CEL_VARIABLE`
+warning is false on valid manifests (the pack check replaces it); the Postgres hard-delete test can
+lose a deadlock (rerun passes) and the `search-latin1` test can fail in teardown.
 
 ## Run modes
 
@@ -77,10 +77,11 @@ Checked with `git submodule status` on 2 Dec 2026. Changing a pin needs the Gate
 
 | Submodule | Path | Source | Pinned commit | Tag |
 | --- | --- | --- | --- | --- |
-| open-foundry (our fork) | `platform/open-foundry` | `https://github.com/KanavjeetS/open-foundry.git` (fork of `syzygyhack/open-foundry`) | `30e1e962a2bb460d52d59a45247f7ccf4bab3428` | `v0.4.1-ct.2` |
+| open-foundry (our fork) | `platform/open-foundry` | `https://github.com/KanavjeetS/open-foundry.git` (fork of `syzygyhack/open-foundry`) | `5e4cb7cb4151a36d36dbd688e1c63714518849a2` | `v0.4.1-ct.3` |
 | frappe_docker | `erpnext/frappe_docker` | `https://github.com/frappe/frappe_docker.git` | `6876402a61a9dc100ce57a1dfaa187817e819a08` | `main` (as of 2 Dec 2026, no tag) |
 
 - The `v0.4.1` tag object is `e877668a…`; it peels to commit `a34d9443…`. The tag is the same in the fork and upstream.
 - `v0.4.1-ct.1` (13 Dec 2026, decision D1) is `v0.4.1` plus our patches on the fork branch `ct-patches`: (1) webhook templating, (2) typed effect values, (3) pack-level consent exemption, (4) `POST /api/v1/bulk/upsert`, (5) audited precondition refusals, with their review fixes. `v0.4.1-ct.2` (owner approved, 13 Dec 2026) adds (6), the compensation fix Gate 2 found. This pin is on `phase-2` only. It reaches `main` when Gate 2 is green; if Gate 2 fails, the pin goes back to `a34d9443…`.
+- `v0.4.1-ct.3` (Phase 3, owner decisions D4 and D5) adds patches 7 (storage schema version) and 4b (bulk deletes and re-targets). The pin is on `phase-3`; if Gate 2 fails it goes back to `v0.4.1-ct.2`.
 - Clone with `git submodule update --init --recursive`. Never move a submodule without updating this table.
 - `platform/` holds only the submodule. It has no README, because the submodule path must stay empty for `git submodule add`.

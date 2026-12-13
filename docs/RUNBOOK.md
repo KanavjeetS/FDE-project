@@ -239,7 +239,7 @@ no embedding threshold is set until it is calibrated (D3).
 ## open-foundry
 
 Production mode only (OPEN_FOUNDRY.md "Run modes"); decisions in ADR-16, HTTP contracts in
-`docs/API.md`. Images are built locally from the pinned fork commit `v0.4.1-ct.2`.
+`docs/API.md`. Images are built locally from the pinned fork commit `v0.4.1-ct.3`.
 
 | Command | What it does |
 | --- | --- |

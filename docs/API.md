@@ -5,7 +5,7 @@ This file describes the HTTP surfaces of the control tower as they arrive.
 | Surface | Owner | Built in |
 | --- | --- | --- |
 | open-foundry GraphQL and REST (`http://localhost:4000`) | `platform/open-foundry` (our fork) | Phase 2 (pack `p2p`) |
-| open-foundry bulk upsert (`POST /api/v1/bulk/upsert`) | our fork, patch 4 | Phase 2 (bridge only) |
+| open-foundry bulk upsert and delete (`POST /api/v1/bulk/upsert`) | our fork, patches 4 and 4b | Phase 2, deletes in Phase 3 (bridge only) |
 | Action webhook (`POST {ACTIONS_URL}/actions/{ActionType}`) | `actions/` (Phase 5); `tests/mocks/mock_actions.py` in Phase 2 | Phase 2 contract, Phase 5 service |
 | ERPNext REST (`http://localhost:8080/api`) | frappe_docker image plus `ct_hooks` | Phase 0 (ping, login); Phase 5 (write-back via `actions/`) |
 | Workbench (React) | `web/` | Phase 6 |
@@ -76,7 +76,7 @@ The bearer value is never stored, logged or echoed. The mock also has test-only 
 (`GET`/`DELETE /_test/requests`, `PUT /_test/mode`, bearer required) and `GET /health`; they are
 not part of the contract.
 
-## Bulk upsert: `POST /api/v1/bulk/upsert` (open-foundry patch 4)
+## Bulk upsert: `POST /api/v1/bulk/upsert` (open-foundry patches 4 and 4b)
 
 Used only by the bridge (`make bridge`) to load `ont` into open-foundry. The full reference is in
 the fork, `platform/open-foundry/docs/api-spec.md` "Bulk upsert"; ADR-16 records the design choices.
@@ -107,23 +107,65 @@ are all set; otherwise it answers 404. Only types in `BULK_UPSERT_TYPES` may be 
   write, no version. A soft-deleted row sent again is revived.
 - A link key is its `id` if given, else derived from link type and endpoints. Endpoints must exist
   in the tenant (same batch or earlier).
-- No delete operation exists.
 
-**Response.** `200 {"data":{"batchId","objects":{"created","updated","unchanged"},"links":{…},"tuples":{"minted","failed"}}}`.
-Errors use the platform envelope with codes only, never values or keys:
+**Delete and re-target operations** (patch 4b; same batch, transaction, gate and limits):
+
+```json
+{"batchId": "b-0002", "operations": [
+  {"op": "deleteObject", "type": "Invoice", "id": "inv.bpi.7"},
+  {"op": "deleteLink", "linkType": "BilledBy", "from": "inv.bpi.8", "to": "sup.bpi.9"},
+  {"op": "upsertLink", "linkType": "BilledBy", "from": "inv.bpi.8", "to": "sup.bpi.3", "replaceExisting": true}
+]}
+```
+
+| Operation | Keys | Effect |
+| --- | --- | --- |
+| `deleteObject` | `op`, `type`, `id` | Soft delete; version + 1 and a history row. Its live links, in both directions, are soft-deleted too (`links.cascaded`). There is no hard delete |
+| `deleteLink` | `op`, `linkType`, and either `id` or both `from` and `to` | Soft delete of one link. `from`/`to` mean the derived key, so a link created with its own `id` is not found that way |
+| `upsertLink` with `replaceExisting: true` | as `upsertLink` | `MANY_TO_ONE` link types only. The other live links of this type from `from` are soft-deleted (`links.replaced`), then the link is upserted |
+
+- Deleting an absent or already deleted row counts `unchanged`, so a replay is safe.
+- The order inside a batch is fixed: object upserts, link deletes, object deletes with their
+  cascade, then link upserts. A link to an object deleted in the same batch is
+  `LINK_ENDPOINT_NOT_FOUND`.
+- A row appears once per batch, whether upserted or deleted. One `from` cannot have two operations
+  of a link type if either of them is a re-target.
+- A batch may cascade at most 10,000 links; split it if it would exceed that.
+- A `deleteLink` or re-target on a type in `BULK_UPSERT_TUPLE_LINK_TYPES`, and a `deleteObject` of
+  an endpoint type of one, are refused (tuple revocation is not built). `p2p` sets none. The route
+  does not touch the `organization → object` tuples: the bridge owns them.
+- A later `upsertObject` revives a deleted object. Its cascaded links stay deleted until sent again.
+
+**Response.**
+
+```json
+{"data": {"batchId": "b-0002",
+  "objects": {"created": 0, "updated": 0, "unchanged": 0, "deleted": 1},
+  "links": {"created": 1, "updated": 0, "unchanged": 0, "deleted": 1, "replaced": 1, "cascaded": 3},
+  "tuples": {"minted": 0, "failed": 0}}}
+```
+
+`deleted`, `replaced` and `cascaded` are always present (0 when unused).
+Errors use the platform envelope with codes only, never values or keys. A body that fails
+validation is `400 VALIDATION_ERROR` (or `TYPE_NOT_ALLOWED`), with `details.errors[]` of
+`{index, code, field?}` (first 20); per-entry codes include `INVALID_ID`, `TENANT_IN_BODY`,
+`INVALID_OPERATION` (for example a `deleteLink` with both or neither key form), `INVALID_VALUE`
+(for example `replaceExisting` not a boolean, or on a link type that is not `MANY_TO_ONE`),
+`DUPLICATE_KEY` and `UNKNOWN_FIELD`.
 
 | Status | Code |
 | --- | --- |
-| 400 | `VALIDATION_ERROR` (with `details.errors[]` of `{index, code, field?}`, first 20), `INVALID_ID`, `TENANT_IN_BODY`, `TYPE_NOT_ALLOWED`, `LINK_ENDPOINT_NOT_FOUND` |
+| 400 | `VALIDATION_ERROR`, `TYPE_NOT_ALLOWED`, `LINK_ENDPOINT_NOT_FOUND` |
 | 401 | `UNAUTHENTICATED` |
 | 403 | `FORBIDDEN` (client, tenant or role not allowed; audited at most once per principal per minute) |
-| 409 | `CARDINALITY_VIOLATION` (includes a many-to-one link moved to a new target), `LINK_KEY_CONFLICT`, `ID_CONFLICT` |
-| 413 | `BATCH_TOO_LARGE` |
+| 409 | `CARDINALITY_VIOLATION` (includes a many-to-one link moved to a new target without `replaceExisting`), `LINK_KEY_CONFLICT`, `ID_CONFLICT` |
+| 413 | `BATCH_TOO_LARGE`, `CASCADE_LIMIT_EXCEEDED` (nothing written) |
 | 429 | `RATE_LIMITED` |
 | 500 | `AUDIT_WRITE_FAILED` (committed; a retry reports every row `unchanged`) |
 | 503 | `BATCH_TIMEOUT` (retryable; nothing written) |
 
-One audit record per batch (actor type `connector`, counts and type names, no ids or values).
+One audit record per batch (actor type `connector`; counts including deleted, replaced and
+cascaded, the number of each operation kind, and type names; no object or link ids and no values).
 Tuples are minted only for created or revived links whose type is in
 `BULK_UPSERT_TUPLE_LINK_TYPES`; `p2p` sets none, because the bridge writes the
 `organization → object` tuples itself.
