@@ -10,6 +10,8 @@ SHELL := bash
 COMPOSE := env -u OPENFGA_STORE_ID docker compose --env-file .env -f infra/docker-compose.yml
 ALL_PROFILES := --profile core --profile erp --profile foundry
 ERP_TAG ?= v16.61.0
+# The open-foundry images report this commit (compose build arg GIT_REVISION); otherwise they say "unknown".
+export GIT_REVISION ?= $(shell git -C platform/open-foundry rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
 ENV ?=
 SITE ?=
 CONFIRM ?=

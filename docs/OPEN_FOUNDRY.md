@@ -58,9 +58,10 @@ Checked with `git submodule status` on 2 Dec 2026. Changing a pin needs the Gate
 
 | Submodule | Path | Source | Pinned commit | Tag |
 | --- | --- | --- | --- | --- |
-| open-foundry (our fork) | `platform/open-foundry` | `https://github.com/KanavjeetS/open-foundry.git` (fork of `syzygyhack/open-foundry`) | `a34d9443ab78c32fb8005af15dc0b1793e5f39a8` | `v0.4.1` |
+| open-foundry (our fork) | `platform/open-foundry` | `https://github.com/KanavjeetS/open-foundry.git` (fork of `syzygyhack/open-foundry`) | `601c2e39fb05e07fc20048f3b7d8ce535f415df0` | `v0.4.1-ct.1` |
 | frappe_docker | `erpnext/frappe_docker` | `https://github.com/frappe/frappe_docker.git` | `6876402a61a9dc100ce57a1dfaa187817e819a08` | `main` (as of 2 Dec 2026, no tag) |
 
 - The `v0.4.1` tag object is `e877668a…`; it peels to commit `a34d9443…`. The tag is the same in the fork and upstream.
+- `v0.4.1-ct.1` (13 Dec 2026, decision D1) is `v0.4.1` plus our patches on the fork branch `ct-patches`: (1) webhook templating, (2) typed effect values, (3) pack-level consent exemption, (4) `POST /api/v1/bulk/upsert`, (5) audited precondition refusals, with their review fixes. This pin is on `phase-2` only. It reaches `main` when Gate 2 is green; if Gate 2 fails, the pin goes back to `a34d9443…`.
 - Clone with `git submodule update --init --recursive`. Never move a submodule without updating this table.
 - `platform/` holds only the submodule. It has no README, because the submodule path must stay empty for `git submodule add`.
