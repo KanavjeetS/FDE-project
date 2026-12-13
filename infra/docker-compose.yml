@@ -24,6 +24,9 @@ services:
     image: pgvector/pgvector:0.8.7-pg17-bookworm
     profiles: [core]
     restart: unless-stopped
+    # An init process as PID 1 reaps orphans. Without it, a healthcheck that times out under load is
+    # reparented to the postmaster, which treats its exit code as a crashed backend and restarts.
+    init: true
     environment:
       POSTGRES_DB: ${PG_DB:?set PG_DB in .env}
       POSTGRES_USER: ${PG_USER:?set PG_USER in .env}
@@ -280,6 +283,7 @@ services:
       file: ../platform/open-foundry/deploy/docker-compose.yaml
       service: postgresql
     profiles: [foundry]
+    init: true # reaps orphaned healthchecks, as for the core Postgres above
     # Host port 5433: our core Postgres keeps 5432 (finding F2 in PHASE_0_PLAN). !override replaces the
     # upstream 0.0.0.0:5433 mapping, which would otherwise clash with the loopback mapping below.
     ports: !override
@@ -386,6 +390,8 @@ services:
       file: ../platform/open-foundry/deploy/docker-compose.yaml
       service: api-gateway
     profiles: [foundry]
+    # The gateway exits when its database connection drops, so a restart of Postgres must not leave it down.
+    restart: unless-stopped
     ports: !override
       - "127.0.0.1:${API_PORT:-4000}:4000"
     # The same values as platform/open-foundry/deploy/docker-compose.prod-test.yaml, plus the p2p pack.
