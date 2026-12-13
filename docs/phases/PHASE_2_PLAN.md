@@ -213,7 +213,9 @@ with `_src_system = 'fixture'` and keys such as `inv.fixture.000123`:
 | Invoice | 2,000 |
 | Payment | 1,200 |
 
-About 12,000 links come on top. The gate fixtures (one SUBMITTED invoice, one PAID, one held, one
+17,288 links come on top (corrected from the first estimate of about 12,000; the built fixture also
+has 300 requisitions and one Organization, so 10,301 object rows, and 10,300 organisation tuples;
+ADR-16). The gate fixtures (one SUBMITTED invoice, one PAID, one held, one
 over €10,000) are part of this set, with fixed keys and real-looking ERPNext names such as
 `ACC-PINV-2018-00042`. In Phase 3 the same bridge runs unchanged on BPI rows.
 

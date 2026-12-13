@@ -16,7 +16,8 @@ gets an entry below. An accepted ADR is changed only by a new ADR that supersede
 | ADR-12 | Access is per location: a revoked permission reaches every version | Accepted | 8 Dec 2026 |
 | ADR-13 | Triage decisions: back-dated rows, deletions, REST and XES fidelity, timestamp flags, cursor secrets, embeddings | Accepted; embedding threshold open | 8 Dec 2026 |
 | ADR-14 | Phase 1 review fixes: versions, audited permission writes, REST paging, safe reads, redaction | Accepted; item A closed by ADR-15, B and C need the owner | 8 Dec 2026 |
-| ADR-15 | The application logs in as `ct_app`, not as the superuser owner | Accepted | 8 Dec 2026 |
+| ADR-15 | The application logs in as `ct_app`, not as the superuser owner | Accepted; item 1 amended by ADR-16 | 8 Dec 2026 |
+| ADR-16 | Phase 2: open-foundry patches, pack, bridge and the Gate 2 wording | Accepted; known limits and open questions listed | 13 Dec 2026 |
 
 Build order (not an ADR, recorded for traceability): P2P first. Phases 0–7, then Phase 8
 (knowledge layer), then Phase 9. Decided 2 Dec 2026.
@@ -526,4 +527,125 @@ its S3 and Docling work; the smoke test also checks that `ct_writer` cannot log 
 security. Left as is: `PUBLIC` keeps `CONNECT` and `TEMP` on the database, which is harmless here
 (`pg_temp` is last in the function's `search_path`, and `PUBLIC` cannot create in `public` on
 Postgres 17).
+
+---
+
+## ADR-16 — Phase 2: open-foundry patches, pack, bridge and the Gate 2 wording
+
+**Status:** Accepted, 13 Dec 2026. D1–D10 were approved by the owner on 9 Dec 2026 ("Approve
+all", `docs/phases/PHASE_2_PLAN.md`); the later owner decisions are dated below. Gate 2 has not been
+run yet; its result goes in RUNBOOK (task 2.21), not here. Amends ADR-15 item 1.
+
+**Context.** Phase 2 runs open-foundry in production mode with the `p2p` pack and loads it from
+`ont` (ADR-6). The fork at `v0.4.1` could not do this as shipped: webhook bodies were sent
+literally, effect values became strings, every object read was consent-checked, there was no bulk
+load path, and precondition refusals were not audited (PHASE_2_PLAN findings F1–F10). Building the
+pack and the bridge raised further choices that the plan had not settled.
+
+**Decision — D1 to D10 as built.**
+
+| # | Outcome |
+| --- | --- |
+| D1 | Patches on fork branch `ct-patches`, tagged `v0.4.1-ct.1` (`601c2e3`). The submodule pin moved to the tag on `phase-2` only; it reaches `main` when Gate 2 is green, otherwise it goes back to `a34d944` (OPEN_FOUNDRY.md) |
+| D2 | Patch 4: `POST /api/v1/bulk/upsert` over an atomic `bulkMutate`, callable only by the `ct-bridge` client with role `bridge` in tenant `ct` (API.md) |
+| D3 | Gate 2 tests the webhook at the `actions/` boundary with the contract mock `tests/mocks/mock_actions.py` (compose service `mock-actions`). The ERPNext leg is Gate 5. BUILD_PLAN Gate 2 is reworded (below) |
+| D4 | Migration `0006_ont.sql`: `ont` tables for the 15 types plus `organization`, `ont.property`, `ont.external_id`, role `ct_bridge`. The seeded fixture (`bridge/fixture.py`, seed 20261209) fills them in Phase 2 |
+| D5 | Body and header values are bare dot-paths (`invoice.erpName`, `action.id`); `${NAME}` only in URL and headers and only for `WEBHOOK_ENV_ALLOWLIST` (`ACTIONS_URL`, `ACTIONS_TOKEN`); no params or object fields in the URL; one pass, no re-resolution |
+| D6 | `admin` holds no `can_*` relation and is refused every business action. `RELATIONSHIP_GRANTER_ROLES=ct_fga_granter` (held by nobody), so `admin` cannot grant itself a role tuple |
+| D7 | `pack.yaml` `consent.exemptObjectTypes` lists every type except Employee and Email, which stay consent-gated (`CONSENT_DIRECT_CARE_EXEMPTION=false`) |
+| D8 | Over €10,000, `ReleaseInvoice` needs `params.secondApproverId` set and different from the releaser. The real second-approver check is in `actions/` (Phase 5) |
+| D9 | Patch 5: precondition refusals write a denied audit record |
+| D10 | `make foundry-auth` (`infra/scripts/foundry_auth.py`) creates the realm roles, one `ct-*` test user per role plus `ct-nobody` (no role), `ct-ap-manager-2` (second approver, D8) and `ct-fga-only` (FGA allows, CEL refuses), and the `ct-bridge` client. Random passwords and the client secret are written to `.env` by `make env`, never printed. The upstream `admin-test` and `dr-test` users are disabled |
+
+**Decision — Gate 2 wording.** BUILD_PLAN Gate 2 now reads "the webhook reaches the `actions/`
+endpoint (a contract mock in Phase 2) with the **real** invoice name" instead of "the mock
+ERPNext" (D3, ADR-7). The 10,000-row item is timed end to end with `make bridge` on the fixture:
+10,301 objects, 17,288 links and 10,300 organisation tuples (the plan's "about 12,000 links" was an
+estimate; the fixture count is 17,288).
+
+**Decision — later owner choices.**
+
+1. **Organisation is a property, not a link.** Every bridged type has `orgId: ID! @indexed` instead
+   of the plan's `BelongsTo` link. An ODL link has one `from` type, so `BelongsTo` meant 15 link types
+   and about 10,000 more link writes in the 60 s budget. The bridge is the only writer of the
+   `(organization:<orgId>, org, <type>:<id>)` tuples; patch 4 mints none for them.
+2. **Keys use `.`** (`inv.fixture.000001`), not `:` (12 Dec 2026). OpenFGA rejects `:` and `#` in
+   object ids. This deviates from DESIGN.md:119 and ADR-6 §3 (`<type>:<source>:<natural key>`); patch
+   4 refuses `:` and `#` in ids (`400 INVALID_ID`).
+3. **`ct_app` is a member of `ct_bridge`** (`WITH INHERIT FALSE, SET TRUE`, migration 0006). This
+   changes ADR-15 item 1 ("a member of `ct_ingest` only"): `ct_app` gets no `ont` rights by
+   inheritance and reaches `ct_bridge`'s read-only `SELECT` on `ont` only through `SET ROLE`.
+   `RESET ROLE` returns it to the ingest rights.
+4. **`ct_reconcile` is a read-only login on open-foundry's Postgres.** Reconciliation and the
+   write-back pre-read use it: `SELECT` on the pack's object and link tables only, no default
+   privileges, granted by `make foundry-auth`, password `CT_RECONCILE_PASSWORD` from `make env`.
+   The REST API cannot serve this: the bridge's account has no `viewer` tuples, and REST lists are
+   capped by OpenFGA ListObjects. Keycloak and OpenFGA share that database, which is why no broader
+   grant is given.
+5. **Hold-back rule, with `--ont-wins`.** Until Phase 5 writes action results back to `ont`,
+   actions change `Invoice.onHold`, `Invoice.holdComment` and `PurchaseOrder.status` in open-foundry
+   only. An unchanged `ont` row is never re-sent (`ontHash` compare), so the action's value stays.
+   A row is held back (`held_back`, a warning, exit code unchanged) only when an action changed it
+   (its current open-foundry values no longer hash to its stored `ontHash`), `ont` changed too and
+   a write-back field differs. A source change to an untouched row is sent. Equal hashes with
+   different write-back values are `pending_write_back` and count as clean. Holding is best effort:
+   the values are read just before each type is sent, so an action made in that window can still be
+   overwritten until the route supports a conditional upsert. A held row is frozen as a whole.
+   `make bridge BRIDGE_ARGS=--ont-wins` sends held rows anyway. This departs from ADR-6's "`ont` wins
+   on conflict" until Phase 5, when write-back makes the two agree.
+6. **Bulk upsert, the six design choices** (patch 4):
+   1. The bridge sends `ontHash`, computed without `_load_id` and `_loaded_at`, and uses
+      `compareProperty: "ontHash"`; `loadedAt` in open-foundry means "last load that changed the row".
+   2. The pack's object→organisation relation stays `org`, so the bridge is the only tuple writer; an
+      existing tuple counts as success.
+   3. A many-to-one link that must move to a new target fails its batch with `409` in Phase 2.
+   4. No AGE graph-mirror writes and no per-row events for bulk loads.
+   5. A row soft-deleted in open-foundry is revived when the bridge sends it again (`ont` is the
+      system of record).
+   6. OpenFGA object ids are global across tenants. Acceptable while `ct` is the only tenant; the
+      route refuses tuple minting for more than one bulk tenant.
+7. **Local Keycloak admin recreated** (13 Dec 2026). The local Keycloak `master` admin password no
+   longer matched `KEYCLOAK_ADMIN_PASSWORD` in `.env` (Keycloak reads it only when it first creates
+   the admin). With the owner's approval, only that user's rows were backed up to `spike_backup` and
+   deleted, so Keycloak recreated it from `.env`. The `openfoundry` realm was not touched. RUNBOOK
+   "open-foundry" has the procedure.
+8. **Spike tables kept in `spike_backup`.** The spike pack's tables (`invoice`, `supplier`,
+   `billed_by` and their history) and copies of the schema ledger and registry were moved to schema
+   `spike_backup` in open-foundry's Postgres, so `p2p` could register. The same schema holds the
+   backed-up Keycloak admin rows, **including its old credential row**. Drop `spike_backup` once the
+   owner approves (rule 10: deleting data).
+
+**Known limits (accepted for Phase 2).**
+
+- **Pack schema changes are blocked.** The schema version the pack registers is hard-coded to 1, so
+  a changed pack schema cannot register a new version. Fix before Phase 3.
+- **Deletes and link re-targets are not bridged.** The route has no delete operation. A row deleted
+  in `ont` shows as `orphaned` (not clean); a many-to-one re-target fails with `409`. Fork patch 4b
+  (`deleteObject`/`deleteLink`, or `replaceExisting`) is planned as the first Phase 3 fork task and
+  needs the owner's approval. The operational-slice filters of ADR-6 wait for it; Phase 2 bridges
+  every row of the bridged types.
+- **OpenFGA limits an object string to 256 characters** (`type:id`). A longer id is written, but its
+  tuple fails and is counted in `tuples.failed`. Keys are capped at 200 characters.
+- **Exception keys use lowercase rule ids** (`exc.r1.<object key>`), while `rule_id` is uppercase
+  (`R1`); the key check in 0006 allows `[a-z0-9]+` only.
+- **The fork's parser warns `UNKNOWN_CEL_VARIABLE`** on every property access and method call (it
+  extracts member names as variables), so the warning is false on valid manifests.
+  `packs/p2p/scripts/check_actions.mjs` replaces it with its own root check (`UNKNOWN_CEL_ROOT`) and
+  fails on every other warning.
+- **Two flaky fork tests:** the Postgres hard-delete test can lose a deadlock (passes on rerun), and
+  the `search-latin1` test can fail in teardown. Neither touches a patched path.
+- **CEL sees only `actor.id`, `roles` and `type`**: value limits and the second approver are
+  enforced again by `actions/` in Phase 5 (F7, D8). `RaisePurchaseOrder` and `OpenSupplierQuery`
+  have no ontology effects in Phase 2 (webhook only); the objects arrive from ERPNext via `ont`.
+
+**Open questions for the owner.**
+
+- Three-way match tolerance: ±1 for rounding (ONTOLOGY_P2P document) or 2% / €50 (DESIGN.md §6).
+- ADR-14 item B (who sets a reader's principals) and item C (`defusedxml`) are still open.
+- Dropping `spike_backup` (above) and fork patch 4b (above).
+
+**Consequences.** open-foundry enforces FGA, CEL and consent in production mode, and writes an
+audit record for every refusal and every bulk batch. Patched code runs only from the fork tag, so
+upstream merges must be rebased onto `ct-patches`. `ont` stays the system of record; open-foundry
+can hold newer action values until Phase 5. A pack schema change needs the version fix first.
 

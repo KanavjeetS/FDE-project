@@ -24,27 +24,45 @@ v0.4.1 on 28 Nov 2026). We use **our own fork**, pinned as a git submodule at
 
 ## Spike results (1 Dec 2026, dev mode, in-memory storage)
 
-| Check | Result |
-| --- | --- |
-| Full unit test suite | Passed (~2,100 tests) |
-| `p2p` pack loads; GraphQL/REST generated; versions recorded; actions listed as AI tools | Passed |
-| Webhook to ERPNext after an action | **Failed as shipped**: body values sent literally (`"dn": "invoice.erpName"`) — `resolveBody` is a pass-through |
-| Rollback when ERPNext returns 500 | Passed: 2 attempts, `SIDE_EFFECT_FAILURE`, change compensated |
-| Effects keep types | **Bug**: `onHold: true` stored as the string `"true"` |
-| Consent | Every object read is consent-checked; objects came back redacted until `CONSENT_DIRECT_CARE_EXEMPTION=true` |
-| Preconditions and permissions in production mode | **Not tested** (sandbox blocked Docker Hub and Go modules). In dev mode the CEL evaluator is an allow-all stub |
-| JDBC connector throughput | **Not tested** |
+| Check | Result | Phase 2 |
+| --- | --- | --- |
+| Full unit test suite | Passed (~2,100 tests) | Still green on `ct-patches`, except two known flaky tests (below) |
+| `p2p` pack loads; GraphQL/REST generated; versions recorded; actions listed as AI tools | Passed | Pack 0.2.0 loads in production mode |
+| Webhook to ERPNext after an action | **Failed as shipped**: body values sent literally (`"dn": "invoice.erpName"`) — `resolveBody` is a pass-through | Fixed by patch 1. The webhook now goes to `actions/` (ADR-7), not ERPNext |
+| Rollback when ERPNext returns 500 | Passed: 2 attempts, `SIDE_EFFECT_FAILURE`, change compensated | Kept (`ROLLBACK_ALL` on every manifest) |
+| Effects keep types | **Bug**: `onHold: true` stored as the string `"true"` | Fixed by patch 2 |
+| Consent | Every object read is consent-checked; objects came back redacted until `CONSENT_DIRECT_CARE_EXEMPTION=true` | Fixed by patch 3; the exemption env is now `false` |
+| Preconditions and permissions in production mode | **Not tested** (sandbox blocked Docker Hub and Go modules). In dev mode the CEL evaluator is an allow-all stub | Tested by the Gate 2 suite (task 2.21) |
+| JDBC connector throughput | **Not tested** | Not used: the JDBC connector is not wired in v0.4.1. Patch 4 is the load path |
 
-## Required patches (Phase 2, each with tests)
+The spike pack's tables in open-foundry's Postgres (`invoice`, `supplier`, `billed_by` and their
+history tables) and copies of the schema ledger and registry were moved, not dropped, to schema
+`spike_backup` so that `p2p` could register. That schema also holds the backed-up local Keycloak
+admin rows, including an old credential row. Drop it once the owner approves (ADR-16).
 
-1. **Webhook templating** (`packages/actions/src/sideeffects/side-effect-executor.ts`, `resolveBody`, and URL handling in `packages/api/src/server.ts`): resolve `params.*`, target-object fields and `${ENV_VAR}` in url, headers and body; never resolve env vars from body values supplied by users.
-2. **Typed effects**: `set:` values that are YAML booleans/numbers stay booleans/numbers.
-3. **Consent for non-personal types**: either a pack-level setting that exempts object types without personal data, or a documented deployment configuration.
+## Our patches (`ct-patches`, tag `v0.4.1-ct.1`)
+
+Each patch is test-first and reviewed (`code-reviewer`; `security-reviewer` on patches 1 and 4).
+Full contract of patch 4 and of the webhook: `docs/API.md`. Decisions: ADR-16.
+
+| # | Patch | Main files | What it does |
+| --- | --- | --- | --- |
+| 1 | Webhook templating (D5) | `packages/actions/src/sideeffects/webhook-templates.ts`, `side-effect-executor.ts`, `executor/action-executor.ts` | Body and header values that are bare dot-paths (`invoice.erpName`, `params.reason`, `action.id`, `actor.id`) resolve in one pass and keep their type; inserted values are never resolved again. `${NAME}` resolves only in the URL and headers, only for names on `WEBHOOK_ENV_ALLOWLIST`; the URL may not reference `params`, `actor`, `action` or `now`. CR/LF in a header is refused. 4xx except 429 is not retried. Resolved headers never reach logs, audit records or errors. Adds `action: {id, type}` to the side-effect context |
+| 2 | Typed effects | `packages/actions/src/parser/index.ts`, `action-executor.ts` | YAML booleans and numbers in `set:` and `properties:` stay typed; `'true'` stays a string |
+| 3 | Consent exemption (D7) | `packages/api/src/schema-loader.ts`, `server.ts`, `graphql/resolver-generator.ts`, `rest/route-generator.ts`, the CDM and FHIR routers | `pack.yaml` `consent.exemptObjectTypes` skips the consent check for the listed types in GraphQL and REST; an unknown type fails at boot. `p2p` exempts every type except Employee and Email |
+| 4 | Bulk upsert (D2) | `packages/api/src/rest/bulk-route.ts`, `storage-postgres/src/bulk/bulk-upsert.ts`, memory provider, `spi`, `security` (`azp` → `clientId`, `writeRelationships`) | `POST /api/v1/bulk/upsert`: atomic batches of at most 1,000 upserts by caller key, only for an allowed client, role and tenant; one audit record per batch. No AGE mirror writes and no per-row events. No delete operation |
+| 5 | Audited precondition refusals (D9) | `packages/actions/src/executor/action-executor.ts` | `PRECONDITION_FAILED` and `PRECONDITION_EVAL_ERROR` write a denied audit record |
+
+Known fork issues: the parser's `UNKNOWN_CEL_VARIABLE` warning is false on valid manifests
+(the pack check replaces it); the Postgres hard-delete test can lose a deadlock (rerun passes) and
+the `search-latin1` test can fail in teardown; the registered schema version is hard-coded to 1,
+which blocks pack schema changes until fixed (before Phase 3). Planned: patch 4b (delete operations
+and link re-targets), which needs the owner's approval.
 
 ## Run modes
 
 - **Dev (unit work only):** `NODE_ENV=development DOMAIN_PACKS_DIR=../../packs DOMAIN_PACKS=p2p` — permissions and CEL are stubbed. Never demo in this mode.
-- **Production (all demos, gates, deployments):** its compose production profile with Keycloak (OIDC), OpenFGA, CEL evaluator, Postgres+AGE. Gate 2 must pass here.
+- **Production (all demos, gates, deployments):** `make up-foundry` (RUNBOOK "open-foundry"): our compose `foundry` profile with Keycloak (OIDC), OpenFGA, the CEL evaluator and Postgres+AGE, images built locally from the pinned fork commit (`GIT_REVISION`). Every call goes through `api-gateway` on `:4000`, which runs the actions. Tenant `ct` (`OIDC_DEFAULT_TENANT`, `SEED_TENANT`); `CONSENT_DIRECT_CARE_EXEMPTION=false`; `RELATIONSHIP_GRANTER_ROLES=ct_fga_granter`; `ACTIONS_URL` points at `mock-actions` until Phase 5; `BULK_UPSERT_*` allows only `ct-bridge`. Gate 2 must pass here.
 
 ## Fallback
 

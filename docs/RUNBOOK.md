@@ -15,7 +15,7 @@ yourself (models, GitHub, AWS, SharePoint) stay blank until you provide them.
 | `make build-erp` | Build `ct-erpnext:v16.61.0` (ERPNext layered image plus `ct_hooks`) |
 | `make up-core` | Postgres 17 + pgvector and SeaweedFS (bucket `ct-raw`) |
 | `make up-erp` | core plus ERPNext on MariaDB 11.8 and Redis, with the `create-site` job |
-| `make up-foundry` | core plus open-foundry (production mode), then `make foundry-init` |
+| `make up-foundry` | core plus open-foundry (production mode), then `make foundry-init`, `make foundry-auth` and `make db-migrate` (see "open-foundry") |
 | `make up` | all three profiles, then `make foundry-init` and `make db-migrate` |
 | `make db-migrate` | apply `infra/postgres/migrations/*.sql` to core Postgres (idempotent; needs core up) |
 | `make smoke` | stack smoke tests (needs the stack up) |
@@ -235,3 +235,63 @@ Things to know:
 - **Embedding near-duplicates are not built.** Linking uses MinHash with the numbers-and-dates guard
   only. The embedding model `BAAI/bge-small-en-v1.5` is approved (ADR-13, item 8). It is not wired yet, and
 no embedding threshold is set until it is calibrated (D3).
+
+## open-foundry
+
+Production mode only (OPEN_FOUNDRY.md "Run modes"); decisions in ADR-16, HTTP contracts in
+`docs/API.md`. Images are built locally from the pinned fork commit `v0.4.1-ct.1`.
+
+| Command | What it does |
+| --- | --- |
+| `make up-foundry` | Starts the `core` and `foundry` profiles (including `mock-actions` on `127.0.0.1:8099`), runs `make foundry-init` (OpenFGA store id into `.env`), recreates `api-gateway` and `security-service` so they read the store id, waits for health, then runs `make foundry-auth` and `make db-migrate` |
+| `make foundry-auth` | Idempotent. Keycloak realm roles, the `ct-*` test users (passwords from `.env`), the `ct-bridge` client and its mappers; disables the upstream `admin-test` and `dr-test` users; writes the user→organisation OpenFGA tuples; creates the read-only login `ct_reconcile` with `SELECT` on the pack tables only; then checks the result. Needs `api-gateway` to have pushed the `p2p` model, so run it after the stack is healthy |
+| `make bridge` | Loads `ont` into open-foundry through `POST /api/v1/bulk/upsert` (objects, then links), converges the organisation→object tuples, then reconciles. Prints counts and timings only. Extra flags through `BRIDGE_ARGS`, for example `make bridge BRIDGE_ARGS="--ont-wins"` |
+| `make bridge-check` | Reconciliation only (`--check`): compares `ont` with open-foundry and OpenFGA; no token, no write |
+
+`make bridge` flags: `--check`, `--no-reconcile`, `--ont-wins` (send rows held back by the
+write-back rule, ADR-16 item 5), `--batch-size N` (1–1,000, default 1,000 or `BRIDGE_BATCH_SIZE`),
+`--show-keys` (keys of refused operations; never Employee or Email). A re-run on unchanged `ont`
+reports every object and link `unchanged` and writes no tuple.
+
+**Bridge exit codes** (`dataplane/src/ct_dataplane/bridge/run.py`):
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| 0 | Done; reconciliation clean (or skipped) | — |
+| 1 | Reconciliation not clean | Read the per-type lines: `missing`, `orphaned` (deleted in `ont`; not bridged until patch 4b), `hash_mismatch`, `value_drift`, link and tuple gaps |
+| 2 | Usage or configuration | A variable is not set (the message names it; see `.env.example`), the bulk route is not mounted (`BULK_UPSERT_*` unset in `api-gateway`), a database login failed (`make db-migrate` for `ct_app`, `make foundry-auth` for `ct_reconcile`) |
+| 3 | A batch or tuple write refused, or retries exhausted | The refused batch wrote nothing. Rerun with `--show-keys`; a `409 CARDINALITY_VIOLATION` is a many-to-one link moved to a new target (ADR-16 known limits) |
+| 4 | `ont` integrity | A stored hash does not match, a key is malformed, or a required property is NULL. Fix the `ont` load, not open-foundry |
+| 5 | Authentication | Token refused: check `CT_BRIDGE_CLIENT_ID` and the secret (`make foundry-auth`), or a 403 from the route: `BULK_UPSERT_CLIENT_IDS`, `BULK_UPSERT_TENANTS`, the `bridge` role |
+
+`held_back > 0` prints a warning and the first 20 held keys (Invoice and PurchaseOrder only) and
+does not change the exit code. `pending_write_back` rows (an action's value not yet in `ont`) are
+clean by definition until Phase 5.
+
+**Keycloak admin password does not match `.env`.** `make foundry-auth` fails to get an admin token
+(HTTP 401). Keycloak reads `KEYCLOAK_ADMIN_PASSWORD` only when it first creates the `master` admin,
+on a fresh `foundry_pg_data` volume, so a later value in `.env` is ignored. Fix (deletes data: ask
+the owner first, rule 10): in one transaction on open-foundry's Postgres, check that the `master`
+realm has exactly one user (`admin`), copy that user's rows (`user_entity`, `credential`,
+`user_role_mapping`, `user_attribute`, `user_required_action`, `user_group_membership`) into schema
+`spike_backup`, delete them, then restart `keycloak`; it recreates the admin from `.env`. Never touch
+the `openfoundry` realm, and never print or pass the password on a command line. The backup holds a
+credential row: drop it once the owner approves. The same rule applies to the `openfoundry` Postgres
+role (`POSTGRES_PASSWORD` is read only on a fresh volume): align it with `ALTER ROLE ... PASSWORD`
+through the container's local socket, reading the value from `.env` without echoing it.
+
+**Rebuilding the images.** Docker Desktop can fail while unpacking layers when compose builds the
+open-foundry services in parallel. Build them one at a time, with `GIT_REVISION` set to the fork
+commit, then recreate:
+
+```bash
+export GIT_REVISION=$(git -C platform/open-foundry rev-parse --short=12 HEAD)
+C="docker compose --env-file .env -f infra/docker-compose.yml --profile core --profile foundry"
+for s in cel-evaluator security-service sync-engine ontology-engine action-executor api-gateway; do
+  $C build "$s" || break
+done
+$C up -d
+```
+
+**Gate 2** runs from `tests/gate2/test_openfoundry_gate2.py` against `:4000` with real Keycloak
+tokens. Its evidence is added here by task 2.21.

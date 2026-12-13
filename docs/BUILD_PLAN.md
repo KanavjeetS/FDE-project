@@ -62,7 +62,7 @@ Estimated effort assumes one engineer working with Claude Code; the design doc's
 - `packs/p2p`: grow `spike/p2p-pack` into the full ontology from `docs/DESIGN.md` §4 (15 object types, links, enums), permissions model (roles: buyer, ap_clerk, ap_manager, approver, analyst, admin), and the 5 actions from §7 with CEL preconditions.
 - `dataplane/bridge`: maps `stg` tables to open-foundry objects through its JDBC connector + field mappings (or its GraphQL bulk API if faster). Provenance columns carried through.
 
-**Gate 2:** in production mode, a user without `ap_clerk` is refused `HoldInvoice`; holding a PAID invoice is refused by the precondition; a valid hold creates a version and an audit entry; the webhook reaches the mock ERPNext with the **real** invoice name; 10,000 staged rows load into objects in under 60 seconds.
+**Gate 2:** in production mode, a user without `ap_clerk` is refused `HoldInvoice`; holding a PAID invoice is refused by the precondition; a valid hold creates a version and an audit entry; the webhook reaches the `actions/` endpoint (a contract mock in Phase 2; the ERPNext leg is tested in Gate 5) with the **real** invoice name; 10,000 rows from `ont` load into objects in under 60 seconds, timed end to end with `make bridge` (the Phase 2 fixture: 10,301 objects, 17,288 links and 10,300 organisation tuples). Reworded by ADR-16 (D3, ADR-7, ADR-6).
 
 ## Phase 3 — BPI loader and ERPNext projection
 
