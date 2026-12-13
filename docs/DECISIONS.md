@@ -546,7 +546,7 @@ pack and the bridge raised further choices that the plan had not settled.
 
 | # | Outcome |
 | --- | --- |
-| D1 | Patches on fork branch `ct-patches`, tagged `v0.4.1-ct.1` (`601c2e3`). The submodule pin moved to the tag on `phase-2` only; it reaches `main` when Gate 2 is green, otherwise it goes back to `a34d944` (OPEN_FOUNDRY.md) |
+| D1 | Patches on fork branch `ct-patches`, tagged `v0.4.1-ct.1` (`601c2e3`), then `v0.4.1-ct.2` (`30e1e96`, owner approved: a failed webhook now undoes the action, which Gate 2 found broken). The submodule pin moved to the tag on `phase-2` only; it reaches `main` when Gate 2 is green, otherwise it goes back to `a34d944` (OPEN_FOUNDRY.md) |
 | D2 | Patch 4: `POST /api/v1/bulk/upsert` over an atomic `bulkMutate`, callable only by the `ct-bridge` client with role `bridge` in tenant `ct` (API.md) |
 | D3 | Gate 2 tests the webhook at the `actions/` boundary with the contract mock `tests/mocks/mock_actions.py` (compose service `mock-actions`). The ERPNext leg is Gate 5. BUILD_PLAN Gate 2 is reworded (below) |
 | D4 | Migration `0006_ont.sql`: `ont` tables for the 15 types plus `organization`, `ont.property`, `ont.external_id`, role `ct_bridge`. The seeded fixture (`bridge/fixture.py`, seed 20261209) fills them in Phase 2 |
