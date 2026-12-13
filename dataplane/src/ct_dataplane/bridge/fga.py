@@ -139,11 +139,14 @@ class OrgTupleSync:
             if response.status != 200:
                 code, _ = _error_code(response)
                 raise FgaError(response.status, code or "UNPARSEABLE")
-            data = json.loads(response.body)
-            for item in data.get("tuples", []):
-                key = item["key"]
-                found.add((str(key["user"]), str(key["relation"]), str(key["object"])))
-            token = str(data.get("continuation_token") or "")
+            try:
+                data = json.loads(response.body)
+                for item in data.get("tuples", []):
+                    key = item["key"]
+                    found.add((str(key["user"]), str(key["relation"]), str(key["object"])))
+                token = str(data.get("continuation_token") or "")
+            except (ValueError, KeyError, TypeError, AttributeError):
+                raise FgaError(response.status, "UNPARSEABLE") from None
             if not token:
                 return found
 

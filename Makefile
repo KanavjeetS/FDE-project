@@ -30,7 +30,7 @@ FOUNDRY_STORE_SERVICES := api-gateway security-service
 
 .PHONY: help env up up-core up-erp up-foundry down ps stats build-erp foundry-init foundry-auth db-migrate reset-db reset \
         lint test test-py test-web smoke e2e \
-        ingest-demo dq-report bridge \
+        ingest-demo dq-report bridge bridge-check \
         seed bench eval deploy reset-learner
 
 help: ## List every target and what it does
@@ -152,8 +152,20 @@ ingest-demo: py-install ## Load one fixture of every connector into Postgres and
 dq-report: py-install ## HTML data-quality report at build/dq-report.html (Phase 1; run ingest-demo first)
 	uv run python -m ct_dataplane.dq_report
 
-bridge: ## Map ont tables to open-foundry objects with provenance (Phase 2)
-	@echo "make bridge: not built until Phase 2 (see docs/BUILD_PLAN.md)"; exit 1
+# BRIDGE_ARGS: extra flags, e.g. BRIDGE_ARGS=--ont-wins to overwrite values an app action changed.
+bridge: env ## Load ont into open-foundry, sync org tuples and reconcile (needs up-foundry)
+	@while IFS='=' read -r key value || [ -n "$$key" ]; do \
+	  case "$$key" in ''|'#'*|*[!A-Za-z0-9_]*) continue ;; esac; \
+	  export "$$key=$$value"; \
+	done < .env; \
+	exec uv run python -m ct_dataplane.bridge.run $(BRIDGE_ARGS)
+
+bridge-check: env ## Reconcile only: compare ont with open-foundry, change nothing
+	@while IFS='=' read -r key value || [ -n "$$key" ]; do \
+	  case "$$key" in ''|'#'*|*[!A-Za-z0-9_]*) continue ;; esac; \
+	  export "$$key=$$value"; \
+	done < .env; \
+	exec uv run python -m ct_dataplane.bridge.run --check
 
 seed: ## Load pack seeds and the synthetic layer (Phase 3)
 	@echo "make seed: not built until Phase 3 (see docs/BUILD_PLAN.md)"; exit 1

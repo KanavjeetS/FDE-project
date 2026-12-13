@@ -4,9 +4,9 @@ Pure: no I/O. Each ont object row becomes one `upsertObject` operation, each FK 
 `upsertLink` operation. The bridged types, link types and exclusions are code (not configuration);
 the tests compare them with the .odl files, provenance.yaml and the compose allowlist.
 
-Write-back seam (spec 2.8, Q2): `admit(table, row)` decides whether a row is sent. It admits every
-row for now; the hold-back rule of Phase 2 (Invoice.onHold, PurchaseOrder.status) plugs in here,
-and so does the Phase 3 operational slice (`SLICE_FILTER`). Nothing else changes for them.
+Write-back rule (spec 2.8, owner decision 2): `hold_back_fields` says which write-back values of an
+open-foundry row an action changed, so the bridge must not overwrite them. `differing_fields` is the
+comparison that the bridge and the reconciliation share. `SLICE_FILTER` is the Phase 3 seam.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from typing import Final
 
 from ct_dataplane.bridge.fixture import hashed_props
 from ct_dataplane.bridge.keys import split_key
-from ct_dataplane.bridge.ont_hash import OBJECT_PROPERTIES, ont_hash
+from ct_dataplane.bridge.ont_hash import OBJECT_PROPERTIES, canonical_value, ont_hash
 from ct_dataplane.bridge.provenance import pascal_case
 
 ROUTE_ID: Final[re.Pattern[str]] = re.compile(r"[A-Za-z0-9][A-Za-z0-9._@-]{0,199}")
@@ -418,11 +418,83 @@ def link_op(spec: LinkSpec, from_id: str, to_id: str) -> dict[str, object]:
     return {"op": "upsertLink", "linkType": spec.name, "from": from_id, "to": to_id}
 
 
-def admit(table: str, row: Mapping[str, object]) -> bool:
-    """The write-back and slice seam (spec 2.8, Q2).
+def differing_fields(
+    type_name: str, ont_props: Mapping[str, object], of_row: Mapping[str, object]
+) -> frozenset[str]:
+    """The hashed properties whose value differs between ont and open-foundry (canonical form).
 
-    Returns True for every row for now: SLICE_FILTER has no filter, and the Phase 2 hold-back rule
-    (WRITE_BACK fields differ from OF) is not implemented yet. The caller (run.py, not written yet)
-    must call it before each object_op, so the rule lands here without a redesign.
+    Only properties present in `of_row` are compared (the caller asks for the ones it needs). A
+    value that cannot be canonicalised counts as different, so it is reported, never ignored.
     """
-    return True
+    differing: set[str] = set()
+    for name, datatype in OBJECT_PROPERTIES[type_name].items():
+        if name == "id" or name not in of_row or name not in ont_props:
+            continue
+        try:
+            same = canonical_value(datatype, ont_props[name]) == canonical_value(
+                datatype, of_row[name]
+            )
+        except (ArithmeticError, TypeError, ValueError):
+            same = False
+        if not same:
+            differing.add(name)
+    return frozenset(differing)
+
+
+def hashed_names(type_name: str) -> tuple[str, ...]:
+    """The hashed properties of a type, id excluded: what open-foundry returns to hash a row."""
+    return tuple(name for name in OBJECT_PROPERTIES[type_name] if name != "id")
+
+
+def of_row_hash(type_name: str, key: str, of_row: Mapping[str, object]) -> str | None:
+    """The ont hash of the open-foundry row's current values; None if they cannot be hashed.
+
+    `of_row` must hold every hashed property (see `hashed_names`); a missing one is None too.
+    """
+    props: dict[str, object] = {"id": key}
+    for name in hashed_names(type_name):
+        if name not in of_row:
+            return None
+        props[name] = of_row[name]
+    try:
+        return ont_hash(type_name, props)
+    except (ArithmeticError, TypeError, ValueError):
+        return None
+
+
+def action_changed(type_name: str, key: str, of_row: Mapping[str, object]) -> bool:
+    """True when an action edited the open-foundry row (spec 2.8, owner decision 2).
+
+    An action edits the properties and leaves the stored ontHash alone, so the hash of the current
+    values differs from it. A row whose values cannot be hashed counts as changed (the safe side).
+    """
+    computed = of_row_hash(type_name, key, of_row)
+    return computed is None or computed != of_row.get("ontHash")
+
+
+def hold_back_fields(
+    type_name: str,
+    key: str,
+    ont_props: Mapping[str, object],
+    ont_hash: str,
+    of_row: Mapping[str, object] | None,
+) -> tuple[str, ...]:
+    """The write-back fields that hold a row back (spec 2.8, owner decision 2). Empty: send it.
+
+    A row is held back only when all of these hold: its open-foundry copy is live; its stored hash
+    differs from the ont hash (otherwise the route reports it unchanged); an action changed the
+    open-foundry row (`action_changed`); and a write-back value (Invoice.onHold, holdComment;
+    PurchaseOrder.status) differs between ont and open-foundry. A source change in ont that no
+    action touched is sent, and so is a first load, which has no copy. `of_row` holds every hashed
+    property (the caller reads them all) and the stored ontHash.
+    """
+    if of_row is None or of_row.get("deleted") is True:
+        return ()
+    if of_row.get("ontHash") == ont_hash:
+        return ()  # the route reports the row unchanged: nothing is overwritten
+    if not action_changed(type_name, key, of_row):
+        return ()  # no action touched open-foundry: this is a source change, send it
+    changed = differing_fields(type_name, ont_props, of_row) & frozenset(
+        WRITE_BACK.get(type_name, ())
+    )
+    return tuple(sorted(changed))

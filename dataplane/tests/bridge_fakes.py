@@ -12,12 +12,11 @@ route allowlist from infra/docker-compose.yml, so the fake cannot drift from the
 
 from __future__ import annotations
 
-import copy
 import hashlib
 import json
 import math
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from functools import cache
@@ -25,7 +24,12 @@ from pathlib import Path
 from typing import Final
 from urllib.parse import parse_qs, urlsplit
 
+import psycopg
+from psycopg import sql
+
 from ct_dataplane.bridge.client import Response, Transport
+from ct_dataplane.bridge.fixture import COLUMNS, Fixture, generate
+from ct_dataplane.bridge.mapping import BRIDGED_OBJECT_TABLES
 
 REPO_ROOT: Final[Path] = Path(__file__).resolve().parents[2]
 SCHEMA_DIR: Final[Path] = REPO_ROOT / "packs" / "p2p" / "schema"
@@ -515,8 +519,10 @@ class FakeBulkApi:
         return issues
 
     def _apply(self, batch_id: str, ops: Sequence[object], compare: str | None) -> Response:
-        objects_before = copy.deepcopy(self.objects)
-        links_before = copy.deepcopy(self.links)
+        # Values are replaced, never mutated, so a shallow copy restores the state exactly.
+        objects_before = dict(self.objects)
+        links_before = dict(self.links)
+        link_index = _LinkIndex(self.links)
         counts: dict[str, dict[str, int]] = {
             "objects": {"created": 0, "updated": 0, "unchanged": 0},
             "links": {"created": 0, "updated": 0, "unchanged": 0},
@@ -528,7 +534,7 @@ class FakeBulkApi:
             if op["op"] == "upsertObject":
                 self._apply_object(op, compare, counts["objects"])
                 continue
-            endpoint_ok, cardinality_ok = self._apply_link(op, counts["links"])
+            endpoint_ok, cardinality_ok = self._apply_link(op, counts["links"], link_index)
             if not endpoint_ok:
                 issues.append((index, "LINK_ENDPOINT_NOT_FOUND", None))
             if not cardinality_ok:
@@ -572,7 +578,9 @@ class FakeBulkApi:
         counts["updated"] += 1
         self.objects[key] = new
 
-    def _apply_link(self, op: Mapping[str, object], counts: dict[str, int]) -> tuple[bool, bool]:
+    def _apply_link(
+        self, op: Mapping[str, object], counts: dict[str, int], index: _LinkIndex
+    ) -> tuple[bool, bool]:
         link_type = str(op["linkType"])
         schema = self._schema.links[link_type]
         source, target = str(op["from"]), str(op["to"])
@@ -582,20 +590,169 @@ class FakeBulkApi:
         ) not in self.objects:
             return False, True
         key = str(op["id"]) if op.get("id") is not None else _link_key(link_type, source, target)
-        for (other_type, other_key), (other_from, other_to) in self.links.items():
-            if other_type != link_type or other_key == key:
-                continue
-            clash_from = other_from == source and schema.cardinality in (
-                "MANY_TO_ONE",
-                "ONE_TO_ONE",
-            )
-            clash_to = other_to == target and schema.cardinality == "ONE_TO_ONE"
-            if clash_from or clash_to:
-                return True, False
+        if index.clashes(link_type, key, source, target, schema.cardinality):
+            return True, False
         current = self.links.get((link_type, key))
         if current == (source, target):
             counts["unchanged"] += 1
         else:
             counts["updated" if current is not None else "created"] += 1
             self.links[(link_type, key)] = (source, target)
+            index.move(link_type, key, current, (source, target))
         return True, True
+
+
+class _LinkIndex:
+    """The links of one batch by (type, endpoint): the M:1 and 1:1 clash check (B18), no scan."""
+
+    def __init__(self, links: Mapping[tuple[str, str], tuple[str, str]]) -> None:
+        self._from: dict[tuple[str, str], set[str]] = {}
+        self._to: dict[tuple[str, str], set[str]] = {}
+        for (link_type, key), (source, target) in links.items():
+            self._add(link_type, key, source, target)
+
+    def _add(self, link_type: str, key: str, source: str, target: str) -> None:
+        self._from.setdefault((link_type, source), set()).add(key)
+        self._to.setdefault((link_type, target), set()).add(key)
+
+    def clashes(self, link_type: str, key: str, source: str, target: str, cardinality: str) -> bool:
+        found: set[str] = set()
+        if cardinality in ("MANY_TO_ONE", "ONE_TO_ONE"):
+            found |= self._from.get((link_type, source), set())
+        if cardinality == "ONE_TO_ONE":
+            found |= self._to.get((link_type, target), set())
+        found.discard(key)
+        return bool(found)
+
+    def move(
+        self,
+        link_type: str,
+        key: str,
+        old: tuple[str, str] | None,
+        new: tuple[str, str],
+    ) -> None:
+        if old is not None:
+            self._from[(link_type, old[0])].discard(key)
+            self._to[(link_type, old[1])].discard(key)
+        self._add(link_type, key, new[0], new[1])
+
+
+class FakeOntReader:
+    """ont served from memory with the OntReader interface (spec 4.1). Tests may edit the rows."""
+
+    def __init__(self, tables: Mapping[str, list[dict[str, object]]]) -> None:
+        self.tables: dict[str, list[dict[str, object]]] = {
+            table: [dict(row) for row in rows] for table, rows in tables.items()
+        }
+
+    @classmethod
+    def from_fixture(cls) -> FakeOntReader:
+        """The 14 bridged tables of the seeded fixture, one dict per row (column -> value)."""
+        fixture = _fixture()
+        return cls(
+            {
+                table: [dict(zip(COLUMNS[table], row, strict=True)) for row in fixture.rows[table]]
+                for table in BRIDGED_OBJECT_TABLES
+            }
+        )
+
+    def __enter__(self) -> FakeOntReader:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+    def row(self, table: str, row_id: str) -> dict[str, object]:
+        """The live row object itself (not a copy), so a test can change it."""
+        for row in self.tables[table]:
+            if str(row["id"]) == row_id:
+                return row
+        raise KeyError(row_id)
+
+    def delete(self, table: str, row_id: str) -> None:
+        """A hard delete in ont (B26: ont has no soft delete)."""
+        self.tables[table] = [row for row in self.tables[table] if str(row["id"]) != row_id]
+
+    def objects(self, table: str) -> Iterator[dict[str, object]]:
+        for row in sorted(self.tables.get(table, []), key=lambda r: str(r["id"])):
+            yield dict(row)
+
+    def links(self, table: str, fk_column: str) -> Iterator[tuple[str, str]]:
+        for row in sorted(self.tables.get(table, []), key=lambda r: str(r["id"])):
+            if row.get(fk_column) is not None:
+                yield str(row["id"]), str(row[fk_column])
+
+    def organizations(self) -> tuple[str, ...]:
+        return tuple(sorted(str(row["id"]) for row in self.tables.get("organization", [])))
+
+
+@cache
+def _fixture() -> Fixture:
+    return generate()
+
+
+class FakeOfDb:
+    """The open-foundry read side (spec 2.9, the OfRows protocol) over the FakeBulkApi state."""
+
+    def __init__(self, api: FakeBulkApi) -> None:
+        self._api = api
+
+    def objects(self, type_name: str, props: Sequence[str]) -> dict[str, dict[str, object]]:
+        rows: dict[str, dict[str, object]] = {}
+        for (stored_type, row_id), stored in self._api.objects.items():
+            if stored_type != type_name:
+                continue
+            row: dict[str, object] = {
+                "deleted": stored.get("__deleted") is True,
+                "ontHash": stored.get("ontHash"),
+            }
+            for name in props:
+                row[name] = stored.get(name)
+            rows[row_id] = row
+        return rows
+
+    def pairs(self, link_name: str) -> set[tuple[str, str]]:
+        return {pair for (link_type, _), pair in self._api.links.items() if link_type == link_name}
+
+
+class FakeOfCursor:
+    def __init__(self, conn: FakeOfConnection) -> None:
+        self._conn = conn
+        self._rows: list[tuple[object, ...]] = []
+
+    def __enter__(self) -> FakeOfCursor:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+    def execute(self, query: sql.Composable | str, params: Sequence[object] | None = None) -> None:
+        text = query.as_string(None) if isinstance(query, sql.Composable) else str(query)
+        self._conn.statements.append((text, tuple(params or ())))
+        match = re.search(r'public\."?(\w+)', text)
+        table = match.group(1) if match else ""
+        if table in self._conn.fail_tables:
+            raise psycopg.Error("refused")
+        self._rows = list(self._conn.rows_by_table.get(table, []))
+
+    def fetchall(self) -> list[tuple[object, ...]]:
+        return list(self._rows)
+
+
+class FakeOfConnection:
+    """A psycopg-like connection to the open-foundry database: records statements, canned rows."""
+
+    def __init__(
+        self,
+        rows_by_table: Mapping[str, list[tuple[object, ...]]] | None = None,
+        fail_tables: Sequence[str] = (),
+    ) -> None:
+        self.rows_by_table = dict(rows_by_table or {})
+        self.fail_tables = frozenset(fail_tables)
+        self.statements: list[tuple[str, tuple[object, ...]]] = []
+
+    def cursor(self) -> FakeOfCursor:
+        return FakeOfCursor(self)
+
+    def close(self) -> None:
+        return None

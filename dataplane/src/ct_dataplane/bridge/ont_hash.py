@@ -164,7 +164,8 @@ OBJECT_PROPERTIES: Final[Mapping[str, Mapping[str, str]]] = {
 }
 
 
-def _canonical_value(datatype: str, value: object) -> object:
+def canonical_value(datatype: str, value: object) -> object:
+    """One value in the canonical form above (also used by the reconciliation to compare)."""
     if value is None:
         return None
     if datatype in ("ID", "String") or datatype.startswith("enum:"):
@@ -210,7 +211,7 @@ def canonical_json(type_name: str, props: Mapping[str, object]) -> str:
     missing = sorted(set(schema) - set(props))
     if missing:
         raise ValueError(f"{type_name}: missing properties: {', '.join(missing)}")
-    body = {name: _canonical_value(datatype, props[name]) for name, datatype in schema.items()}
+    body = {name: canonical_value(datatype, props[name]) for name, datatype in schema.items()}
     return json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
