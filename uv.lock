@@ -297,12 +297,14 @@ source = { editable = "dataplane" }
 dependencies = [
     { name = "boto3" },
     { name = "docling" },
+    { name = "psycopg", extra = ["binary"] },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "boto3", specifier = ">=1.44.18" },
     { name = "docling", specifier = "==2.156.0" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
 ]
 
 [[package]]
