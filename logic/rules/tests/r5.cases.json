@@ -1,0 +1,128 @@
+[
+  {
+    "name": "one cent over the limit",
+    "input": {
+      "approver_missing": false,
+      "approver_system": false,
+      "over_cents": 1,
+      "split_pair": false
+    },
+    "expected": {
+      "fire": true,
+      "severity": "LOW",
+      "reason": "OVER_LIMIT"
+    }
+  },
+  {
+    "name": "within the limit",
+    "input": {
+      "approver_missing": false,
+      "approver_system": false,
+      "over_cents": 0,
+      "split_pair": false
+    },
+    "expected": {
+      "fire": false,
+      "severity": "NONE",
+      "reason": "WITHIN_LIMIT"
+    }
+  },
+  {
+    "name": "99999 cents over",
+    "input": {
+      "approver_missing": false,
+      "approver_system": false,
+      "over_cents": 99999,
+      "split_pair": false
+    },
+    "expected": {
+      "fire": true,
+      "severity": "LOW",
+      "reason": "OVER_LIMIT"
+    }
+  },
+  {
+    "name": "100000 cents over",
+    "input": {
+      "approver_missing": false,
+      "approver_system": false,
+      "over_cents": 100000,
+      "split_pair": false
+    },
+    "expected": {
+      "fire": true,
+      "severity": "MEDIUM",
+      "reason": "OVER_LIMIT"
+    }
+  },
+  {
+    "name": "1000000 cents over",
+    "input": {
+      "approver_missing": false,
+      "approver_system": false,
+      "over_cents": 1000000,
+      "split_pair": false
+    },
+    "expected": {
+      "fire": true,
+      "severity": "HIGH",
+      "reason": "OVER_LIMIT"
+    }
+  },
+  {
+    "name": "no approver",
+    "input": {
+      "approver_missing": true,
+      "approver_system": false,
+      "over_cents": 0,
+      "split_pair": false
+    },
+    "expected": {
+      "fire": true,
+      "severity": "HIGH",
+      "reason": "NO_APPROVER"
+    }
+  },
+  {
+    "name": "system approver",
+    "input": {
+      "approver_missing": false,
+      "approver_system": true,
+      "over_cents": 0,
+      "split_pair": false
+    },
+    "expected": {
+      "fire": true,
+      "severity": "HIGH",
+      "reason": "SYSTEM_APPROVER"
+    }
+  },
+  {
+    "name": "split within the limit",
+    "input": {
+      "approver_missing": false,
+      "approver_system": false,
+      "over_cents": 0,
+      "split_pair": true
+    },
+    "expected": {
+      "fire": true,
+      "severity": "MEDIUM",
+      "reason": "SPLIT"
+    }
+  },
+  {
+    "name": "split and over the limit",
+    "input": {
+      "approver_missing": false,
+      "approver_system": false,
+      "over_cents": 1,
+      "split_pair": true
+    },
+    "expected": {
+      "fire": true,
+      "severity": "LOW",
+      "reason": "OVER_LIMIT"
+    }
+  }
+]

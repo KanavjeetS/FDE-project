@@ -1,0 +1,120 @@
+{
+  "contentType": "application/vnd.gorules.decision",
+  "nodes": [
+    {
+      "id": "in",
+      "type": "inputNode",
+      "name": "features",
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "table",
+      "type": "decisionTableNode",
+      "name": "DQ1",
+      "position": {
+        "x": 300,
+        "y": 0
+      },
+      "content": {
+        "hitPolicy": "first",
+        "inputs": [
+          {
+            "id": "kind",
+            "name": "kind",
+            "field": "kind"
+          },
+          {
+            "id": "worst_quality",
+            "name": "worst_quality",
+            "field": "worst_quality"
+          }
+        ],
+        "outputs": [
+          {
+            "id": "fire",
+            "name": "fire",
+            "field": "fire"
+          },
+          {
+            "id": "severity",
+            "name": "severity",
+            "field": "severity"
+          },
+          {
+            "id": "reason",
+            "name": "reason",
+            "field": "reason"
+          }
+        ],
+        "rules": [
+          {
+            "_id": "r1",
+            "kind": "\"REUSED_ID\"",
+            "worst_quality": "",
+            "fire": "true",
+            "severity": "\"MEDIUM\"",
+            "reason": "\"REUSED_SOURCE_ID\""
+          },
+          {
+            "_id": "r2",
+            "kind": "",
+            "worst_quality": "\"PRE_2018\"",
+            "fire": "true",
+            "severity": "\"LOW\"",
+            "reason": "\"TS_PRE_2018\""
+          },
+          {
+            "_id": "r3",
+            "kind": "",
+            "worst_quality": "\"FUTURE\"",
+            "fire": "true",
+            "severity": "\"LOW\"",
+            "reason": "\"TS_FUTURE\""
+          },
+          {
+            "_id": "r4",
+            "kind": "",
+            "worst_quality": "\"TIED\"",
+            "fire": "true",
+            "severity": "\"LOW\"",
+            "reason": "\"TS_TIED\""
+          },
+          {
+            "_id": "r5",
+            "kind": "",
+            "worst_quality": "",
+            "fire": "false",
+            "severity": "\"NONE\"",
+            "reason": "\"OK\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "out",
+      "type": "outputNode",
+      "name": "decision",
+      "position": {
+        "x": 600,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "sourceId": "in",
+      "targetId": "table",
+      "type": "edge"
+    },
+    {
+      "id": "e2",
+      "sourceId": "table",
+      "targetId": "out",
+      "type": "edge"
+    }
+  ]
+}

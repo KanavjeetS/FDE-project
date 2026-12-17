@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "resolve_entities": true,
+  "severity_weight": {"HIGH": "3", "MEDIUM": "2", "LOW": "1"},
+  "rule_weight": {"DQ1": "0.1"},
+  "decay_half_life_days": 30,
+  "analysts": 5,
+  "inbox_target_per_analyst": 200,
+  "risk": {
+    "version": "1",
+    "prior_strength": 100,
+    "lead_prior_strength": 10,
+    "weights": {
+      "lead_ratio": 10,
+      "late_share": 15,
+      "mismatch": 12,
+      "duplicate": 12,
+      "debit_memo": 6,
+      "price_change": 7,
+      "cancellation": 6,
+      "payment_block": 6,
+      "after_the_fact": 6,
+      "lei_status": 6,
+      "parent_foreign": 5,
+      "repex": 5,
+      "chain": 4
+    },
+    "bands": {"RED": 60, "AMBER": 30}
+  },
+  "leadtime": {
+    "version": "1",
+    "seed": 20261213,
+    "horizon_days": 180,
+    "train_from": "2018-01-01",
+    "train_to": "2018-07-01",
+    "test_from": "2018-09-01"
+  }
+}

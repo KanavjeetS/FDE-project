@@ -134,6 +134,9 @@ class Counts:
     created: int
     updated: int
     unchanged: int
+    deleted: int = 0  # task 3.16: the route's deleted (objects and links)
+    replaced: int = 0  # links only: a re-target that replaced the old link
+    cascaded: int = 0  # links only: links removed with a deleted object
 
 
 @dataclass(frozen=True)
@@ -334,16 +337,26 @@ class BulkClient:
             )
 
 
+def _counts(section: Mapping[str, object]) -> Counts:
+    """One section of the 200 answer. The keys added by patch 4b are absent in older answers: 0."""
+    return Counts(
+        int(str(section["created"])),
+        int(str(section["updated"])),
+        int(str(section["unchanged"])),
+        deleted=int(str(section.get("deleted", 0))),
+        replaced=int(str(section.get("replaced", 0))),
+        cascaded=int(str(section.get("cascaded", 0))),
+    )
+
+
 def _parse_result(response: Response, attempts: int) -> BatchResult:
     try:
         data = json.loads(response.body)["data"]
         objects, links = data["objects"], data["links"]
         tuples = data.get("tuples", {})
         return BatchResult(
-            objects=Counts(
-                int(objects["created"]), int(objects["updated"]), int(objects["unchanged"])
-            ),
-            links=Counts(int(links["created"]), int(links["updated"]), int(links["unchanged"])),
+            objects=_counts(objects),
+            links=_counts(links),
             tuples_minted=int(tuples.get("minted", 0)),
             tuples_failed=int(tuples.get("failed", 0)),
             attempts=attempts,

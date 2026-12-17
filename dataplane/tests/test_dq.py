@@ -15,10 +15,13 @@ from ct_dataplane.dq import (
     DateFlag,
     DeadLetterCount,
     DqInput,
+    DqReport,
     ExactGroup,
     ManifestRow,
     NearLink,
+    ReuseSummary,
     TieFlag,
+    TsSummary,
     build_report,
     date_flags,
     headline,
@@ -363,3 +366,107 @@ def test_a_flag_is_a_frozen_value() -> None:
     with pytest.raises(AttributeError):
         flag.value = "2026-01-01"  # type: ignore[misc]
     assert NearLink(left="a", right="b") == NearLink("a", "b")
+
+
+def _ts_summary() -> TsSummary:
+    return TsSummary(
+        table="bpi_event",
+        per_quality=(("FUTURE", 2), ("OK", 5), ("PRE_2018", 1), ("TIED", 2)),
+        tie_groups=1,
+        pre_2018_samples=(
+            (
+                "4500000001_00010.0003",
+                "Create Purchase Order Item",
+                "1948-01-26T23:59:00.000+01:00",
+            ),
+        ),
+    )
+
+
+def _empty_report(**extra: object) -> DqReport:
+    return DqReport(
+        sources=(),
+        exact_groups=(),
+        near_links=(),
+        date_flags=(),
+        dead_letters=(),
+        **extra,  # type: ignore[arg-type]
+    )
+
+
+def test_render_ts_section() -> None:
+    report = _empty_report(ts_summaries=(_ts_summary(),))
+    page = render_html(report, "2026-12-13 10:00 UTC")
+    assert "<h2>Event timestamps (typed stg)</h2>" in page
+    assert "bpi_event" in page
+    assert "1948-01-26T23:59:00.000+01:00" in page
+    assert "Event timestamps (bpi_event): OK 5, PRE_2018 1, FUTURE 2, TIED 2, tie groups 1" in (
+        headline(report)
+    )
+
+
+def test_render_reuse_section() -> None:
+    report = _empty_report(
+        reuse=(ReuseSummary(object_type="Invoice", ids_reused=41),), ts_summaries=()
+    )
+    page = render_html(report, "2026-12-13 10:00 UTC")
+    assert "<h2>Simulated log: reused IDs</h2>" in page
+    assert "<td>Invoice</td><td>41</td>" in page
+    assert "Simulated log reused IDs (Invoice): 41" in headline(report)
+
+
+def test_empty_summaries_render_nothing() -> None:
+    report = _empty_report()
+    page = render_html(report, "2026-12-13 10:00 UTC")
+    assert "Event timestamps" not in page
+    assert "reused IDs" not in page
+    assert not [line for line in headline(report) if "timestamps" in line or "reused" in line]
+
+
+class TypedDb:
+    """Answers the typed-stg queries of load_input; the manifest queries get no rows."""
+
+    def __init__(self, *, has_rows: bool) -> None:
+        self.has_rows = has_rows
+        self.reuse_patterns: list[tuple[object, ...]] = []
+
+    def execute(self, sql: str, params: Sequence[object] = ()) -> list[tuple[object, ...]]:
+        if "to_regclass" in sql:
+            return [(True,)]
+        if "SELECT EXISTS" in sql:
+            return [(self.has_rows,)]
+        if "GROUP BY ts_quality" in sql:
+            return [("OK", 7), ("PRE_2018", 1)] if "stg.bpi_event" in sql else []
+        if "count(DISTINCT tie_group)" in sql:
+            return [(3,)]
+        if "WHERE ts_quality = 'PRE_2018'" in sql:
+            return [("4500000001_00010.0003", "Create Purchase Order Item", "1948-01-26")]
+        if "HAVING" in sql:
+            self.reuse_patterns.append(tuple(params))
+            return [(41 if params[0] == "Invoice" else 0,)]
+        return []
+
+
+def test_load_input_fills_typed_summaries_when_the_tables_have_rows() -> None:
+    db = TypedDb(has_rows=True)
+    data = load_input(db)
+    assert [t.table for t in data.ts_summaries] == ["bpi_event", "sim_event"]
+    bpi = data.ts_summaries[0]
+    assert bpi.per_quality == (("OK", 7), ("PRE_2018", 1))
+    assert bpi.tie_groups == 3
+    assert bpi.pre_2018_samples == (
+        ("4500000001_00010.0003", "Create Purchase Order Item", "1948-01-26"),
+    )
+    assert ReuseSummary(object_type="Invoice", ids_reused=41) in data.reuse
+    assert [p[0] for p in db.reuse_patterns] == [
+        "Invoice",
+        "Goods Receipt",
+        "Payment",
+        "Purchase Order",
+    ]
+
+
+def test_load_input_leaves_typed_summaries_empty_when_no_rows() -> None:
+    data = load_input(TypedDb(has_rows=False))
+    assert data.ts_summaries == ()
+    assert data.reuse == ()

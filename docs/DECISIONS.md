@@ -649,3 +649,48 @@ audit record for every refusal and every bulk batch. Patched code runs only from
 upstream merges must be rebased onto `ct-patches`. `ont` stays the system of record; open-foundry
 can hold newer action values until Phase 5. A pack schema change needs the version fix first.
 
+## ADR-17 — Phase 3: build decisions
+
+**Status:** In progress (Phase 3 is not yet gated). Owner answers are dated 13 Dec 2026.
+
+1. **Three-way match tolerance is ±1** (owner, resolves the ADR-16 question). DESIGN.md §6 said
+   2% or €50; ONTOLOGY_P2P says ±1 for rounding, and the owner chose the latter.
+2. **Orders of a second company are planted and sampled.** Every two-way-match line in the BPI data
+   (1,044) belongs to `companyID_0003`; the configured company `companyID_0000` has none, so the
+   two-way test cases had no candidate. The planter's base orders are those of the configured
+   company plus any order with a two-way-match line. The sampler reads a forced (planted or decoy)
+   order whatever its company; its random draw still comes from the configured company only.
+   ERPNext books every sampled order under the one configured company, so for these few orders the
+   ERPNext company differs from `ont.purchase_order.company`.
+3. **Planter relaxations, smallest that let the 50 public cases be chosen** (spec 4.2 and 4.3 as
+   written left no candidate for several shapes; the owner's rule was "smallest reasonable
+   relaxation, recorded"):
+   1. Relaxation 1 is item 2 above (second company).
+   2. **Suppliers need at least 2 orders, not 5.** With every non-`OK` timestamp still excluding an
+      order, 5 left one two-way order for the 8 two-way cases; 2 leaves 16. (Allowing `TIED` instead
+      was tried and dropped: `TIED` fires DQ1, and the projection skips `TIED` documents, so 20 forced
+      orders fell outside the sample.)
+   3. **Consignment lines may be valued at zero**, in the planter and in the sampler alike. Every
+      consignment order has one, and the positive-value rule removed all 6,616 of them. Other flows
+      still need a positive value. The ERPNext projection books such a line at rate 0.
+   4. **New knowable rule `gr_posted`.** The consignment control (C-R1-3) has no invoice, so its
+      knowable time is the goods-receipt posting time; `max_gr_invoice` needs an invoice.
+   5. **A candidate whose fire rule already fires is skipped.** The eligibility SQL cannot see the
+      rules, so `select` evaluates each planted candidate before the change and takes the next ranked
+      one when the case's fire rule is already present (it was for P-R2-2, P-R8-1..3 and P-DQ-2).
+   Result: 50 of 50 public cases chosen, applied and checked (30/30 planted, 20/20 controls); every
+   forced order is inside the sample population.
+4. **The projection reads the population as the sampler did.** `project --stage input` checks each
+   sampled order against the population; it passes the sample's own order keys as `forced`, so the
+   11 planted orders of the second company are found and every other population rule still applies.
+   Sample: 1,500 orders of 55,508, 5,030 items; input 4,608 receipts, 4,086 invoices, 3,259 payments.
+5. **Masters create users as an import.** Frappe refuses more than 60 new users a minute unless
+   `frappe.flags.in_import` is set, which is what its own Data Import does. `masters.run` sets the
+   flag for the user inserts only and restores it, even on error.
+6. **`ct_hooks` is baked into the ERPNext image** (`erpnext/Containerfile`), so a change to it needs
+   `make build-erp` and `make up-erp` before a bench call sees it. The image tag stays `v16.61.0`.
+7. **`ct_hooks` host tests run apart** in `make test-py` and CI: they share file names
+   (`test_run.py`) with the workspace suites, so one pytest collection cannot hold both.
+8. **Rotation key format.** `rotate.py` makes the new `encryption_key` as 32 random bytes in URL-safe
+   base64, the format of `Fernet.generate_key()`, because `cryptography` is not on the host.
+

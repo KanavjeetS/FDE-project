@@ -1,0 +1,47 @@
+{
+  "R1": {
+    "file": "r1.json",
+    "version": "1",
+    "sha256": "dd07cab643b78695f8da0ef10edd53af25028c31ef304ff82b7e8013001e25ac"
+  },
+  "R2": {
+    "file": "r2.json",
+    "version": "1",
+    "sha256": "fb1e2321264add43dde60faa0b050c9b8e43291c8804a042912069ee24b3fd65"
+  },
+  "R3": {
+    "file": "r3.json",
+    "version": "1",
+    "sha256": "b30b5c9451c04ddb4d4aec72fb0216475cdef2afb31a7bbf960951b3e94e21db"
+  },
+  "R4": {
+    "file": "r4.json",
+    "version": "1",
+    "sha256": "8994353e7853dc9e16f97c3360684b6c01d235475439bb4ff5f1b68ad9631f35"
+  },
+  "R5": {
+    "file": "r5.json",
+    "version": "1",
+    "sha256": "7c2e21e7e6fb3f40d05cd9b340614905eab9b73a74c4413daa2c04db2fb565d8"
+  },
+  "R6": {
+    "file": "r6.json",
+    "version": "1",
+    "sha256": "e2281d1f8c3c0034d8dcec070a65c841af47b474445faf8f03595809e518993b"
+  },
+  "R7": {
+    "file": "r7.json",
+    "version": "1",
+    "sha256": "7dbb8bf5ba4c1457e8118715f9ec4c1fa6e4945e69bbddf75c8dbcf98e2280ee"
+  },
+  "R8": {
+    "file": "r8.json",
+    "version": "1",
+    "sha256": "74782a2982d550d343e3f81cc48058c6bd31550655bfb3d061a1d05c0bae017e"
+  },
+  "DQ1": {
+    "file": "dq1.json",
+    "version": "1",
+    "sha256": "01bcc3841eec7439cd9fa84a75027b6d28258af3cd512fda3f7d2d112062db29"
+  }
+}

@@ -1,0 +1,103 @@
+{
+  "contentType": "application/vnd.gorules.decision",
+  "nodes": [
+    {
+      "id": "in",
+      "type": "inputNode",
+      "name": "features",
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "table",
+      "type": "decisionTableNode",
+      "name": "R8",
+      "position": {
+        "x": 300,
+        "y": 0
+      },
+      "content": {
+        "hitPolicy": "first",
+        "inputs": [
+          {
+            "id": "late_days",
+            "name": "late_days",
+            "field": "late_days"
+          }
+        ],
+        "outputs": [
+          {
+            "id": "fire",
+            "name": "fire",
+            "field": "fire"
+          },
+          {
+            "id": "severity",
+            "name": "severity",
+            "field": "severity"
+          },
+          {
+            "id": "reason",
+            "name": "reason",
+            "field": "reason"
+          }
+        ],
+        "rules": [
+          {
+            "_id": "r1",
+            "late_days": "<= 0",
+            "fire": "false",
+            "severity": "\"NONE\"",
+            "reason": "\"ON_TIME\""
+          },
+          {
+            "_id": "r2",
+            "late_days": ">= 30",
+            "fire": "true",
+            "severity": "\"HIGH\"",
+            "reason": "\"PAID_LATE\""
+          },
+          {
+            "_id": "r3",
+            "late_days": ">= 7",
+            "fire": "true",
+            "severity": "\"MEDIUM\"",
+            "reason": "\"PAID_LATE\""
+          },
+          {
+            "_id": "r4",
+            "late_days": "",
+            "fire": "true",
+            "severity": "\"LOW\"",
+            "reason": "\"PAID_LATE\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "out",
+      "type": "outputNode",
+      "name": "decision",
+      "position": {
+        "x": 600,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "sourceId": "in",
+      "targetId": "table",
+      "type": "edge"
+    },
+    {
+      "id": "e2",
+      "sourceId": "table",
+      "targetId": "out",
+      "type": "edge"
+    }
+  ]
+}

@@ -47,6 +47,65 @@ _DEAD_LETTERS_SQL = (
 )
 
 
+# Typed stg tables (Phase 3). Read only when the table exists and has rows. The table names are
+# constants in this module, never data; every value travels as a parameter.
+_QUALITIES = ("OK", "PRE_2018", "FUTURE", "TIED")
+_EXISTS_SQL = "SELECT to_regclass(%s) IS NOT NULL"
+_HAS_ROWS_SQL = {
+    "bpi_event": "SELECT EXISTS (SELECT 1 FROM stg.bpi_event)",
+    "sim_event": "SELECT EXISTS (SELECT 1 FROM stg.sim_event)",
+}
+_QUALITY_SQL = {
+    "bpi_event": "SELECT ts_quality, count(*) FROM stg.bpi_event GROUP BY ts_quality "
+    "ORDER BY ts_quality",
+    "sim_event": "SELECT ts_quality, count(*) FROM stg.sim_event GROUP BY ts_quality "
+    "ORDER BY ts_quality",
+}
+_TIES_SQL = {
+    "bpi_event": "SELECT count(DISTINCT tie_group) FROM stg.bpi_event",
+    "sim_event": "SELECT count(DISTINCT tie_group) FROM stg.sim_event",
+}
+_SAMPLE_SQL = {
+    "bpi_event": "SELECT event_id, activity, ts_raw FROM stg.bpi_event "
+    "WHERE ts_quality = 'PRE_2018' ORDER BY occurred_at, event_id LIMIT 20",
+    "sim_event": "SELECT event_id, event_type, ts_raw FROM stg.sim_event "
+    "WHERE ts_quality = 'PRE_2018' ORDER BY occurred_at, event_id LIMIT 20",
+}
+_TYPED_TABLES = ("bpi_event", "sim_event")
+# Object types of the simulated log whose id is reused: an id used by more than one event.
+_REUSE_TYPES = (
+    ("Invoice", "Receive Invoice"),
+    ("Goods Receipt", "Receive Goods"),
+    ("Payment", "Make Payment"),
+    ("Purchase Order", "Create PO%"),
+)
+_REUSE_SQL = (
+    "SELECT count(*) FROM (SELECT x.object_id FROM stg.sim_e2o AS x "
+    "JOIN stg.sim_object AS o ON o.object_id = x.object_id "
+    "JOIN stg.sim_event AS e ON e.event_id = x.event_id "
+    "WHERE o.object_type = %s AND e.event_type LIKE %s "
+    "GROUP BY x.object_id HAVING count(DISTINCT x.event_id) > 1) AS reused"
+)
+
+
+@dataclass(frozen=True)
+class TsSummary:
+    """ts_quality counts of one typed event table, its tie groups, and PRE_2018 samples."""
+
+    table: str
+    per_quality: tuple[tuple[str, int], ...]
+    tie_groups: int
+    pre_2018_samples: tuple[tuple[str, str, str], ...]
+
+
+@dataclass(frozen=True)
+class ReuseSummary:
+    """How many ids of one object type (simulated log) are used by more than one event."""
+
+    object_type: str
+    ids_reused: int
+
+
 @dataclass(frozen=True)
 class ManifestRow:
     """One stored version (raw.manifest), with how many ACL rows it carries."""
@@ -70,6 +129,8 @@ class DeadLetterCount:
 class DqInput:
     manifests: tuple[ManifestRow, ...]
     dead_letters: tuple[DeadLetterCount, ...]
+    ts_summaries: tuple[TsSummary, ...] = ()
+    reuse: tuple[ReuseSummary, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -119,6 +180,8 @@ class DqReport:
     date_flags: tuple[DateFlag, ...]
     dead_letters: tuple[DeadLetterCount, ...]
     tie_flags: tuple[TieFlag, ...] = ()
+    ts_summaries: tuple[TsSummary, ...] = ()
+    reuse: tuple[ReuseSummary, ...] = ()
 
 
 def _label(row: ManifestRow) -> str:
@@ -275,13 +338,21 @@ def build_report(data: DqInput) -> DqReport:
         date_flags=flags,
         dead_letters=tuple(sorted(data.dead_letters, key=lambda letter: letter.connector)),
         tie_flags=ties,
+        ts_summaries=data.ts_summaries,
+        reuse=data.reuse,
     )
+
+
+def _ts_line(summary: TsSummary) -> str:
+    counts = dict(summary.per_quality)
+    parts = ", ".join(f"{quality} {counts.get(quality, 0)}" for quality in _QUALITIES)
+    return f"Event timestamps ({summary.table}): {parts}, tie groups {summary.tie_groups}"
 
 
 def headline(report: DqReport) -> list[str]:
     versions = sum(source.versions for source in report.sources)
     dead = sum(letter.count for letter in report.dead_letters)
-    return [
+    lines = [
         f"Versions: {versions} across {len(report.sources)} sources",
         f"Exact duplicate groups: {len(report.exact_groups)}",
         f"Near-duplicate links: {len(report.near_links)}",
@@ -290,6 +361,11 @@ def headline(report: DqReport) -> list[str]:
         f"Tied timestamp groups: {len(report.tie_flags)}",
         f"Dead letters: {dead}",
     ]
+    lines += [_ts_line(summary) for summary in report.ts_summaries]
+    lines += [
+        f"Simulated log reused IDs ({item.object_type}): {item.ids_reused}" for item in report.reuse
+    ]
+    return lines
 
 
 def _table(headers: Sequence[str], rows: Sequence[Sequence[object]], empty: str) -> str:
@@ -339,6 +415,38 @@ def render_html(report: DqReport, generated: str) -> str:
         "No dead letters.",
     )
     not_checked = "".join(f"<li>{html.escape(item)}</li>" for item in NOT_CHECKED)
+    typed: list[str] = []
+    if report.ts_summaries:
+        typed += ["<h2>Event timestamps (typed stg)</h2>"]
+        typed += [
+            _table(
+                ["Table", "ts_quality", "Events"],
+                [[s.table, q, n] for s in report.ts_summaries for q, n in s.per_quality],
+                "No typed events.",
+            ),
+            *(
+                f"<p class='meta'>{html.escape(s.table)} tie groups: {s.tie_groups}</p>"
+                for s in report.ts_summaries
+            ),
+            _table(
+                ["Table", "Event", "Activity", "Timestamp as written"],
+                [
+                    [s.table, event, activity, stamp]
+                    for s in report.ts_summaries
+                    for event, activity, stamp in s.pre_2018_samples
+                ],
+                "No events before 2018.",
+            ),
+        ]
+    if report.reuse:
+        typed += ["<h2>Simulated log: reused IDs</h2>"]
+        typed += [
+            _table(
+                ["Object type", "IDs used by more than one event"],
+                [[item.object_type, item.ids_reused] for item in report.reuse],
+                "No reused IDs.",
+            )
+        ]
     parts = [
         "<!DOCTYPE html>",
         "<html lang='en'>",
@@ -366,6 +474,7 @@ def render_html(report: DqReport, generated: str) -> str:
         ties,
         "<h2>Dead letters</h2>",
         dead,
+        *typed,
         "<h2>Not checked in this build</h2>",
         f"<ul>{not_checked}</ul>",
         "</body>",
@@ -404,4 +513,46 @@ def load_input(db: SqlExecutor) -> DqInput:
         DeadLetterCount(connector=_text(row[0]), count=_int(row[1]))
         for row in db.execute(_DEAD_LETTERS_SQL, ())
     )
-    return DqInput(manifests=manifests, dead_letters=dead)
+    summaries = tuple(
+        found
+        for found in (_typed_summary(db, table) for table in _TYPED_TABLES)
+        if found is not None
+    )
+    # The reuse counts describe the simulated log only, so they need its typed rows.
+    reuse = _reuse_summaries(db) if any(s.table == "sim_event" for s in summaries) else ()
+    return DqInput(manifests=manifests, dead_letters=dead, ts_summaries=summaries, reuse=reuse)
+
+
+def _flag(db: SqlExecutor, sql: str, params: Sequence[object] = ()) -> bool:
+    """True only for a boolean True in the first cell. Anything else counts as no."""
+    rows = list(db.execute(sql, params))
+    return bool(rows) and rows[0][0] is True
+
+
+def _typed_summary(db: SqlExecutor, table: str) -> TsSummary | None:
+    """The ts_quality summary of a typed stg table, or None when the table is missing or empty."""
+    if not _flag(db, _EXISTS_SQL, (f"stg.{table}",)) or not _flag(db, _HAS_ROWS_SQL[table]):
+        return None
+    per_quality = tuple(
+        (_text(row[0]), _int(row[1])) for row in db.execute(_QUALITY_SQL[table], ())
+    )
+    ties = list(db.execute(_TIES_SQL[table], ()))
+    samples = tuple(
+        (_text(row[0]), _text(row[1]), _text(row[2])) for row in db.execute(_SAMPLE_SQL[table], ())
+    )
+    return TsSummary(
+        table=table,
+        per_quality=per_quality,
+        tie_groups=_int(ties[0][0]) if ties else 0,
+        pre_2018_samples=samples,
+    )
+
+
+def _reuse_summaries(db: SqlExecutor) -> tuple[ReuseSummary, ...]:
+    summaries: list[ReuseSummary] = []
+    for object_type, pattern in _REUSE_TYPES:
+        rows = list(db.execute(_REUSE_SQL, (object_type, pattern)))
+        summaries.append(
+            ReuseSummary(object_type=object_type, ids_reused=_int(rows[0][0]) if rows else 0)
+        )
+    return tuple(summaries)

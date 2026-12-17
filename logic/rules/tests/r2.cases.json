@@ -1,0 +1,122 @@
+[
+  {
+    "name": "clearing not visible",
+    "input": {
+      "clear_visible": false,
+      "flow_type": "THREE_WAY_INV_AFTER_GR",
+      "is_service": false,
+      "clear_before_gr": true,
+      "value_cents": 1
+    },
+    "expected": {
+      "fire": false,
+      "severity": "NONE",
+      "reason": "NO_CLEARING"
+    }
+  },
+  {
+    "name": "consignment skipped",
+    "input": {
+      "clear_visible": true,
+      "flow_type": "CONSIGNMENT",
+      "is_service": false,
+      "clear_before_gr": true,
+      "value_cents": 1
+    },
+    "expected": {
+      "fire": false,
+      "severity": "NONE",
+      "reason": "SKIPPED_FLOW"
+    }
+  },
+  {
+    "name": "two-way skipped",
+    "input": {
+      "clear_visible": true,
+      "flow_type": "TWO_WAY",
+      "is_service": false,
+      "clear_before_gr": true,
+      "value_cents": 1
+    },
+    "expected": {
+      "fire": false,
+      "severity": "NONE",
+      "reason": "SKIPPED_FLOW"
+    }
+  },
+  {
+    "name": "service item",
+    "input": {
+      "clear_visible": true,
+      "flow_type": "THREE_WAY_INV_AFTER_GR",
+      "is_service": true,
+      "clear_before_gr": true,
+      "value_cents": 1
+    },
+    "expected": {
+      "fire": false,
+      "severity": "NONE",
+      "reason": "SERVICE_ITEM"
+    }
+  },
+  {
+    "name": "receipt first",
+    "input": {
+      "clear_visible": true,
+      "flow_type": "THREE_WAY_INV_AFTER_GR",
+      "is_service": false,
+      "clear_before_gr": false,
+      "value_cents": 1
+    },
+    "expected": {
+      "fire": false,
+      "severity": "NONE",
+      "reason": "RECEIPT_FIRST"
+    }
+  },
+  {
+    "name": "99999 cents paid early",
+    "input": {
+      "clear_visible": true,
+      "flow_type": "THREE_WAY_INV_AFTER_GR",
+      "is_service": false,
+      "clear_before_gr": true,
+      "value_cents": 99999
+    },
+    "expected": {
+      "fire": true,
+      "severity": "LOW",
+      "reason": "PAID_BEFORE_GR"
+    }
+  },
+  {
+    "name": "100000 cents paid early",
+    "input": {
+      "clear_visible": true,
+      "flow_type": "THREE_WAY_INV_AFTER_GR",
+      "is_service": false,
+      "clear_before_gr": true,
+      "value_cents": 100000
+    },
+    "expected": {
+      "fire": true,
+      "severity": "MEDIUM",
+      "reason": "PAID_BEFORE_GR"
+    }
+  },
+  {
+    "name": "1000000 cents paid early",
+    "input": {
+      "clear_visible": true,
+      "flow_type": "THREE_WAY_INV_AFTER_GR",
+      "is_service": false,
+      "clear_before_gr": true,
+      "value_cents": 1000000
+    },
+    "expected": {
+      "fire": true,
+      "severity": "HIGH",
+      "reason": "PAID_BEFORE_GR"
+    }
+  }
+]

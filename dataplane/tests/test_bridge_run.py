@@ -7,13 +7,16 @@ fake's state). The live run is in tests/smoke/test_openfoundry_bridge_live.py.
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import random
+import tempfile
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -109,6 +112,21 @@ class Outcome:
     err: str
 
 
+SLICE_DIR = Path(tempfile.mkdtemp(prefix="bridge-slice-"))
+SLICE_FILE = SLICE_DIR / "sample.jsonl"
+SLICE_FILE.write_text('{"po": "po.fixture.000001"}\n', encoding="utf-8")
+(SLICE_DIR / "sample.sha256").write_text(
+    f"{hashlib.sha256(SLICE_FILE.read_bytes()).hexdigest()}  sample.jsonl\n", encoding="utf-8"
+)
+
+
+def _with_slice(args: tuple[str, ...]) -> tuple[str, ...]:
+    """The runs of this file read a valid one-order slice unless the test names its own flag."""
+    if "--slice" in args or "--no-slice" in args:
+        return args
+    return ("--slice", str(SLICE_FILE), *args)
+
+
 def cli(
     rig: Rig,
     *args: str,
@@ -117,7 +135,7 @@ def cli(
 ) -> Outcome:
     out, err = io.StringIO(), io.StringIO()
     code = main(
-        list(args),
+        list(_with_slice(args)),
         env=ENV if env is None else env,
         out=out,
         err=err,
@@ -525,17 +543,18 @@ def test_u28_a_batch_size_of_1001_exits_2(rig: Rig) -> None:
 # --- U29-U30: deletes and soft deletes -------------------------------------------------------
 
 
-def test_u29_a_row_deleted_from_ont_loses_its_tuple_and_is_reported(rig: Rig) -> None:
+def test_u29_a_row_deleted_from_ont_is_soft_deleted_and_loses_its_tuple(rig: Rig) -> None:
+    # Phase 3 (spec 6.2): the delete phase removes the open-foundry row, so the run is clean.
     assert cli(rig).code == OK
     victim = first_id(rig, "invoice")
     rig.ont.delete("invoice", victim)
     assert tuple_key("invoice", victim) in rig.openfga.tuples
     result = cli(rig)
-    assert result.code == NOT_CLEAN
+    assert result.code == OK
+    assert "bridge deletes: objects=1 " in result.out
     assert "tuples: written=0 deleted=1" in result.out
     assert tuple_key("invoice", victim) not in rig.openfga.tuples
-    assert "reconcile: not clean" in result.out
-    assert "Invoice" in result.out and "orphaned=1" in result.out
+    assert rig.api.objects[("Invoice", victim)]["__deleted"] is True
 
 
 def test_u30_a_soft_deleted_object_is_revived_by_the_next_run(rig: Rig) -> None:

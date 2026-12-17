@@ -1,0 +1,457 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!-- Hand-written fixture for ct_loader.sim_p2p (Phase 3, task 3.5). Same layout as data/raw/ocel_sim/02_p2p.xml.
+     Expected figures are asserted in loader/tests/test_sim_p2p.py and tests/smoke/test_sim_p2p_live.py.
+     Three orders: PO1 (two invoices, OK), PO2 (created twice, two suppliers, OK), PO3 (reuses Invoice1, HOLD).
+     Supplier1 is the earliest sender for PO2. Invoice1 is the reused invoice number. -->
+<log>
+  <object-types>
+    <object-type name="Goods Receipt">
+      <attributes>
+        <attribute name="receipt_date" type="date"/>
+        <attribute name="condition" type="string"/>
+      </attributes>
+    </object-type>
+    <object-type name="Invoice">
+      <attributes>
+        <attribute name="invoice_number" type="string"/>
+        <attribute name="amount" type="float"/>
+        <attribute name="due_date" type="date"/>
+      </attributes>
+    </object-type>
+    <object-type name="Payment">
+      <attributes>
+        <attribute name="amount" type="float"/>
+        <attribute name="payment_method" type="string"/>
+        <attribute name="payment_date" type="date"/>
+      </attributes>
+    </object-type>
+    <object-type name="Purchase Order">
+      <attributes>
+        <attribute name="order_date" type="date"/>
+        <attribute name="total_amount" type="float"/>
+        <attribute name="status" type="string"/>
+      </attributes>
+    </object-type>
+    <object-type name="Purchase Requisition">
+      <attributes>
+        <attribute name="total_amount" type="float"/>
+        <attribute name="priority" type="string"/>
+        <attribute name="department" type="string"/>
+      </attributes>
+    </object-type>
+    <object-type name="Supplier">
+      <attributes>
+        <attribute name="supplier_name" type="string"/>
+        <attribute name="supplier_rating" type="string"/>
+        <attribute name="terms" type="string"/>
+      </attributes>
+    </object-type>
+  </object-types>
+  <event-types>
+    <event-type name="Approve PO">
+      <attributes>
+        <attribute name="user" type="string"/>
+        <attribute name="cost_center" type="string"/>
+      </attributes>
+    </event-type>
+    <event-type name="Approve PR">
+      <attributes>
+        <attribute name="user" type="string"/>
+        <attribute name="cost_center" type="string"/>
+      </attributes>
+    </event-type>
+    <event-type name="Create PO">
+      <attributes>
+        <attribute name="user" type="string"/>
+        <attribute name="cost_center" type="string"/>
+      </attributes>
+    </event-type>
+    <event-type name="Create PO (Batch)">
+      <attributes>
+        <attribute name="user" type="string"/>
+        <attribute name="cost_center" type="string"/>
+      </attributes>
+    </event-type>
+    <event-type name="Create PR">
+      <attributes>
+        <attribute name="user" type="string"/>
+        <attribute name="cost_center" type="string"/>
+      </attributes>
+    </event-type>
+    <event-type name="Make Payment">
+      <attributes>
+        <attribute name="user" type="string"/>
+      </attributes>
+    </event-type>
+    <event-type name="Receive Goods">
+      <attributes>
+        <attribute name="user" type="string"/>
+        <attribute name="location" type="string"/>
+      </attributes>
+    </event-type>
+    <event-type name="Receive Invoice">
+      <attributes>
+        <attribute name="user" type="string"/>
+      </attributes>
+    </event-type>
+    <event-type name="Send PO to Supplier">
+      <attributes>
+        <attribute name="user" type="string"/>
+        <attribute name="cost_center" type="string"/>
+      </attributes>
+    </event-type>
+    <event-type name="Three-way Match - Mismatch Found">
+      <attributes>
+        <attribute name="user" type="string"/>
+      </attributes>
+    </event-type>
+    <event-type name="Three-way Match - Successful">
+      <attributes>
+        <attribute name="user" type="string"/>
+      </attributes>
+    </event-type>
+  </event-types>
+  <objects>
+    <object id="PR1" type="Purchase Requisition">
+      <attributes>
+        <attribute name="total_amount" time="1970-01-01T00:00:00Z">1000.00</attribute>
+        <attribute name="priority" time="1970-01-01T00:00:00Z">High</attribute>
+        <attribute name="department" time="1970-01-01T00:00:00Z">Operations</attribute>
+      </attributes>
+    </object>
+    <object id="PR2" type="Purchase Requisition">
+      <attributes>
+        <attribute name="total_amount" time="1970-01-01T00:00:00Z">700.00</attribute>
+        <attribute name="priority" time="1970-01-01T00:00:00Z">Low</attribute>
+        <attribute name="department" time="1970-01-01T00:00:00Z">IT</attribute>
+      </attributes>
+    </object>
+    <object id="PO1" type="Purchase Order">
+      <attributes>
+        <attribute name="order_date" time="1970-01-01T00:00:00Z">2024-09-02 09:00:00.000000</attribute>
+        <attribute name="total_amount" time="1970-01-01T00:00:00Z">1000.00</attribute>
+        <attribute name="status" time="1970-01-01T00:00:00Z">Created</attribute>
+      </attributes>
+    </object>
+    <object id="PO2" type="Purchase Order">
+      <attributes>
+        <attribute name="order_date" time="1970-01-01T00:00:00Z">2024-09-02 09:30:00.000000</attribute>
+        <attribute name="total_amount" time="1970-01-01T00:00:00Z">700.00</attribute>
+        <attribute name="status" time="1970-01-01T00:00:00Z">Created</attribute>
+      </attributes>
+    </object>
+    <object id="PO3" type="Purchase Order">
+      <attributes>
+        <attribute name="order_date" time="1970-01-01T00:00:00Z">2024-09-02 10:10:00.000000</attribute>
+        <attribute name="total_amount" time="1970-01-01T00:00:00Z">300.00</attribute>
+        <attribute name="status" time="1970-01-01T00:00:00Z">Created</attribute>
+      </attributes>
+    </object>
+    <object id="GRN1" type="Goods Receipt">
+      <attributes>
+        <attribute name="receipt_date" time="1970-01-01T00:00:00Z">2024-09-03 10:00:00.000000</attribute>
+        <attribute name="condition" time="1970-01-01T00:00:00Z">Good</attribute>
+      </attributes>
+    </object>
+    <object id="GRN2" type="Goods Receipt">
+      <attributes>
+        <attribute name="receipt_date" time="1970-01-01T00:00:00Z">2024-09-03 11:00:00.000000</attribute>
+        <attribute name="condition" time="1970-01-01T00:00:00Z">Good</attribute>
+      </attributes>
+    </object>
+    <object id="GRN3" type="Goods Receipt">
+      <attributes>
+        <attribute name="receipt_date" time="1970-01-01T00:00:00Z">2024-09-05 10:00:00.000000</attribute>
+        <attribute name="condition" time="1970-01-01T00:00:00Z">Damaged</attribute>
+      </attributes>
+    </object>
+    <object id="Invoice1" type="Invoice">
+      <attributes>
+        <attribute name="invoice_number" time="1970-01-01T00:00:00Z">Invoice1</attribute>
+        <attribute name="amount" time="1970-01-01T00:00:00Z">400.00</attribute>
+        <attribute name="due_date" time="1970-01-01T00:00:00Z">2024-10-04 00:00:00.000000</attribute>
+      </attributes>
+    </object>
+    <object id="Invoice2" type="Invoice">
+      <attributes>
+        <attribute name="invoice_number" time="1970-01-01T00:00:00Z">Invoice2</attribute>
+        <attribute name="amount" time="1970-01-01T00:00:00Z">700.00</attribute>
+        <attribute name="due_date" time="1970-01-01T00:00:00Z">2024-10-05 00:00:00.000000</attribute>
+      </attributes>
+    </object>
+    <object id="Invoice4" type="Invoice">
+      <attributes>
+        <attribute name="invoice_number" time="1970-01-01T00:00:00Z">Invoice4</attribute>
+        <attribute name="amount" time="1970-01-01T00:00:00Z">600.00</attribute>
+        <attribute name="due_date" time="1970-01-01T00:00:00Z">2024-10-06 00:00:00.000000</attribute>
+      </attributes>
+    </object>
+    <object id="Payment1" type="Payment">
+      <attributes>
+        <attribute name="amount" time="1970-01-01T00:00:00Z">400.00</attribute>
+        <attribute name="payment_method" time="1970-01-01T00:00:00Z">ACH</attribute>
+        <attribute name="payment_date" time="1970-01-01T00:00:00Z">2024-09-10 10:00:00.000000</attribute>
+      </attributes>
+    </object>
+    <object id="Payment2" type="Payment">
+      <attributes>
+        <attribute name="amount" time="1970-01-01T00:00:00Z">700.00</attribute>
+        <attribute name="payment_method" time="1970-01-01T00:00:00Z">Bank Transfer</attribute>
+        <attribute name="payment_date" time="1970-01-01T00:00:00Z">2024-09-08 10:00:00.000000</attribute>
+      </attributes>
+    </object>
+    <object id="Payment3" type="Payment">
+      <attributes>
+        <attribute name="amount" time="1970-01-01T00:00:00Z">600.00</attribute>
+        <attribute name="payment_method" time="1970-01-01T00:00:00Z">ACH</attribute>
+        <attribute name="payment_date" time="1970-01-01T00:00:00Z">2024-09-09 10:00:00.000000</attribute>
+      </attributes>
+    </object>
+    <object id="Supplier1" type="Supplier">
+      <attributes>
+        <attribute name="supplier_name" time="1970-01-01T00:00:00Z">Alpha Ltd</attribute>
+        <attribute name="supplier_rating" time="1970-01-01T00:00:00Z">A</attribute>
+        <attribute name="terms" time="1970-01-01T00:00:00Z">Net 30</attribute>
+      </attributes>
+    </object>
+    <object id="Supplier2" type="Supplier">
+      <attributes>
+        <attribute name="supplier_name" time="1970-01-01T00:00:00Z">Beta GmbH</attribute>
+        <attribute name="supplier_rating" time="1970-01-01T00:00:00Z">B</attribute>
+        <attribute name="terms" time="1970-01-01T00:00:00Z">Net 45</attribute>
+      </attributes>
+    </object>
+  </objects>
+  <events>
+    <event id="E1" type="Create PR" time="2024-09-02T08:00:00.000000">
+      <attributes>
+        <attribute name="user">User1</attribute>
+        <attribute name="cost_center">CC1</attribute>
+      </attributes>
+      <objects>
+        <relationship object-id="PR1" qualifier="None"/>
+      </objects>
+    </event>
+    <event id="E2" type="Approve PR" time="2024-09-02T08:30:00.000000">
+      <attributes>
+        <attribute name="user">Manager1</attribute>
+        <attribute name="cost_center">CC2</attribute>
+      </attributes>
+      <objects>
+        <relationship object-id="PR1" qualifier="None"/>
+      </objects>
+    </event>
+    <event id="E3" type="Create PR" time="2024-09-02T08:40:00.000000">
+      <attributes>
+        <attribute name="user">User1</attribute>
+        <attribute name="cost_center">CC1</attribute>
+      </attributes>
+      <objects>
+        <relationship object-id="PR2" qualifier="None"/>
+      </objects>
+    </event>
+    <event id="E4" type="Create PO" time="2024-09-02T09:00:00.000000">
+      <attributes>
+        <attribute name="user">User2</attribute>
+        <attribute name="cost_center">CC3</attribute>
+      </attributes>
+      <objects>
+        <relationship object-id="PR1" qualifier="None"/>
+        <relationship object-id="PO1" qualifier="None"/>
+      </objects>
+    </event>
+    <event id="E5" type="Approve PO" time="2024-09-02T09:10:00.000000">
+      <attributes>
+        <attribute name="user">Manager1</attribute>
+        <attribute name="cost_center">CC2</attribute>
+      </attributes>
+      <objects>
+        <relationship object-id="PO1" qualifier="None"/>
+      </objects>
+    </event>
+    <event id="E6" type="Send PO to Supplier" time="2024-09-02T09:20:00.000000">
+      <attributes>
+        <attribute name="user">User3</attribute>
+        <attribute name="cost_center">CC4</attribute>
+      </attributes>
+      <objects>
+        <relationship object-id="PO1" qualifier="None"/>
+        <relationship object-id="Supplier1" qualifier="None"/>
+      </objects>
+    </event>
+    <event id="E7" type="Create PO" time="2024-09-02T09:30:00.000000">
+      <attributes>
+        <attribute name="user">User2</attribute>
+        <attribute name="cost_center">CC3</attribute>
+      </attributes>
+      <objects>
+        <relationship object-id="PR2" qualifier="None"/>
+        <relationship object-id="PO2" qualifier="None"/>
+      </objects>
+    </event>
+    <event id="E8" type="Create PO (Batch)" time="2024-09-02T09:40:00.000000">
+      <attributes>
+        <attribute name="user">User2</attribute>
+        <attribute name="cost_center">CC3</attribute>
+      </attributes>
+      <objects>
+        <relationship object-id="PO2" qualifier="None"/>
+      </objects>
+    </event>
+    <event id="E9" type="Send PO to Supplier" time="2024-09-02T09:50:00.000000">
+      <attributes>
+        <attribute name="user">User3</attribute>
+        <attribute name="cost_center">CC4</attribute>
+      </attributes>
+      <objects>
+        <relationship object-id="PO2" qualifier="None"/>
+        <relationship object-id="Supplier1" qualifier="None"/>
+      </objects>
+    </event>
+    <event id="E10" type="Send PO to Supplier" time="2024-09-02T10:00:00.000000">
+      <attributes>
+        <attribute name="user">User3</attribute>
+        <attribute name="cost_center">CC4</attribute>
+      </attributes>
+      <objects>
+        <relationship object-id="PO2" qualifier="None"/>
+        <relationship object-id="Supplier2" qualifier="None"/>
+      </objects>
+    </event>
+    <event id="E11" type="Create PO" time="2024-09-02T10:10:00.000000">
+      <attributes>
+        <attribute name="user">User2</attribute>
+        <attribute name="cost_center">CC3</attribute>
+      </attributes>
+      <objects>
+        <relationship object-id="PO3" qualifier="None"/>
+      </objects>
+    </event>
+    <event id="E12" type="Send PO to Supplier" time="2024-09-02T10:20:00.000000">
+      <attributes>
+        <attribute name="user">User3</attribute>
+        <attribute name="cost_center">CC4</attribute>
+      </attributes>
+      <objects>
+        <relationship object-id="PO3" qualifier="None"/>
+        <relationship object-id="Supplier2" qualifier="None"/>
+      </objects>
+    </event>
+    <event id="E13" type="Receive Goods" time="2024-09-03T10:00:00.000000">
+      <attributes>
+        <attribute name="user">Warehouse1</attribute>
+        <attribute name="location">Warehouse B</attribute>
+      </attributes>
+      <objects>
+        <relationship object-id="PO1" qualifier="None"/>
+        <relationship object-id="GRN1" qualifier="None"/>
+      </objects>
+    </event>
+    <event id="E14" type="Receive Goods" time="2024-09-03T11:00:00.000000">
+      <attributes>
+        <attribute name="user">Warehouse1</attribute>
+        <attribute name="location">Warehouse B</attribute>
+      </attributes>
+      <objects>
+        <relationship object-id="PO2" qualifier="None"/>
+        <relationship object-id="GRN2" qualifier="None"/>
+      </objects>
+    </event>
+    <event id="E15" type="Receive Invoice" time="2024-09-04T10:00:00.000000">
+      <attributes>
+        <attribute name="user">AP1</attribute>
+      </attributes>
+      <objects>
+        <relationship object-id="PO1" qualifier="None"/>
+        <relationship object-id="Invoice1" qualifier="None"/>
+      </objects>
+    </event>
+    <event id="E16" type="Receive Invoice" time="2024-09-04T11:00:00.000000">
+      <attributes>
+        <attribute name="user">AP1</attribute>
+      </attributes>
+      <objects>
+        <relationship object-id="PO1" qualifier="None"/>
+        <relationship object-id="Invoice4" qualifier="None"/>
+      </objects>
+    </event>
+    <event id="E17" type="Receive Invoice" time="2024-09-04T12:00:00.000000">
+      <attributes>
+        <attribute name="user">AP1</attribute>
+      </attributes>
+      <objects>
+        <relationship object-id="PO2" qualifier="None"/>
+        <relationship object-id="Invoice2" qualifier="None"/>
+      </objects>
+    </event>
+    <event id="E18" type="Three-way Match - Successful" time="2024-09-04T12:00:00.000000">
+      <attributes>
+        <attribute name="user">AP2</attribute>
+      </attributes>
+      <objects>
+        <relationship object-id="PO2" qualifier="None"/>
+        <relationship object-id="GRN2" qualifier="None"/>
+        <relationship object-id="Invoice2" qualifier="None"/>
+      </objects>
+    </event>
+    <event id="E19" type="Receive Goods" time="2024-09-05T10:00:00.000000">
+      <attributes>
+        <attribute name="user">Warehouse1</attribute>
+        <attribute name="location">Warehouse B</attribute>
+      </attributes>
+      <objects>
+        <relationship object-id="PO3" qualifier="None"/>
+        <relationship object-id="GRN3" qualifier="None"/>
+      </objects>
+    </event>
+    <event id="E20" type="Receive Invoice" time="2024-09-06T10:00:00.000000">
+      <attributes>
+        <attribute name="user">AP1</attribute>
+      </attributes>
+      <objects>
+        <relationship object-id="PO3" qualifier="None"/>
+        <relationship object-id="Invoice1" qualifier="None"/>
+      </objects>
+    </event>
+    <event id="E21" type="Three-way Match - Mismatch Found" time="2024-09-06T11:00:00.000000">
+      <attributes>
+        <attribute name="user">AP2</attribute>
+      </attributes>
+      <objects>
+        <relationship object-id="PO3" qualifier="None"/>
+        <relationship object-id="GRN3" qualifier="None"/>
+        <relationship object-id="Invoice1" qualifier="None"/>
+      </objects>
+    </event>
+    <event id="E22" type="Make Payment" time="2024-09-10T10:00:00.000000">
+      <attributes>
+        <attribute name="user">AP3</attribute>
+      </attributes>
+      <objects>
+        <relationship object-id="Invoice1" qualifier="None"/>
+        <relationship object-id="Supplier2" qualifier="None"/>
+        <relationship object-id="Payment1" qualifier="None"/>
+      </objects>
+    </event>
+    <event id="E23" type="Make Payment" time="2024-09-08T10:00:00.000000">
+      <attributes>
+        <attribute name="user">AP3</attribute>
+      </attributes>
+      <objects>
+        <relationship object-id="Invoice2" qualifier="None"/>
+        <relationship object-id="Supplier1" qualifier="None"/>
+        <relationship object-id="Payment2" qualifier="None"/>
+      </objects>
+    </event>
+    <event id="E24" type="Make Payment" time="2024-09-09T10:00:00.000000">
+      <attributes>
+        <attribute name="user">AP3</attribute>
+      </attributes>
+      <objects>
+        <relationship object-id="Invoice4" qualifier="None"/>
+        <relationship object-id="Supplier1" qualifier="None"/>
+        <relationship object-id="Payment3" qualifier="None"/>
+      </objects>
+    </event>
+  </events>
+</log>

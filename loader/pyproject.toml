@@ -2,7 +2,14 @@
 name = "ct-loader"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
-dependencies = []
+dependencies = [
+    "ct-dataplane",
+    "ijson>=3.6.0",
+    "psycopg[binary]>=3.2",
+]
+
+[tool.uv.sources]
+ct-dataplane = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

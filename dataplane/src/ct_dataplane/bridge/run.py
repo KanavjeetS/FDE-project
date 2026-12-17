@@ -20,14 +20,16 @@ import argparse
 import random
 import sys
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence, Set
 from contextlib import AbstractContextManager, contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Final, Protocol, TextIO
 
 import psycopg
 
 from ct_dataplane.bridge.batcher import (
+    DELETE_PHASE,
     LINK_PHASE,
     OBJECT_PHASE,
     ROUTE_MAX_OPS,
@@ -56,6 +58,8 @@ from ct_dataplane.bridge.mapping import (
     WRITE_BACK,
     LinkSpec,
     MappingError,
+    delete_link_op,
+    delete_object_op,
     hashed_names,
     hold_back_fields,
     link_op,
@@ -72,6 +76,14 @@ from ct_dataplane.bridge.reconcile import (
     TypeReport,
     reconcile,
 )
+from ct_dataplane.bridge.slice import (
+    DEFAULT_SLICE_PATH,
+    SHA_SUFFIX,
+    Slice,
+    SliceError,
+    load_slice,
+    within_slice,
+)
 from ct_dataplane.db import MissingAppLoginError, settings
 
 OK: Final[int] = 0
@@ -85,6 +97,9 @@ DEFAULT_BATCH: Final[int] = 1000
 NEVER_SHOWN: Final[frozenset[str]] = frozenset({"Employee", "Email"})
 HELD_KEYS_SHOWN: Final[int] = 20
 LINK_BY_NAME: Final[Mapping[str, LinkSpec]] = {spec.name: spec for spec in LINKS}
+# Mass-delete guard (task 3.16): a type that would lose more than half of its live rows, and more
+# than this many, needs --allow-mass-delete (once, for the fixture removal run).
+MASS_DELETE_MIN_ROWS: Final[int] = 100
 
 
 class BridgeFailure(Exception):
@@ -114,6 +129,7 @@ class BridgeConfig:
     of_password: str = field(repr=False)
     tenant: str
     batch_size: int
+    sample_slice: Slice | None = None  # None only with --no-slice (the whole ont)
 
 
 def _int(env: Mapping[str, str], name: str, default: int) -> int:
@@ -166,6 +182,7 @@ class Options:
     reconcile: bool = True
     ont_wins: bool = False
     show_keys: bool = False
+    allow_mass_delete: bool = False
 
 
 @dataclass(frozen=True)
@@ -186,7 +203,7 @@ class _Opener(Protocol):
 
 @contextmanager
 def _open_real(cfg: BridgeConfig) -> Iterator[Deps]:
-    with OntReader.open(cfg.env) as reader:
+    with OntReader.open(cfg.env, slice=cfg.sample_slice) as reader:
         of = PgOfRows.connect(
             host=cfg.of_host,
             port=cfg.of_port,
@@ -214,6 +231,10 @@ class Totals:
     minted: int = 0
     failed: int = 0
     sent_ops: int = 0
+    deleted_objects: int = 0
+    deleted_links: int = 0
+    cascaded: int = 0
+    replaced: int = 0
 
 
 def describe_issue(
@@ -273,7 +294,7 @@ def _post(
     show_keys: bool,
     err: TextIO,
     *,
-    objects: bool,
+    phase: str,
 ) -> None:
     try:
         result = client.post(batch)
@@ -281,17 +302,59 @@ def _post(
         for line in describe_refusal(batch, refused, show_keys):
             err.write(line + "\n")
         raise BridgeFailure(REFUSED, "stopped: the refused batch wrote nothing") from None
-    if objects:
+    if phase == OBJECT_PHASE:
         totals.created += result.objects.created
         totals.updated += result.objects.updated
         totals.unchanged += result.objects.unchanged
-    else:
+    elif phase == LINK_PHASE:
         totals.link_created += result.links.created
         totals.link_updated += result.links.updated
         totals.link_unchanged += result.links.unchanged
+        totals.replaced += result.links.replaced
+    else:
+        totals.deleted_objects += result.objects.deleted
+        totals.deleted_links += result.links.deleted
+        totals.cascaded += result.links.cascaded
+        totals.replaced += result.links.replaced
     totals.minted += result.tuples_minted
     totals.failed += result.tuples_failed
     totals.sent_ops += len(batch.ops)
+
+
+def plan_link_deletes(
+    link_name: str,
+    live: set[tuple[str, str]],
+    sent: set[tuple[str, str]],
+    from_ids: Set[str],
+) -> list[dict[str, object]]:
+    """The deleteLink operations of one link type: live pairs that ont no longer has, whose source
+    object stays in the slice (a deleted source takes its links with it, so none is sent for it)."""
+    spec = LINK_BY_NAME[link_name]
+    stale = sorted(pair for pair in live - sent if pair[0] in from_ids)
+    return [delete_link_op(spec, source, target) for source, target in stale]
+
+
+def plan_object_deletes(
+    type_name: str,
+    live_rows: Mapping[str, Mapping[str, object]],
+    slice_ids: Set[str],
+    *,
+    allow_mass: bool,
+) -> list[str]:
+    """The ids of the live open-foundry rows of one type that are not in the slice, sorted.
+
+    The mass-delete guard (spec 6.2): more than half of the live rows, and more than
+    MASS_DELETE_MIN_ROWS, is refused unless allow_mass is set. Soft-deleted rows are not live.
+    """
+    live = {key for key, row in live_rows.items() if row.get("deleted") is not True}
+    stale = sorted(live - set(slice_ids))
+    if len(stale) > MASS_DELETE_MIN_ROWS and 2 * len(stale) > len(live) and not allow_mass:
+        raise BridgeFailure(
+            USAGE,
+            f"{type_name}: {len(stale)} of {len(live)} live rows are not in the slice; "
+            "rerun with --allow-mass-delete if the deletion is intended",
+        )
+    return stale
 
 
 def _seconds(start: float, now: float) -> float:
@@ -307,6 +370,9 @@ def run_bridge(cfg: BridgeConfig, opts: Options, deps: Deps, out: TextIO, err: T
     held: list[tuple[str, str]] = []
     seen_orgs: set[str] = set()
     desired: set[TupleKey] = set()
+    slice_ids: dict[str, set[str]] = {}  # the ids of every row the reader gave, by type
+    ont_pairs: dict[str, set[tuple[str, str]]] = {}  # the (from, to) pairs sent, by link type
+    outside_slice = 0
     fga = OrgTupleSync(
         cfg.openfga_url, cfg.store_id, deps.transport, rng=deps.rng, sleep=deps.sleep
     )
@@ -327,6 +393,7 @@ def run_bridge(cfg: BridgeConfig, opts: Options, deps: Deps, out: TextIO, err: T
                 pre[type_name] = deps.of.objects(type_name, hashed_names(type_name))
             for row in deps.reader.objects(table):
                 key = str(row["id"])
+                slice_ids.setdefault(type_name, set()).add(key)
                 op = object_op(type_name, row)  # exit 4 on an integrity problem
                 if type_name != "Organization":
                     org = str(row["org_id"])
@@ -346,23 +413,59 @@ def run_bridge(cfg: BridgeConfig, opts: Options, deps: Deps, out: TextIO, err: T
                     continue
                 closed = batcher.add(op)
                 if closed is not None:
-                    _post(client, closed, totals, opts.show_keys, err, objects=True)
+                    _post(client, closed, totals, opts.show_keys, err, phase=OBJECT_PHASE)
         last = batcher.flush()
         if last is not None:
-            _post(client, last, totals, opts.show_keys, err, objects=True)
+            _post(client, last, totals, opts.show_keys, err, phase=OBJECT_PHASE)
         timings["objects"] = _seconds(mark, time.monotonic())
 
         mark = time.monotonic()
         links = Batcher(run_id, LINK_PHASE, max_ops=cfg.batch_size)
         for spec in LINKS:
-            for from_id, to_id in deps.reader.links(spec.table, spec.column):
+            # A target outside the slice is dropped and counted (expected 0, spec 6.1).
+            kept, dropped = within_slice(
+                deps.reader.links(spec.table, spec.column), slice_ids.get(spec.to_type, set())
+            )
+            outside_slice += dropped
+            ont_pairs[spec.name] = set(kept)
+            for from_id, to_id in kept:
                 closed = links.add(link_op(spec, from_id, to_id))
                 if closed is not None:
-                    _post(client, closed, totals, opts.show_keys, err, objects=False)
+                    _post(client, closed, totals, opts.show_keys, err, phase=LINK_PHASE)
         last = links.flush()
         if last is not None:
-            _post(client, last, totals, opts.show_keys, err, objects=False)
+            _post(client, last, totals, opts.show_keys, err, phase=LINK_PHASE)
         timings["links"] = _seconds(mark, time.monotonic())
+
+        mark = time.monotonic()
+        # The delete phase (spec 6.2): every plan is made before the first delete is sent, so a
+        # refused mass delete (exit 2) sends none. A deleted object cascades its own links.
+        planned: list[dict[str, object]] = []
+        for spec in LINKS:
+            planned += plan_link_deletes(
+                spec.name,
+                deps.of.pairs(spec.name),
+                ont_pairs.get(spec.name, set()),
+                slice_ids.get(spec.from_type, set()),
+            )
+        for table in BRIDGED_OBJECT_TABLES:
+            type_name = pascal_case(table)
+            stale = plan_object_deletes(
+                type_name,
+                deps.of.objects(type_name, ()),
+                slice_ids.get(type_name, set()),
+                allow_mass=opts.allow_mass_delete,
+            )
+            planned += [delete_object_op(type_name, key) for key in stale]
+        deletes = Batcher(run_id, DELETE_PHASE, max_ops=cfg.batch_size)
+        for op in planned:
+            closed = deletes.add(op)
+            if closed is not None:
+                _post(client, closed, totals, opts.show_keys, err, phase=DELETE_PHASE)
+        last = deletes.flush()
+        if last is not None:
+            _post(client, last, totals, opts.show_keys, err, phase=DELETE_PHASE)
+        timings["deletes"] = _seconds(mark, time.monotonic())
 
         mark = time.monotonic()
         orgs = set(deps.reader.organizations()) | seen_orgs
@@ -377,6 +480,10 @@ def run_bridge(cfg: BridgeConfig, opts: Options, deps: Deps, out: TextIO, err: T
         out.write(
             f"bridge links: created={totals.link_created} updated={totals.link_updated} "
             f"unchanged={totals.link_unchanged}\n"
+        )
+        out.write(
+            f"bridge deletes: objects={totals.deleted_objects} links={totals.deleted_links} "
+            f"cascaded={totals.cascaded} replaced={totals.replaced} outside_slice={outside_slice}\n"
         )
         out.write(
             f"bridge tuples: written={totals.tuples_written} deleted={totals.tuples_deleted}\n"
@@ -494,7 +601,28 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="print keys of refused operations (not Employee/Email)",
     )
+    parser.add_argument(
+        "--slice",
+        type=Path,
+        default=DEFAULT_SLICE_PATH,
+        help="the sample file that defines the slice (default data/work/sample.jsonl)",
+    )
+    parser.add_argument(
+        "--no-slice", action="store_true", help="bridge the whole ont (prints a warning)"
+    )
+    parser.add_argument(
+        "--allow-mass-delete",
+        action="store_true",
+        help="allow deleting more than half of a type's live rows (needed once, fixture removal)",
+    )
     return parser
+
+
+def _load_slice(path: Path) -> Slice:
+    try:
+        return load_slice(path, path.with_suffix(SHA_SUFFIX))
+    except SliceError as error:
+        raise BridgeFailure(USAGE, str(error)) from None
 
 
 def _failure(exc: Exception) -> tuple[int, str]:
@@ -549,11 +677,17 @@ def main(
             raise BridgeFailure(USAGE, "--check always reconciles: drop --no-reconcile")
         values = dict(env) if env is not None else dict(settings())
         cfg = load_config(values, batch_size=args.batch_size)
+        if args.no_slice:
+            err_stream.write("warning: bridging the whole ont\n")
+            cfg = replace(cfg, sample_slice=None)
+        else:
+            cfg = replace(cfg, sample_slice=_load_slice(args.slice))
         opts = Options(
             check=args.check,
             reconcile=not args.no_reconcile,
             ont_wins=args.ont_wins,
             show_keys=args.show_keys,
+            allow_mass_delete=args.allow_mass_delete,
         )
         opener = open_deps or _open_real
         with opener(cfg) as deps:

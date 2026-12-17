@@ -6,6 +6,28 @@ title = "P2P Control Tower"
 [extend]
 useDefault = true
 
+# Phase 3, task 3.14 (DESIGN §10; D7): planting seeds, the synthetic-data seed and the answer key
+# must never reach git. The trainer repo (`trainer/`) is git-ignored here and holds the key.
+[[rules]]
+id = "ct-plant-seed"
+description = "Planting seed assigned to a value (CT_PLANT_SEED_PUBLIC / _HIDDEN)"
+regex = '''CT_PLANT_SEED_(PUBLIC|HIDDEN)[ \t]*=[ \t]*\S+'''
+
+[[rules]]
+id = "ct-synth-seed"
+description = "Synthetic-data seed assigned to a value (CT_SYNTH_SEED)"
+regex = '''CT_SYNTH_SEED[ \t]*=[ \t]*\S{8,}'''
+
+[[rules]]
+id = "ct-answer-key"
+description = "Planted-case answer key file"
+path = '''(^|/)answer_key[^/]*\.json$'''
+
+[[rules]]
+id = "ct-trainer-path"
+description = "Any file under the private trainer repo"
+path = '''^trainer/'''
+
 # The spike token in packs/p2p/actions/hold-invoice.yaml is a documented placeholder
 # ("spike_key:spike_secret"), not a credential. This allow-list matches ONLY that file AND that
 # exact value (condition AND). It is removed in Phase 2 (ADR-7), when the action reads its
@@ -16,3 +38,11 @@ description = "Spike placeholder token in hold-invoice.yaml (removed in Phase 2,
 condition = "AND"
 paths = ['''^packs/p2p/actions/hold-invoice\.yaml$''']
 regexes = ['''token spike_key:spike_secret''']
+
+# Phase 3, task 3.14: the template may name the seed variables, but only with empty values.
+[[allowlists]]
+id = "env-example-empty-seeds"
+description = ".env.example names the planting and synthetic seeds with empty values only"
+condition = "AND"
+paths = ['''^\.env\.example$''']
+regexes = ['''CT_(PLANT_SEED_(PUBLIC|HIDDEN)|SYNTH_SEED)\s*=\s*$''']

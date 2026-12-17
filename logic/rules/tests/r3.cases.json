@@ -1,0 +1,72 @@
+[
+  {
+    "name": "entity pair while not resolved",
+    "input": {
+      "basis": "ENTITY",
+      "resolve_entities": false,
+      "number_exact": true,
+      "amount_exact": true
+    },
+    "expected": {
+      "fire": false,
+      "severity": "NONE",
+      "reason": "ENTITY_NOT_RESOLVED"
+    }
+  },
+  {
+    "name": "same supplier, exact number and amount",
+    "input": {
+      "basis": "SUPPLIER",
+      "resolve_entities": true,
+      "number_exact": true,
+      "amount_exact": true
+    },
+    "expected": {
+      "fire": true,
+      "severity": "HIGH",
+      "reason": "EXACT"
+    }
+  },
+  {
+    "name": "same supplier, number not exact",
+    "input": {
+      "basis": "SUPPLIER",
+      "resolve_entities": true,
+      "number_exact": false,
+      "amount_exact": true
+    },
+    "expected": {
+      "fire": true,
+      "severity": "MEDIUM",
+      "reason": "FUZZY"
+    }
+  },
+  {
+    "name": "same supplier, amount not exact",
+    "input": {
+      "basis": "SUPPLIER",
+      "resolve_entities": true,
+      "number_exact": true,
+      "amount_exact": false
+    },
+    "expected": {
+      "fire": true,
+      "severity": "MEDIUM",
+      "reason": "FUZZY"
+    }
+  },
+  {
+    "name": "entity pair once resolved, exact",
+    "input": {
+      "basis": "ENTITY",
+      "resolve_entities": true,
+      "number_exact": true,
+      "amount_exact": true
+    },
+    "expected": {
+      "fire": true,
+      "severity": "HIGH",
+      "reason": "EXACT"
+    }
+  }
+]

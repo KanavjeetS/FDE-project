@@ -1,0 +1,110 @@
+{
+  "ocel:global-event": {
+    "ocel:activity": "__INVALID__"
+  },
+  "ocel:global-object": {
+    "ocel:type": "__INVALID__"
+  },
+  "ocel:global-log": {
+    "ocel:object-types": [
+      "PO",
+      "POItem",
+      "Resource",
+      "Vendor"
+    ],
+    "ocel:attribute-names": [
+      "ID",
+      "cCompany",
+      "cID",
+      "cPOID",
+      "cVendor",
+      "eCumNetWorth",
+      "idx",
+      "resource"
+    ],
+    "ocel:version": "1.0",
+    "ocel:ordering": "timestamp"
+  },
+  "ocel:events": {
+    "1900001": {
+      "ocel:timestamp": "2018-06-01T08:00:00",
+      "ocel:activity": "Create Purchase Order Item",
+      "ocel:vmap": {"cCompany": "companyID_0000", "cID": "4500000001_00010", "cPOID": 4500000001.0, "cVendor": "vendorID_0001", "eCumNetWorth": 1200.0, "idx": 1.0, "resource": "USER_01"},
+      "ocel:omap": ["2000001", "3000001", "4000001", "5000001"]
+    },
+    "1900002": {
+      "ocel:timestamp": "2018-06-02T09:00:00",
+      "ocel:activity": "Record Goods Receipt",
+      "ocel:vmap": {"cCompany": "companyID_0000", "cID": "4500000001_00010", "cPOID": 4500000001.0, "cVendor": "vendorID_0001", "eCumNetWorth": 1200.0, "idx": 2.0, "resource": "USER_02"},
+      "ocel:omap": ["2000001", "3000001", "4000001", "5000002"]
+    },
+    "1900003": {
+      "ocel:timestamp": "2018-06-02T09:00:00",
+      "ocel:activity": "Record Invoice Receipt",
+      "ocel:vmap": {"cCompany": "companyID_0000", "cID": "4500000001_00010", "cPOID": 4500000001.0, "cVendor": "vendorID_0001", "eCumNetWorth": 1250.5, "idx": 3.0, "resource": "USER_02"},
+      "ocel:omap": ["2000001", "3000001", "4000001", "5000002"]
+    },
+    "1900004": {
+      "ocel:timestamp": "2018-07-01T12:00:00",
+      "ocel:activity": "Clear Invoice",
+      "ocel:vmap": {"cCompany": "companyID_0000", "cID": "4500000001_00010", "cPOID": 4500000001.0, "cVendor": "vendorID_0001", "eCumNetWorth": 1250.5, "idx": 4.0, "resource": "USER_03"},
+      "ocel:omap": ["2000001", "3000001", "4000001", "5000003"]
+    },
+    "1900005": {
+      "ocel:timestamp": "1948-01-26T22:59:00",
+      "ocel:activity": "Record Goods Receipt",
+      "ocel:vmap": {"cCompany": "companyID_0000", "cID": "4500000001_00010", "cPOID": 4500000001.0, "cVendor": "vendorID_0001", "eCumNetWorth": 1200.0, "idx": 5.0, "resource": "USER_01"},
+      "ocel:omap": ["2000001", "3000001", "4000001", "5000001"]
+    },
+    "1900006": {
+      "ocel:timestamp": "2020-04-01T10:00:00",
+      "ocel:activity": "Create Purchase Order Item",
+      "ocel:vmap": {"cCompany": "companyID_0000", "cID": "4500000001_00020", "cPOID": 4500000001.0, "cVendor": "vendorID_0001", "eCumNetWorth": 300.0, "idx": 1.0, "resource": "USER_02"},
+      "ocel:omap": ["2000001", "3000002", "4000001", "5000002"]
+    },
+    "1900007": {
+      "ocel:timestamp": "2019-05-03T11:00:00",
+      "ocel:activity": "Clear Invoice",
+      "ocel:vmap": {"cCompany": "companyID_0000", "cID": "4500000001_00020", "cPOID": 4500000001.0, "cVendor": "vendorID_0001", "eCumNetWorth": 300.0, "idx": 2.0, "resource": "NONE"},
+      "ocel:omap": ["2000001", "3000002", "4000001"]
+    },
+    "1900008": {
+      "ocel:timestamp": "2019-03-01T08:15:00",
+      "ocel:activity": "Create Purchase Order Item",
+      "ocel:vmap": {"cCompany": "companyID_0001", "cID": "4500000002_00010", "cPOID": 4500000002.0, "cVendor": "vendorID_0002", "eCumNetWorth": "n/a", "idx": 1.0, "resource": "batch_00"},
+      "ocel:omap": ["2000002", "3000003", "4000002", "5000004"]
+    },
+    "1900009": {
+      "ocel:timestamp": "2019-03-02T08:15:00",
+      "ocel:activity": "Record Goods Receipt",
+      "ocel:vmap": {"cCompany": "companyID_0001", "cID": "4500000002_00010", "cPOID": 4500000002.0, "cVendor": "vendorID_0002", "eCumNetWorth": 500.0, "idx": 2.0, "resource": "batch_01"},
+      "ocel:omap": ["2000002", "3000003", "4000002", "5000005"]
+    },
+    "1900010": {
+      "ocel:timestamp": "2019-03-03T08:15:00",
+      "ocel:activity": "Record Invoice Receipt",
+      "ocel:vmap": {"cCompany": "companyID_0001", "cID": "4500000002_00010", "cPOID": 4500000002.0, "cVendor": "vendorID_0002", "eCumNetWorth": 500.0, "idx": 3.0, "resource": "batch_00"},
+      "ocel:omap": ["2000002", "3000003", "4000002", "5000004"]
+    },
+    "1900011": {
+      "ocel:timestamp": "2019-03-04T08:15:00",
+      "ocel:activity": "Clear Invoice",
+      "ocel:vmap": {"cCompany": "companyID_0001", "cID": "4500000002_00010", "cPOID": 4500000002.0, "cVendor": "vendorID_0002", "eCumNetWorth": 500.0, "idx": 4.0, "resource": "batch_00"},
+      "ocel:omap": ["2000002", "3000003", "4000002", "5000004"]
+    }
+  },
+  "ocel:objects": {
+    "2000001": {"ocel:type": "PO", "ocel:ovmap": {}},
+    "2000002": {"ocel:type": "PO", "ocel:ovmap": {}},
+    "3000001": {"ocel:type": "POItem", "ocel:ovmap": {}},
+    "3000002": {"ocel:type": "POItem", "ocel:ovmap": {}},
+    "3000003": {"ocel:type": "POItem", "ocel:ovmap": {}},
+    "4000001": {"ocel:type": "Vendor", "ocel:ovmap": {}},
+    "4000002": {"ocel:type": "Vendor", "ocel:ovmap": {}},
+    "5000001": {"ocel:type": "Resource", "ocel:ovmap": {}},
+    "5000002": {"ocel:type": "Resource", "ocel:ovmap": {}},
+    "5000003": {"ocel:type": "Resource", "ocel:ovmap": {}},
+    "5000004": {"ocel:type": "Resource", "ocel:ovmap": {}},
+    "5000005": {"ocel:type": "Resource", "ocel:ovmap": {}}
+  }
+}

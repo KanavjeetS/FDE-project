@@ -1,0 +1,16 @@
+{"abbr":"C0","company":"companyID_0000","counts":{"gr":2,"inv":3,"item":3,"pay":1,"po":2,"supplier":2,"user":2},"cutover":"2020-01-01","load_id":"fixture-min","sample_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","t":"meta","version":1}
+{"email":"emp-0001@bpi.example","full_name":"Alice Buyer","key":"emp.0001","t":"user"}
+{"email":"emp-0002@bpi.example","full_name":"Bob Approver","key":"emp.0002","t":"user"}
+{"code":"V-0001","key":"sup.0001","name":"Supplier One BV","t":"supplier"}
+{"code":"V-0002","key":"sup.0002","name":"Supplier Two BV","t":"supplier"}
+{"code":"MAT-0123456789ABCDEF","key":"mat.0001","name":"Widget A","t":"item"}
+{"code":"MAT-0123456789ABCDE0","key":"mat.0002","name":"Widget B","t":"item"}
+{"code":"MAT-UNSPECIFIED","key":"mat.none","name":"Unspecified material","t":"item"}
+{"date":"2019-03-01","grand_total":"150.00","items":[{"amount":"100.00","item":"mat.0001","key":"poi.0001.1","qty":"10","rate":"10.00","schedule_date":"2019-03-10"},{"amount":"50.00","item":"mat.0002","key":"poi.0001.2","qty":"5","rate":"10.00","schedule_date":"2019-03-10"}],"key":"po.0001","owner":"emp.0002","supplier":"sup.0001","t":"po","ts":"2019-03-01T09:00:00.000000"}
+{"date":"2019-03-05","grand_total":"40.00","items":[{"amount":"40.00","item":"mat.none","key":"poi.0002.1","qty":"4","rate":"10.00","schedule_date":"2019-03-15"}],"key":"po.0002","owner":"emp.0002","supplier":"sup.0002","t":"po","ts":"2019-03-05T10:00:00.000000"}
+{"key":"gr.0001","owner":"emp.0001","po":"po.0001","poi":"poi.0001.1","qty":"10","rate":"10.00","t":"gr","ts":"2019-03-08T08:00:00.000000"}
+{"amount":"100.00","bill_no":"BN-1001","due_date":"2019-04-08","hold_comment":null,"key":"inv.0001","on_hold":false,"owner":"emp.0001","po":"po.0001","poi":"poi.0001.1","qty":"10","rate":"10.00","supplier":"sup.0001","t":"inv","ts":"2019-03-09T09:00:00.000000"}
+{"key":"gr.0002","owner":"emp.0002","po":"po.0002","poi":"poi.0002.1","qty":"4","rate":"10.00","t":"gr","ts":"2019-03-12T08:00:00.000000"}
+{"amount":"25.00","bill_no":"BN-1002","due_date":"2019-04-15","hold_comment":"Price check with supplier","key":"inv.0002","on_hold":true,"owner":"emp.0001","po":null,"poi":null,"qty":"1","rate":"25.00","supplier":"sup.0002","t":"inv","ts":"2019-03-13T09:00:00.000000"}
+{"amount":"40.00","bill_no":"BN-1003","due_date":"2019-04-20","hold_comment":null,"key":"inv.0003","on_hold":false,"owner":"emp.0002","po":"po.0002","poi":"poi.0002.1","qty":"4","rate":"10.00","supplier":"sup.0002","t":"inv","ts":"2019-03-20T09:00:00.000000"}
+{"amount":"100.00","inv":"inv.0001","key":"pay.0001","owner":"emp.0001","t":"pay","ts":"2019-03-25T12:00:00.000000"}

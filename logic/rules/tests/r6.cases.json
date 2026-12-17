@@ -1,0 +1,62 @@
+[
+  {
+    "name": "within tolerance at 100 cents",
+    "input": {
+      "excess_cents": 0,
+      "max_impact_cents": 100
+    },
+    "expected": {
+      "fire": false,
+      "severity": "NONE",
+      "reason": "WITHIN_TOLERANCE"
+    }
+  },
+  {
+    "name": "one cent over tolerance",
+    "input": {
+      "excess_cents": 1,
+      "max_impact_cents": 101
+    },
+    "expected": {
+      "fire": true,
+      "severity": "LOW",
+      "reason": "PRICE_UP_AFTER_APPROVAL"
+    }
+  },
+  {
+    "name": "10000 cents impact",
+    "input": {
+      "excess_cents": 9900,
+      "max_impact_cents": 10000
+    },
+    "expected": {
+      "fire": true,
+      "severity": "MEDIUM",
+      "reason": "PRICE_UP_AFTER_APPROVAL"
+    }
+  },
+  {
+    "name": "100000 cents impact",
+    "input": {
+      "excess_cents": 99900,
+      "max_impact_cents": 100000
+    },
+    "expected": {
+      "fire": true,
+      "severity": "HIGH",
+      "reason": "PRICE_UP_AFTER_APPROVAL"
+    }
+  },
+  {
+    "name": "price went down",
+    "input": {
+      "excess_cents": -600,
+      "max_impact_cents": -500
+    },
+    "expected": {
+      "fire": false,
+      "severity": "NONE",
+      "reason": "WITHIN_TOLERANCE"
+    }
+  }
+]

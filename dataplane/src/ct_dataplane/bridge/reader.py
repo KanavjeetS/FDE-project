@@ -19,6 +19,7 @@ from psycopg import Connection, Error, IsolationLevel, sql
 
 from ct_dataplane.bridge.fixture import COLUMNS, FK_LINK_COLUMNS
 from ct_dataplane.bridge.mapping import BRIDGED_OBJECT_TABLES
+from ct_dataplane.bridge.slice import FIXTURE_GUARD, SLICE_WHERE, Slice
 from ct_dataplane.db import connect_app
 
 ROLE: Final[str] = "ct_bridge"
@@ -35,14 +36,25 @@ class Page:
 
 
 class OntReader:
-    def __init__(self, conn: Connection[tuple[object, ...]], page_size: int = DEFAULT_PAGE) -> None:
+    def __init__(
+        self,
+        conn: Connection[tuple[object, ...]],
+        page_size: int = DEFAULT_PAGE,
+        slice: Slice | None = None,
+    ) -> None:
         if not 1 <= page_size <= DEFAULT_PAGE:
             raise ValueError(f"page_size must be 1..{DEFAULT_PAGE}: {page_size}")
         self._conn = conn
         self._page_size = page_size
+        self._slice = slice
 
     @classmethod
-    def open(cls, values: Mapping[str, str], page_size: int = DEFAULT_PAGE) -> OntReader:
+    def open(
+        cls,
+        values: Mapping[str, str],
+        page_size: int = DEFAULT_PAGE,
+        slice: Slice | None = None,
+    ) -> OntReader:
         """Log in as ct_app, open the snapshot. Raises OntAccessError if ct_bridge is refused."""
         conn = connect_app(values)
         try:
@@ -62,7 +74,7 @@ class OntReader:
             conn.rollback()
             conn.close()
             raise OntAccessError(f"ct_app cannot SET ROLE {ROLE}: run make db-migrate")
-        return cls(conn, page_size)
+        return cls(conn, page_size, slice)
 
     def __enter__(self) -> OntReader:
         return self
@@ -102,13 +114,18 @@ class OntReader:
             after = str(rows[-1][0])
 
     def organizations(self) -> tuple[str, ...]:
-        """The ids of ont.organization, in key order."""
-        query = sql.SQL("SELECT {id} FROM {table} ORDER BY {id}").format(
+        """The ids of ont.organization, in key order (a slice leaves out fixture organizations)."""
+        clauses: list[sql.Composable] = []
+        params: dict[str, object] = {}
+        if self._slice is not None:
+            clauses.append(sql.SQL(FIXTURE_GUARD))
+        query = sql.SQL("SELECT {id} FROM {table}{where} ORDER BY {id}").format(
             id=sql.Identifier("id"),
             table=_table("organization"),
+            where=_where(clauses),
         )
         with self._conn.cursor() as cur:
-            cur.execute(query)
+            cur.execute(query, params or None)
             return tuple(str(row[0]) for row in cur.fetchall())
 
     def _page(
@@ -121,23 +138,32 @@ class OntReader:
     ) -> list[tuple[object, ...]]:
         select = sql.SQL(", ").join(sql.Identifier(column) for column in columns)
         clauses: list[sql.Composable] = []
-        params: list[object] = []
+        params: dict[str, object] = {}
         if fk is not None:
             clauses.append(sql.SQL("{} IS NOT NULL").format(sql.Identifier(fk)))
         if after is not None:
-            clauses.append(sql.SQL("{} > %s").format(sql.Identifier("id")))
-            params.append(after)
-        where = sql.SQL(" WHERE ") + sql.SQL(" AND ").join(clauses) if clauses else sql.SQL("")
-        query = sql.SQL("SELECT {select} FROM {table}{where} ORDER BY {id} LIMIT %s").format(
+            clauses.append(sql.SQL("{} > %(after)s").format(sql.Identifier("id")))
+            params["after"] = after
+        if self._slice is not None:
+            clauses.append(sql.SQL("({})").format(sql.SQL(SLICE_WHERE[table])))
+            clauses.append(sql.SQL(FIXTURE_GUARD))
+            params["po"] = list(self._slice.po_keys)
+        query = sql.SQL("SELECT {select} FROM {table}{where} ORDER BY {id} LIMIT %(limit)s").format(
             select=select,
             table=_table(table),
-            where=where,
+            where=_where(clauses),
             id=sql.Identifier("id"),
         )
-        params.append(self._page_size)
+        params["limit"] = self._page_size
         with self._conn.cursor() as cur:
             cur.execute(query, params)
             return cur.fetchall()
+
+
+def _where(clauses: Sequence[sql.Composable]) -> sql.Composable:
+    if not clauses:
+        return sql.SQL("")
+    return sql.SQL(" WHERE ") + sql.SQL(" AND ").join(clauses)
 
 
 def _table(name: str) -> sql.Composable:

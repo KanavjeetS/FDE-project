@@ -1,0 +1,86 @@
+[
+  {
+    "name": "PO not yet visible",
+    "input": {
+      "c_visible": false,
+      "pr_state": "NONE"
+    },
+    "expected": {
+      "fire": false,
+      "severity": "NONE",
+      "reason": "PO_NOT_YET"
+    }
+  },
+  {
+    "name": "approved requisition",
+    "input": {
+      "c_visible": true,
+      "pr_state": "OK"
+    },
+    "expected": {
+      "fire": false,
+      "severity": "NONE",
+      "reason": "APPROVED_REQUISITION"
+    }
+  },
+  {
+    "name": "rejected requisition",
+    "input": {
+      "c_visible": true,
+      "pr_state": "REJECTED"
+    },
+    "expected": {
+      "fire": true,
+      "severity": "HIGH",
+      "reason": "REJECTED"
+    }
+  },
+  {
+    "name": "requisition created after the PO",
+    "input": {
+      "c_visible": true,
+      "pr_state": "AFTER_PO"
+    },
+    "expected": {
+      "fire": true,
+      "severity": "MEDIUM",
+      "reason": "CREATED_AFTER_PO"
+    }
+  },
+  {
+    "name": "requisition not approved",
+    "input": {
+      "c_visible": true,
+      "pr_state": "NOT_APPROVED"
+    },
+    "expected": {
+      "fire": true,
+      "severity": "MEDIUM",
+      "reason": "NOT_APPROVED"
+    }
+  },
+  {
+    "name": "no requisition",
+    "input": {
+      "c_visible": true,
+      "pr_state": "NONE"
+    },
+    "expected": {
+      "fire": true,
+      "severity": "LOW",
+      "reason": "NO_REQUISITION"
+    }
+  },
+  {
+    "name": "unknown state",
+    "input": {
+      "c_visible": true,
+      "pr_state": "FOO"
+    },
+    "expected": {
+      "fire": false,
+      "severity": "NONE",
+      "reason": "UNKNOWN_STATE"
+    }
+  }
+]

@@ -57,6 +57,8 @@ class LinkSpec:
     column: str  # the FK column
     from_type: str
     to_type: str
+    # A many-to-one link: a re-target replaces the old link (replaceExisting, fork patch 4b).
+    many_to_one: bool = True
 
 
 LINKS: Final[tuple[LinkSpec, ...]] = (
@@ -68,7 +70,12 @@ LINKS: Final[tuple[LinkSpec, ...]] = (
     LinkSpec("HasItem", "po_item", "purchase_order_id", "PoItem", "PurchaseOrder"),
     LinkSpec("OfMaterial", "po_item", "material_id", "PoItem", "Material"),
     LinkSpec(
-        "RequisitionFor", "purchase_requisition", "po_item_id", "PurchaseRequisition", "PoItem"
+        "RequisitionFor",
+        "purchase_requisition",
+        "po_item_id",
+        "PurchaseRequisition",
+        "PoItem",
+        many_to_one=False,
     ),
     LinkSpec(
         "RequisitionBecomes",
@@ -412,10 +419,34 @@ def object_op(type_name: str, row: Mapping[str, object]) -> dict[str, object]:
 
 
 def link_op(spec: LinkSpec, from_id: str, to_id: str) -> dict[str, object]:
-    """The upsertLink operation of one FK value. No id, no properties: the route derives the key."""
+    """The upsertLink operation of one FK value. No id, no properties: the route derives the key.
+
+    A many-to-one link carries replaceExisting, so a re-target is never a 409 (spec 6.2).
+    """
     check_key(from_id)
     check_key(to_id)
-    return {"op": "upsertLink", "linkType": spec.name, "from": from_id, "to": to_id}
+    op: dict[str, object] = {
+        "op": "upsertLink",
+        "linkType": spec.name,
+        "from": from_id,
+        "to": to_id,
+    }
+    if spec.many_to_one:
+        op["replaceExisting"] = True
+    return op
+
+
+def delete_object_op(type_name: str, object_id: str) -> dict[str, object]:
+    """The deleteObject operation (fork patch 4b): soft, with its live links cascaded."""
+    check_key(object_id)
+    return {"op": "deleteObject", "type": type_name, "id": object_id}
+
+
+def delete_link_op(spec: LinkSpec, from_id: str, to_id: str) -> dict[str, object]:
+    """The deleteLink operation of one (from, to) pair: the route derives the link key."""
+    check_key(from_id)
+    check_key(to_id)
+    return {"op": "deleteLink", "linkType": spec.name, "from": from_id, "to": to_id}
 
 
 def differing_fields(

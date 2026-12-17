@@ -1,0 +1,136 @@
+{
+  "contentType": "application/vnd.gorules.decision",
+  "nodes": [
+    {
+      "id": "in",
+      "type": "inputNode",
+      "name": "features",
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "table",
+      "type": "decisionTableNode",
+      "name": "R7",
+      "position": {
+        "x": 300,
+        "y": 0
+      },
+      "content": {
+        "hitPolicy": "first",
+        "inputs": [
+          {
+            "id": "c_visible",
+            "name": "c_visible",
+            "field": "c_visible"
+          },
+          {
+            "id": "pr_state",
+            "name": "pr_state",
+            "field": "pr_state"
+          }
+        ],
+        "outputs": [
+          {
+            "id": "fire",
+            "name": "fire",
+            "field": "fire"
+          },
+          {
+            "id": "severity",
+            "name": "severity",
+            "field": "severity"
+          },
+          {
+            "id": "reason",
+            "name": "reason",
+            "field": "reason"
+          }
+        ],
+        "rules": [
+          {
+            "_id": "r1",
+            "c_visible": "false",
+            "pr_state": "",
+            "fire": "false",
+            "severity": "\"NONE\"",
+            "reason": "\"PO_NOT_YET\""
+          },
+          {
+            "_id": "r2",
+            "c_visible": "",
+            "pr_state": "\"OK\"",
+            "fire": "false",
+            "severity": "\"NONE\"",
+            "reason": "\"APPROVED_REQUISITION\""
+          },
+          {
+            "_id": "r3",
+            "c_visible": "",
+            "pr_state": "\"REJECTED\"",
+            "fire": "true",
+            "severity": "\"HIGH\"",
+            "reason": "\"REJECTED\""
+          },
+          {
+            "_id": "r4",
+            "c_visible": "",
+            "pr_state": "\"AFTER_PO\"",
+            "fire": "true",
+            "severity": "\"MEDIUM\"",
+            "reason": "\"CREATED_AFTER_PO\""
+          },
+          {
+            "_id": "r5",
+            "c_visible": "",
+            "pr_state": "\"NOT_APPROVED\"",
+            "fire": "true",
+            "severity": "\"MEDIUM\"",
+            "reason": "\"NOT_APPROVED\""
+          },
+          {
+            "_id": "r6",
+            "c_visible": "",
+            "pr_state": "\"NONE\"",
+            "fire": "true",
+            "severity": "\"LOW\"",
+            "reason": "\"NO_REQUISITION\""
+          },
+          {
+            "_id": "r7",
+            "c_visible": "",
+            "pr_state": "",
+            "fire": "false",
+            "severity": "\"NONE\"",
+            "reason": "\"UNKNOWN_STATE\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "out",
+      "type": "outputNode",
+      "name": "decision",
+      "position": {
+        "x": 600,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "sourceId": "in",
+      "targetId": "table",
+      "type": "edge"
+    },
+    {
+      "id": "e2",
+      "sourceId": "table",
+      "targetId": "out",
+      "type": "edge"
+    }
+  ]
+}

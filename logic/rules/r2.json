@@ -1,0 +1,172 @@
+{
+  "contentType": "application/vnd.gorules.decision",
+  "nodes": [
+    {
+      "id": "in",
+      "type": "inputNode",
+      "name": "features",
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "table",
+      "type": "decisionTableNode",
+      "name": "R2",
+      "position": {
+        "x": 300,
+        "y": 0
+      },
+      "content": {
+        "hitPolicy": "first",
+        "inputs": [
+          {
+            "id": "clear_visible",
+            "name": "clear_visible",
+            "field": "clear_visible"
+          },
+          {
+            "id": "flow_type",
+            "name": "flow_type",
+            "field": "flow_type"
+          },
+          {
+            "id": "is_service",
+            "name": "is_service",
+            "field": "is_service"
+          },
+          {
+            "id": "clear_before_gr",
+            "name": "clear_before_gr",
+            "field": "clear_before_gr"
+          },
+          {
+            "id": "value_cents",
+            "name": "value_cents",
+            "field": "value_cents"
+          }
+        ],
+        "outputs": [
+          {
+            "id": "fire",
+            "name": "fire",
+            "field": "fire"
+          },
+          {
+            "id": "severity",
+            "name": "severity",
+            "field": "severity"
+          },
+          {
+            "id": "reason",
+            "name": "reason",
+            "field": "reason"
+          }
+        ],
+        "rules": [
+          {
+            "_id": "r1",
+            "clear_visible": "false",
+            "flow_type": "",
+            "is_service": "",
+            "clear_before_gr": "",
+            "value_cents": "",
+            "fire": "false",
+            "severity": "\"NONE\"",
+            "reason": "\"NO_CLEARING\""
+          },
+          {
+            "_id": "r2",
+            "clear_visible": "",
+            "flow_type": "\"TWO_WAY\", \"CONSIGNMENT\"",
+            "is_service": "",
+            "clear_before_gr": "",
+            "value_cents": "",
+            "fire": "false",
+            "severity": "\"NONE\"",
+            "reason": "\"SKIPPED_FLOW\""
+          },
+          {
+            "_id": "r3",
+            "clear_visible": "",
+            "flow_type": "",
+            "is_service": "true",
+            "clear_before_gr": "",
+            "value_cents": "",
+            "fire": "false",
+            "severity": "\"NONE\"",
+            "reason": "\"SERVICE_ITEM\""
+          },
+          {
+            "_id": "r4",
+            "clear_visible": "",
+            "flow_type": "",
+            "is_service": "",
+            "clear_before_gr": "false",
+            "value_cents": "",
+            "fire": "false",
+            "severity": "\"NONE\"",
+            "reason": "\"RECEIPT_FIRST\""
+          },
+          {
+            "_id": "r5",
+            "clear_visible": "",
+            "flow_type": "",
+            "is_service": "",
+            "clear_before_gr": "",
+            "value_cents": ">= 1000000",
+            "fire": "true",
+            "severity": "\"HIGH\"",
+            "reason": "\"PAID_BEFORE_GR\""
+          },
+          {
+            "_id": "r6",
+            "clear_visible": "",
+            "flow_type": "",
+            "is_service": "",
+            "clear_before_gr": "",
+            "value_cents": ">= 100000",
+            "fire": "true",
+            "severity": "\"MEDIUM\"",
+            "reason": "\"PAID_BEFORE_GR\""
+          },
+          {
+            "_id": "r7",
+            "clear_visible": "",
+            "flow_type": "",
+            "is_service": "",
+            "clear_before_gr": "",
+            "value_cents": "",
+            "fire": "true",
+            "severity": "\"LOW\"",
+            "reason": "\"PAID_BEFORE_GR\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "out",
+      "type": "outputNode",
+      "name": "decision",
+      "position": {
+        "x": 600,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "sourceId": "in",
+      "targetId": "table",
+      "type": "edge"
+    },
+    {
+      "id": "e2",
+      "sourceId": "table",
+      "targetId": "out",
+      "type": "edge"
+    }
+  ]
+}

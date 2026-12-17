@@ -1,0 +1,12 @@
+{
+  "po_create": {"bpi": ["Create Purchase Order Item"], "sim": ["Create PO", "Create PO (Batch)"]},
+  "approval": {"bpi": ["Change Approval for PO"], "sim": []},
+  "price_change": {"bpi": ["Change Price"], "sim": []},
+  "vendor_invoice": {"bpi": ["Vendor creates invoice"], "sim": []},
+  "invoice": {"bpi": ["Record Invoice Receipt"], "sim": ["Receive Invoice"]},
+  "clear": {"bpi": ["Clear Invoice", "Remove Payment Block"], "sim": []},
+  "pr_create": {"bpi": ["Create Purchase Requisition Item"], "sim": []},
+  "debit_memo": {"bpi": ["Vendor creates debit memo"], "sim": []},
+  "cancel": {"bpi": ["Delete Purchase Order Item", "Cancel Invoice Receipt"], "sim": []},
+  "payment_block": {"bpi": ["Set Payment Block"], "sim": []}
+}

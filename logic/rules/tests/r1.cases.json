@@ -1,0 +1,178 @@
+[
+  {
+    "name": "within tolerance at 100 cents",
+    "input": {
+      "flow_type": "THREE_WAY_INV_AFTER_GR",
+      "n_inv": 1,
+      "n_gr": 1,
+      "missing_goods_rule": false,
+      "excess_cents": 0,
+      "abs_gap_cents": 100
+    },
+    "expected": {
+      "fire": false,
+      "severity": "NONE",
+      "reason": "WITHIN_TOLERANCE"
+    }
+  },
+  {
+    "name": "one cent over tolerance",
+    "input": {
+      "flow_type": "THREE_WAY_INV_AFTER_GR",
+      "n_inv": 1,
+      "n_gr": 1,
+      "missing_goods_rule": false,
+      "excess_cents": 1,
+      "abs_gap_cents": 101
+    },
+    "expected": {
+      "fire": true,
+      "severity": "LOW",
+      "reason": "GAP"
+    }
+  },
+  {
+    "name": "9999 cents gap",
+    "input": {
+      "flow_type": "THREE_WAY_INV_AFTER_GR",
+      "n_inv": 1,
+      "n_gr": 1,
+      "missing_goods_rule": false,
+      "excess_cents": 9899,
+      "abs_gap_cents": 9999
+    },
+    "expected": {
+      "fire": true,
+      "severity": "LOW",
+      "reason": "GAP"
+    }
+  },
+  {
+    "name": "10000 cents gap",
+    "input": {
+      "flow_type": "THREE_WAY_INV_AFTER_GR",
+      "n_inv": 1,
+      "n_gr": 1,
+      "missing_goods_rule": false,
+      "excess_cents": 9900,
+      "abs_gap_cents": 10000
+    },
+    "expected": {
+      "fire": true,
+      "severity": "MEDIUM",
+      "reason": "GAP"
+    }
+  },
+  {
+    "name": "99999 cents gap",
+    "input": {
+      "flow_type": "THREE_WAY_INV_AFTER_GR",
+      "n_inv": 1,
+      "n_gr": 1,
+      "missing_goods_rule": false,
+      "excess_cents": 99899,
+      "abs_gap_cents": 99999
+    },
+    "expected": {
+      "fire": true,
+      "severity": "MEDIUM",
+      "reason": "GAP"
+    }
+  },
+  {
+    "name": "100000 cents gap",
+    "input": {
+      "flow_type": "THREE_WAY_INV_AFTER_GR",
+      "n_inv": 1,
+      "n_gr": 1,
+      "missing_goods_rule": false,
+      "excess_cents": 99900,
+      "abs_gap_cents": 100000
+    },
+    "expected": {
+      "fire": true,
+      "severity": "HIGH",
+      "reason": "GAP"
+    }
+  },
+  {
+    "name": "two-way item skipped",
+    "input": {
+      "flow_type": "TWO_WAY",
+      "n_inv": 1,
+      "n_gr": 1,
+      "missing_goods_rule": false,
+      "excess_cents": 49900,
+      "abs_gap_cents": 50000
+    },
+    "expected": {
+      "fire": false,
+      "severity": "NONE",
+      "reason": "SKIPPED_FLOW"
+    }
+  },
+  {
+    "name": "consignment item skipped",
+    "input": {
+      "flow_type": "CONSIGNMENT",
+      "n_inv": 1,
+      "n_gr": 1,
+      "missing_goods_rule": false,
+      "excess_cents": 49900,
+      "abs_gap_cents": 50000
+    },
+    "expected": {
+      "fire": false,
+      "severity": "NONE",
+      "reason": "SKIPPED_FLOW"
+    }
+  },
+  {
+    "name": "goods missing on a simulated log",
+    "input": {
+      "flow_type": "THREE_WAY_INV_AFTER_GR",
+      "n_inv": 1,
+      "n_gr": 0,
+      "missing_goods_rule": true,
+      "excess_cents": 1,
+      "abs_gap_cents": 101
+    },
+    "expected": {
+      "fire": true,
+      "severity": "HIGH",
+      "reason": "MISSING_GOODS"
+    }
+  },
+  {
+    "name": "goods not yet received",
+    "input": {
+      "flow_type": "THREE_WAY_INV_AFTER_GR",
+      "n_inv": 1,
+      "n_gr": 0,
+      "missing_goods_rule": false,
+      "excess_cents": 1,
+      "abs_gap_cents": 101
+    },
+    "expected": {
+      "fire": false,
+      "severity": "NONE",
+      "reason": "AWAITING_GR"
+    }
+  },
+  {
+    "name": "no invoice yet",
+    "input": {
+      "flow_type": "THREE_WAY_INV_AFTER_GR",
+      "n_inv": 0,
+      "n_gr": 0,
+      "missing_goods_rule": false,
+      "excess_cents": 1,
+      "abs_gap_cents": 101
+    },
+    "expected": {
+      "fire": false,
+      "severity": "NONE",
+      "reason": "NO_INVOICE"
+    }
+  }
+]

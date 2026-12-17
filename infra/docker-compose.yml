@@ -188,6 +188,10 @@ services:
         condition: service_completed_successfully
     volumes:
       - sites:/home/frappe/frappe-bench/sites
+      # Projection and snapshots (Phase 3): input read-only, mapping and backups written out.
+      - ../data/work:/ct/work:ro
+      - ../data/work/erp-out:/ct/out
+      - ../data/work/backups:/ct/backups
     environment:
       ERPNEXT_SITE: ${ERPNEXT_SITE:-erp.localhost}
     # Frappe picks the site from the Host header, so the ping must send the site name.
@@ -227,6 +231,10 @@ services:
         condition: service_completed_successfully
     volumes:
       - sites:/home/frappe/frappe-bench/sites
+      # Projection and snapshots (Phase 3): input read-only, mapping and backups written out.
+      - ../data/work:/ct/work:ro
+      - ../data/work/erp-out:/ct/out
+      - ../data/work/backups:/ct/backups
 
   queue-long:
     extends:
@@ -239,6 +247,10 @@ services:
         condition: service_completed_successfully
     volumes:
       - sites:/home/frappe/frappe-bench/sites
+      # Projection and snapshots (Phase 3): input read-only, mapping and backups written out.
+      - ../data/work:/ct/work:ro
+      - ../data/work/erp-out:/ct/out
+      - ../data/work/backups:/ct/backups
 
   scheduler:
     extends:
@@ -251,6 +263,10 @@ services:
         condition: service_completed_successfully
     volumes:
       - sites:/home/frappe/frappe-bench/sites
+      # Projection and snapshots (Phase 3): input read-only, mapping and backups written out.
+      - ../data/work:/ct/work:ro
+      - ../data/work/erp-out:/ct/out
+      - ../data/work/backups:/ct/backups
 
   frontend:
     extends:
@@ -460,9 +476,14 @@ volumes:
   pg_data:
   foundry_pg_data:
   seaweed_data:
+  # ERPNext database and sites are on "v2" volumes (owner decision, 2026-12-14): the first database
+  # volume was initialised with another root password than .env holds. ct_db_data and ct_sites are
+  # kept untouched, not deleted.
   db_data:
+    name: ct_db_data_v2
   redis_queue_data:
   sites:
+    name: ct_sites_v2
   redpanda_data:
   redis_data:
 

@@ -33,7 +33,8 @@ class FakeCursor:
     def execute(self, query: Any, params: Sequence[object] | None = None) -> None:
         if isinstance(query, sql.Composable):
             text = query.as_string(None)
-            self._conn.queries.append((query, tuple(params or ())))
+            recorded: object = dict(params) if isinstance(params, Mapping) else tuple(params or ())
+            self._conn.queries.append((query, recorded))
         else:
             text = str(query)
             self._conn.statements.append(text)
@@ -49,13 +50,18 @@ class FakeCursor:
         fk = re.search(r'"?(\w+)"? IS NOT NULL', text)
         if fk is not None:
             rows = [row for row in rows if row.get(fk.group(1)) is not None]
-        values = list(params or ())
-        if re.search(r'"?id"? > %s', text):
-            after = str(values.pop(0))
-            rows = [row for row in rows if str(row["id"]) > after]
+        if isinstance(params, Mapping):
+            after_value = params.get("after")
+            limit_value = params.get("limit")
+        else:
+            values = list(params or ())
+            after_value = values.pop(0) if re.search(r'"?id"? > %s', text) else None
+            limit_value = values[-1] if values else None
+        if after_value is not None:
+            rows = [row for row in rows if str(row["id"]) > str(after_value)]
         rows.sort(key=lambda row: str(row["id"]))
-        if values:
-            rows = rows[: int(str(values[-1]))]
+        if limit_value is not None:
+            rows = rows[: int(str(limit_value))]
         self._rows = [tuple(row.get(column) for column in columns) for row in rows]
 
     def fetchone(self) -> tuple[object, ...] | None:
@@ -145,7 +151,7 @@ def test_objects_page_by_key_with_order_limit_and_no_offset() -> None:
     assert all("ORDER BY" in text and "LIMIT" in text for text in texts)
     assert not any("OFFSET" in text for text in texts)
     assert "WHERE" not in texts[0]  # the first page has no key bound
-    assert "WHERE" in texts[1] and "> %s" in texts[1]
+    assert "WHERE" in texts[1] and "> %(after)s" in texts[1]
 
 
 def test_identifiers_are_quoted_identifiers_and_values_are_parameters() -> None:
@@ -154,7 +160,7 @@ def test_identifiers_are_quoted_identifiers_and_values_are_parameters() -> None:
     query, params = conn.queries[1]
     assert isinstance(query, sql.Composed)
     assert any(isinstance(part, sql.Identifier) for part in query)
-    assert params == ("poi.fixture.000002", 2)
+    assert params == {"after": "poi.fixture.000002", "limit": 2}
 
 
 def test_paging_stops_on_a_short_page() -> None:

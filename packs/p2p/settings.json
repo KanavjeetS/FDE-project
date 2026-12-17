@@ -1,0 +1,6 @@
+{"version": 1,
+ "company": "companyID_0000",
+ "cutover": "2018-11-01T00:00:00Z",
+ "three_way_match": {"tolerance_eur": "1.00", "mode": "absolute"},
+ "duplicate_invoice": {"amount_rel": "0.005", "window_days": 30, "trigram_min": "0.8"},
+ "split_po_window_days": 7}

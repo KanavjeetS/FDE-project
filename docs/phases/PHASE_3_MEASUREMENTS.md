@@ -123,4 +123,18 @@ Not measured in this pass: the 1.6M-event COPY and ERPNext projection rate (out 
 
 Prepared and ready to run once root access to `ct-db-1` is available: the measurement script (insert + submit timed per PO, PR and PI; mappers timed separately, `set_posting_time` set, dates in FY 2019) and the runner that creates `ct-scratch-rate.localhost`, bootstraps it, runs the chains and drops the site.
 
-Leftovers from the failed attempts: two partial sites, `ct-scratch-566981.localhost` and `ct-scratch-dbg.localhost` (created by `bench new-site` before its DB step failed; no data), and two admin-password entries for them in `.env`. Both need `drop_site.sh` after the DB password is aligned.
+Leftovers from the failed attempts: two partial sites, `ct-scratch-566981.localhost` and `ct-scratch-dbg.localhost` (created by `bench new-site` before its DB step failed; no data), and two admin-password entries for them in `.env`. The owner then approved new empty volumes (`ct_db_data_v2`, `ct_sites_v2`); those partial sites stayed on the old volume.
+
+## 9. Synthetic layer, live run on the full ontology (task 3.9, 2026-12-14)
+
+| Measure | Value |
+| --- | --- |
+| Full run (`python -m ct_loader.synth.run`) | 692 s, peak RSS 354 MB |
+| Second identical run | 0 rows inserted or updated in every table; every generator's output hash equal |
+| Purchase orders given an approver | 76,349; employees given a limit: 608 |
+| Legal entities (synthetic LEIs) | 2,141; suppliers linked: 2,025 |
+| Emails | 607 |
+| Price-change events given before/after values | 12,423 |
+| Live tests (`tests/smoke/test_synth_live.py`) | 7 passed; the two-runs test alone takes about 18 minutes |
+
+Two defects only the live run showed, both fixed with tests: a `COPY` that read its rows from a server-side cursor on the same connection deadlocked (`copy_rows` now reads a batch first), and a second run inside one outer transaction met the temp table of the first (`temp_like` now drops it first).

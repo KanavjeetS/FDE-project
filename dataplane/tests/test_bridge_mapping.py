@@ -323,6 +323,7 @@ def test_link_op_carries_no_id_and_no_properties() -> None:
         "linkType": "BilledBy",
         "from": "inv.fixture.000001",
         "to": "sup.fixture.000002",
+        "replaceExisting": True,
     }
 
 

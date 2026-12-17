@@ -3,6 +3,9 @@
 !.env.example
 data/raw/
 data/work/
+data/work/logic/
+data/work/models/
+data/work/conformance/
 trainer/
 *.dump
 *.sql.gz

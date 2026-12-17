@@ -1,0 +1,79 @@
+[
+  {
+    "name": "three days early",
+    "input": {
+      "late_days": -3
+    },
+    "expected": {
+      "fire": false,
+      "severity": "NONE",
+      "reason": "ON_TIME"
+    }
+  },
+  {
+    "name": "on the due date",
+    "input": {
+      "late_days": 0
+    },
+    "expected": {
+      "fire": false,
+      "severity": "NONE",
+      "reason": "ON_TIME"
+    }
+  },
+  {
+    "name": "one day late",
+    "input": {
+      "late_days": 1
+    },
+    "expected": {
+      "fire": true,
+      "severity": "LOW",
+      "reason": "PAID_LATE"
+    }
+  },
+  {
+    "name": "six days late",
+    "input": {
+      "late_days": 6
+    },
+    "expected": {
+      "fire": true,
+      "severity": "LOW",
+      "reason": "PAID_LATE"
+    }
+  },
+  {
+    "name": "seven days late",
+    "input": {
+      "late_days": 7
+    },
+    "expected": {
+      "fire": true,
+      "severity": "MEDIUM",
+      "reason": "PAID_LATE"
+    }
+  },
+  {
+    "name": "29 days late",
+    "input": {
+      "late_days": 29
+    },
+    "expected": {
+      "fire": true,
+      "severity": "MEDIUM",
+      "reason": "PAID_LATE"
+    }
+  },
+  {
+    "name": "30 days late",
+    "input": {
+      "late_days": 30
+    },
+    "expected": {
+      "fire": true,
+      "severity": "HIGH",
+      "reason": "PAID_LATE"
+    }
+  }
+]

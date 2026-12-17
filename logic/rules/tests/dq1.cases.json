@@ -1,0 +1,62 @@
+[
+  {
+    "name": "reused sim invoice id",
+    "input": {
+      "kind": "REUSED_ID",
+      "worst_quality": "OK"
+    },
+    "expected": {
+      "fire": true,
+      "severity": "MEDIUM",
+      "reason": "REUSED_SOURCE_ID"
+    }
+  },
+  {
+    "name": "timestamp before 2018",
+    "input": {
+      "kind": "EVENT_TS",
+      "worst_quality": "PRE_2018"
+    },
+    "expected": {
+      "fire": true,
+      "severity": "LOW",
+      "reason": "TS_PRE_2018"
+    }
+  },
+  {
+    "name": "timestamp in the future",
+    "input": {
+      "kind": "EVENT_TS",
+      "worst_quality": "FUTURE"
+    },
+    "expected": {
+      "fire": true,
+      "severity": "LOW",
+      "reason": "TS_FUTURE"
+    }
+  },
+  {
+    "name": "tied timestamp",
+    "input": {
+      "kind": "EVENT_TS",
+      "worst_quality": "TIED"
+    },
+    "expected": {
+      "fire": true,
+      "severity": "LOW",
+      "reason": "TS_TIED"
+    }
+  },
+  {
+    "name": "clean event timestamps",
+    "input": {
+      "kind": "EVENT_TS",
+      "worst_quality": "OK"
+    },
+    "expected": {
+      "fire": false,
+      "severity": "NONE",
+      "reason": "OK"
+    }
+  }
+]

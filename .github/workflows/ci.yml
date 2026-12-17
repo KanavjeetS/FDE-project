@@ -44,6 +44,9 @@ jobs:
       - name: Python unit tests with coverage gate (85%)
         run: uv run pytest -q --cov --cov-report=term-missing
 
+      - name: ct_hooks host tests (frappe stubbed; collected apart, test file names overlap)
+        run: uv run pytest -q --no-cov erpnext/ct_hooks/tests
+
       - name: Web unit tests and build
         run: |
           cd web

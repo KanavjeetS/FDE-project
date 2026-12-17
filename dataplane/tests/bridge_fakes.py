@@ -437,7 +437,8 @@ class FakeBulkApi:
         for op in ops:
             if not isinstance(op, dict):
                 return error_response(400, "VALIDATION_ERROR", errors=[(-1, "INVALID_OP", None)])
-            type_name = op.get("type") if op.get("op") == "upsertObject" else op.get("linkType")
+            is_object = op.get("op") in ("upsertObject", "deleteObject")
+            type_name = op.get("type") if is_object else op.get("linkType")
             if type_name not in self._allowed:
                 return error_response(400, "TYPE_NOT_ALLOWED")
         issues = self._validate(ops, compare if isinstance(compare, str) else None)
@@ -457,6 +458,16 @@ class FakeBulkApi:
                 marker: tuple[object, ...] = ("object", op.get("type"), op.get("id"))
             elif op.get("op") == "upsertLink":
                 issues += self._validate_link(index, op)
+                marker = ("link", op.get("linkType"), op.get("from"), op.get("to"))
+            elif op.get("op") == "deleteObject":
+                if set(op) != {"op", "type", "id"} or not isinstance(op.get("id"), str):
+                    issues.append((index, "INVALID_OP", None))
+                    continue
+                marker = ("object", op.get("type"), op.get("id"))
+            elif op.get("op") == "deleteLink":
+                if set(op) != {"op", "linkType", "from", "to"}:
+                    issues.append((index, "INVALID_OP", None))
+                    continue
                 marker = ("link", op.get("linkType"), op.get("from"), op.get("to"))
             else:
                 issues.append((index, "INVALID_OP", None))
@@ -501,7 +512,8 @@ class FakeBulkApi:
     def _validate_link(
         self, index: int, op: Mapping[str, object]
     ) -> list[tuple[int, str, str | None]]:
-        if set(op) - {"op", "linkType", "from", "to", "id", "properties"} or not {
+        allowed = {"op", "linkType", "from", "to", "id", "properties", "replaceExisting"}
+        if set(op) - allowed or not {
             "op",
             "linkType",
             "from",
@@ -523,9 +535,17 @@ class FakeBulkApi:
         objects_before = dict(self.objects)
         links_before = dict(self.links)
         link_index = _LinkIndex(self.links)
+        stale_index = False
         counts: dict[str, dict[str, int]] = {
-            "objects": {"created": 0, "updated": 0, "unchanged": 0},
-            "links": {"created": 0, "updated": 0, "unchanged": 0},
+            "objects": {"created": 0, "updated": 0, "unchanged": 0, "deleted": 0},
+            "links": {
+                "created": 0,
+                "updated": 0,
+                "unchanged": 0,
+                "deleted": 0,
+                "replaced": 0,
+                "cascaded": 0,
+            },
         }
         issues: list[tuple[int, str, str | None]] = []
         conflict = False
@@ -534,6 +554,16 @@ class FakeBulkApi:
             if op["op"] == "upsertObject":
                 self._apply_object(op, compare, counts["objects"])
                 continue
+            if op["op"] == "deleteObject":
+                self._delete_object(op, counts["objects"], counts["links"])
+                stale_index = True
+                continue
+            if op["op"] == "deleteLink":
+                self._delete_link(op, counts["links"])
+                stale_index = True
+                continue
+            if stale_index:  # rebuilt once before the next link, not after every delete
+                link_index, stale_index = _LinkIndex(self.links), False
             endpoint_ok, cardinality_ok = self._apply_link(op, counts["links"], link_index)
             if not endpoint_ok:
                 issues.append((index, "LINK_ENDPOINT_NOT_FOUND", None))
@@ -578,6 +608,35 @@ class FakeBulkApi:
         counts["updated"] += 1
         self.objects[key] = new
 
+    def _delete_object(
+        self, op: Mapping[str, object], counts: dict[str, int], link_counts: dict[str, int]
+    ) -> None:
+        """Soft delete (fork patch 4b): a live row gets the __deleted mark; its live links go."""
+        type_name, object_id = str(op["type"]), str(op["id"])
+        existing = self.objects.get((type_name, object_id))
+        if existing is None or existing.get("__deleted") is True:
+            counts["unchanged"] += 1
+            return
+        self.objects[(type_name, object_id)] = {**existing, "__deleted": True}
+        counts["deleted"] += 1
+        for (link_type, key), (source, target) in list(self.links.items()):
+            schema = self._schema.links[link_type]
+            if (schema.source == type_name and source == object_id) or (
+                schema.target == type_name and target == object_id
+            ):
+                del self.links[(link_type, key)]
+                link_counts["cascaded"] += 1
+
+    def _delete_link(self, op: Mapping[str, object], counts: dict[str, int]) -> None:
+        link_type = str(op["linkType"])
+        source, target = str(op["from"]), str(op["to"])
+        key = _link_key(link_type, source, target)
+        if self.links.get((link_type, key)) == (source, target):
+            del self.links[(link_type, key)]
+            counts["deleted"] += 1
+        else:
+            counts["unchanged"] += 1
+
     def _apply_link(
         self, op: Mapping[str, object], counts: dict[str, int], index: _LinkIndex
     ) -> tuple[bool, bool]:
@@ -590,7 +649,14 @@ class FakeBulkApi:
         ) not in self.objects:
             return False, True
         key = str(op["id"]) if op.get("id") is not None else _link_key(link_type, source, target)
-        if index.clashes(link_type, key, source, target, schema.cardinality):
+        clashing = index.clashing(link_type, key, source, target, schema.cardinality)
+        if clashing and op.get("replaceExisting") is True:
+            for other in sorted(clashing):
+                old = self.links.pop((link_type, other))
+                index.remove(link_type, other, old)
+                counts["replaced"] += 1
+            clashing = set()
+        if clashing:
             return True, False
         current = self.links.get((link_type, key))
         if current == (source, target):
@@ -615,14 +681,20 @@ class _LinkIndex:
         self._from.setdefault((link_type, source), set()).add(key)
         self._to.setdefault((link_type, target), set()).add(key)
 
-    def clashes(self, link_type: str, key: str, source: str, target: str, cardinality: str) -> bool:
+    def clashing(
+        self, link_type: str, key: str, source: str, target: str, cardinality: str
+    ) -> set[str]:
         found: set[str] = set()
         if cardinality in ("MANY_TO_ONE", "ONE_TO_ONE"):
             found |= self._from.get((link_type, source), set())
         if cardinality == "ONE_TO_ONE":
             found |= self._to.get((link_type, target), set())
         found.discard(key)
-        return bool(found)
+        return found
+
+    def remove(self, link_type: str, key: str, old: tuple[str, str]) -> None:
+        self._from[(link_type, old[0])].discard(key)
+        self._to[(link_type, old[1])].discard(key)
 
     def move(
         self,

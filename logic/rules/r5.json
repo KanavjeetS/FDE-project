@@ -1,0 +1,160 @@
+{
+  "contentType": "application/vnd.gorules.decision",
+  "nodes": [
+    {
+      "id": "in",
+      "type": "inputNode",
+      "name": "features",
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "table",
+      "type": "decisionTableNode",
+      "name": "R5",
+      "position": {
+        "x": 300,
+        "y": 0
+      },
+      "content": {
+        "hitPolicy": "first",
+        "inputs": [
+          {
+            "id": "approver_missing",
+            "name": "approver_missing",
+            "field": "approver_missing"
+          },
+          {
+            "id": "approver_system",
+            "name": "approver_system",
+            "field": "approver_system"
+          },
+          {
+            "id": "over_cents",
+            "name": "over_cents",
+            "field": "over_cents"
+          },
+          {
+            "id": "split_pair",
+            "name": "split_pair",
+            "field": "split_pair"
+          }
+        ],
+        "outputs": [
+          {
+            "id": "fire",
+            "name": "fire",
+            "field": "fire"
+          },
+          {
+            "id": "severity",
+            "name": "severity",
+            "field": "severity"
+          },
+          {
+            "id": "reason",
+            "name": "reason",
+            "field": "reason"
+          }
+        ],
+        "rules": [
+          {
+            "_id": "r1",
+            "approver_missing": "true",
+            "approver_system": "",
+            "over_cents": "",
+            "split_pair": "",
+            "fire": "true",
+            "severity": "\"HIGH\"",
+            "reason": "\"NO_APPROVER\""
+          },
+          {
+            "_id": "r2",
+            "approver_missing": "",
+            "approver_system": "true",
+            "over_cents": "",
+            "split_pair": "",
+            "fire": "true",
+            "severity": "\"HIGH\"",
+            "reason": "\"SYSTEM_APPROVER\""
+          },
+          {
+            "_id": "r3",
+            "approver_missing": "",
+            "approver_system": "",
+            "over_cents": ">= 1000000",
+            "split_pair": "",
+            "fire": "true",
+            "severity": "\"HIGH\"",
+            "reason": "\"OVER_LIMIT\""
+          },
+          {
+            "_id": "r4",
+            "approver_missing": "",
+            "approver_system": "",
+            "over_cents": ">= 100000",
+            "split_pair": "",
+            "fire": "true",
+            "severity": "\"MEDIUM\"",
+            "reason": "\"OVER_LIMIT\""
+          },
+          {
+            "_id": "r5",
+            "approver_missing": "",
+            "approver_system": "",
+            "over_cents": "> 0",
+            "split_pair": "",
+            "fire": "true",
+            "severity": "\"LOW\"",
+            "reason": "\"OVER_LIMIT\""
+          },
+          {
+            "_id": "r6",
+            "approver_missing": "",
+            "approver_system": "",
+            "over_cents": "",
+            "split_pair": "true",
+            "fire": "true",
+            "severity": "\"MEDIUM\"",
+            "reason": "\"SPLIT\""
+          },
+          {
+            "_id": "r7",
+            "approver_missing": "",
+            "approver_system": "",
+            "over_cents": "",
+            "split_pair": "",
+            "fire": "false",
+            "severity": "\"NONE\"",
+            "reason": "\"WITHIN_LIMIT\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "out",
+      "type": "outputNode",
+      "name": "decision",
+      "position": {
+        "x": 600,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "sourceId": "in",
+      "targetId": "table",
+      "type": "edge"
+    },
+    {
+      "id": "e2",
+      "sourceId": "table",
+      "targetId": "out",
+      "type": "edge"
+    }
+  ]
+}

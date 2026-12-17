@@ -31,10 +31,11 @@ FOUNDRY_STORE_SERVICES := api-gateway security-service
 .PHONY: help env up up-core up-erp up-foundry down ps stats build-erp foundry-init foundry-auth db-migrate reset-db reset \
         lint test test-py test-web smoke e2e \
         ingest-demo dq-report bridge bridge-check gate2 foundry-reset \
-        seed bench eval deploy reset-learner
+        seed bench eval deploy reset-learner \
+        land stage sim build-ont synth plant sample remove-fixture project snapshot gate3
 
 help: ## List every target and what it does
-	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 # ─── local stack (Phase 0) ───────────────────────────────────────────────────
 
@@ -126,8 +127,10 @@ test: test-py test-web smoke ## Python and web unit tests, then the stack smoke 
 py-install: ## Sync every uv workspace member from uv.lock (run by lint and test-py)
 	uv sync --locked --all-packages
 
-test-py: py-install ## Python unit tests across the uv workspace (coverage gate 85%)
+test-py: py-install ## Python unit tests across the uv workspace (coverage gate 85%), then ct_hooks host tests
 	uv run pytest -q --cov --cov-report=term-missing
+	@# ct_hooks shares test file names with the workspace (test_run.py), so it is collected on its own.
+	uv run pytest -q --no-cov erpnext/ct_hooks/tests
 
 web-install: ## Install web/ dependencies from the lockfile (Node 24; run by lint and test-web)
 	cd web && corepack pnpm@9.15.4 install --frozen-lockfile
@@ -140,6 +143,39 @@ smoke: ## Stack smoke tests: needs `make up` first (tests/smoke)
 
 e2e: ## Playwright end-to-end tests for the workbench (grows with Phase 6)
 	cd web && corepack pnpm@9.15.4 e2e
+
+# ─── logic (Phase 4; PHASE_4_PLAN section 7.1, task 4.20) ───────────────────
+
+.PHONY: logic logic-clock logic-replay logic-report leadtime conformance-lab logic-scratch gate4
+
+logic: py-install ## One logic run at the clock, export to data/work/logic (needs the core stack and migrations)
+	uv run python -m ct_logic.run --as-of clock --export auto
+
+logic-clock: py-install ## Replay clock: make logic-clock CMD="show" | "set end" | "advance 7d" | "freeze" | "step 7d"
+	uv run python -m ct_logic.clock $(CMD)
+
+logic-replay: py-install ## Run the logic at each tick: make logic-replay FROM=2018-02-15T00:00:00Z TO=end STEP=30d
+	uv run python -m ct_logic.replay --from $(FROM) --to $(TO) --step $(STEP) --export auto
+
+logic-report: py-install ## Fires per 1,000 items, inbox per analyst, conformance: data/work/logic/report-<as_of>.json
+	uv run python -m ct_logic.report
+
+leadtime: py-install ## Lead-time model: train, ship only if it beats the baseline (data/work/models/)
+	uv run python -m ct_logic.leadtime.cli
+
+conformance-lab: py-install ## pm4py lab for one flow: make conformance-lab FLOW=THREE_WAY_INV_AFTER_GR (AGPL, lab only)
+	uv run python -m ct_conformance.lab --flow $(FLOW)
+
+logic-scratch: ## Build ct_logic_scratch_tpl (init, every migration, the ont_logic.sql fixture) for the live tests
+	bash infra/scripts/scratch_logic_db.sh create
+
+gate4: py-install ## Gate 4 sequence on the dev database after Gate 3 planting (PHASE_4_PLAN section 9.1)
+	uv run python -m ct_logic.run --as-of end --resolve-entities false --export data/work/logic/gate4-noer.jsonl
+	uv run python -m ct_logic.run --as-of end --export data/work/logic/gate4-a.jsonl
+	uv run python -m ct_logic.run --as-of end --export data/work/logic/gate4-b.jsonl
+	uv run python -m ct_logic.run --as-of end --engine reference --export data/work/logic/gate4-ref.jsonl
+	uv run pytest -q tests/gate4
+	@echo "gate4: score by hand in the trainer repo: score.py on gate4-a.jsonl and gate4-noer.jsonl (PHASE_4_PLAN 9.2)"
 
 # ─── later phases (kept so `make help` and the CLAUDE.md commands stay complete) ──
 
@@ -177,8 +213,65 @@ bridge-check: env ## Reconcile only: compare ont with open-foundry, change nothi
 	done < .env; \
 	exec uv run python -m ct_dataplane.bridge.run --check
 
-seed: ## Load pack seeds and the synthetic layer (Phase 3)
-	@echo "make seed: not built until Phase 3 (see docs/BUILD_PLAN.md)"; exit 1
+# ─── Phase 3: data pipeline and ERPNext projection (PHASE_3_SPEC_PROJECTION section 1 item 4) ──────
+# Order: land → stage → dq → sim → build-ont → synth → plant → sample → bridge → project → snapshot.
+# build-ont and synth revert planted values, so seed always runs synth and plant after build-ont.
+GOLDEN_SITE ?= golden.localhost
+KIND ?=
+FROM ?= golden
+TRAINER := cd trainer && PYTHONPATH=. uv run python -m ct_trainer.run
+
+land: py-install ## Land the raw dataset files into raw.* with checksums (Phase 3)
+	uv run python -m ct_loader.land
+
+stage: py-install ## Stage the BPI XES and OCEL logs into stg.* and run their DQ checks (Phase 3)
+	uv run python -m ct_loader.stage_xes
+	uv run python -m ct_loader.stage_ocel
+	uv run python -m ct_loader.dq_bpi --table bpi_event
+
+sim: py-install ## Load the simulated P2P log and its DQ checks (Phase 3)
+	uv run python -m ct_loader.sim_p2p
+	uv run python -m ct_loader.dq_bpi --table sim_event
+
+build-ont: py-install ## Build the ontology tables in ont.* from staging (Phase 3; reverts planted values)
+	uv run python -m ct_loader.build_ont.run
+
+synth: py-install ## Synthetic layer: terms, prices, authority, LEIs, email (Phase 3; disk guard 15 GB)
+	uv run python -m ct_loader.synth.run
+
+plant: ## Plant the public trainer cases and write their answer key (local trainer repo)
+	@test -d trainer || { echo "make plant: trainer/ is missing (private repo, not in this one)"; exit 1; }
+	$(TRAINER) select --set public
+	$(TRAINER) apply --set public
+	$(TRAINER) check --set public
+	$(TRAINER) key --set public
+
+sample: py-install ## Draw the ERPNext sample of purchase orders to data/work/sample.jsonl (Phase 3)
+	uv run python -m ct_loader.sample
+
+remove-fixture: env ## Back up, then delete the fixture slice from ont (needs CONFIRM=yes)
+	CONFIRM=$(CONFIRM) bash infra/scripts/remove_fixture.sh
+
+project: env py-install ## Project the sample into ERPNext: site, masters, clean-base, transactions, golden (spec 8.3)
+	bash infra/scripts/new_site.sh $(GOLDEN_SITE)
+	$(COMPOSE) --profile core --profile erp exec -T backend bench --site $(GOLDEN_SITE) execute ct_hooks.projection.bootstrap.run
+	uv run python -m ct_loader.project --site $(GOLDEN_SITE) --stage input
+	uv run python -m ct_loader.project --site $(GOLDEN_SITE) --stage masters
+	bash infra/scripts/snapshot.sh clean-base $(GOLDEN_SITE)
+	uv run python -m ct_loader.project --site $(GOLDEN_SITE) --stage transactions
+	uv run python -m ct_loader.project --site $(GOLDEN_SITE) --stage backfill
+	uv run python -m ct_loader.project --site $(GOLDEN_SITE) --stage ingest
+	bash infra/scripts/snapshot.sh golden $(GOLDEN_SITE)
+
+snapshot: env ## Back up a site as a checksummed snapshot: make snapshot KIND=clean-base|golden [SITE=]
+	bash infra/scripts/snapshot.sh "$(KIND)" "$(or $(SITE),$(GOLDEN_SITE))"
+
+seed: py-install ## Whole data pipeline, land through sample (Phase 3); then make bridge and make project
+	$(MAKE) land stage sim build-ont synth plant sample
+
+gate3: env py-install ## Gate 3 acceptance on the live core and erp stack
+	@# short tracebacks: a failed database login must not print the connection string
+	uv run pytest -q --tb=short tests/gate3
 
 bench: ## Knowledge-layer before/after benchmark report (Phase 8)
 	@echo "make bench: not built until Phase 8 (see docs/BUILD_PLAN.md)"; exit 1
@@ -189,5 +282,5 @@ eval: ## Assistant evaluation set, 54 cases, run in CI (Phase 7)
 deploy: ## Deploy to staging or prod: make deploy ENV=staging|prod (Phase 9)
 	@echo "make deploy: not built until Phase 9 (ENV=$(ENV); see docs/BUILD_PLAN.md)"; exit 1
 
-reset-learner: ## Restore a learner site from its golden backup and rotate keys: make reset-learner SITE=... (Phase 3)
-	@echo "make reset-learner: not built until Phase 3 (SITE=$(SITE); see docs/BUILD_PLAN.md)"; exit 1
+reset-learner: env ## Restore a learner site and rotate its keys: make reset-learner SITE=learner1.localhost [FROM=golden|clean-base]
+	bash infra/scripts/reset_learner.sh "$(SITE)" "$(FROM)"

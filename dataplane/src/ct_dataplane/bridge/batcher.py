@@ -19,9 +19,15 @@ from typing import Final
 
 OBJECT_PHASE: Final[str] = "o"
 LINK_PHASE: Final[str] = "l"
+DELETE_PHASE: Final[str] = "delete"  # task 3.16: after the link upserts (fork patch 4b)
 ROUTE_MAX_OPS: Final[int] = 1000
 DEFAULT_MAX_BYTES: Final[int] = 3_500_000
 COMPARE_PROPERTY: Final[str] = "ontHash"
+_PHASE_OPS: Final[dict[str, frozenset[str]]] = {
+    OBJECT_PHASE: frozenset({"upsertObject"}),
+    LINK_PHASE: frozenset({"upsertLink"}),
+    DELETE_PHASE: frozenset({"deleteObject", "deleteLink"}),
+}
 
 
 @dataclass(frozen=True)
@@ -42,7 +48,7 @@ def _dump(value: object) -> str:
 
 
 def _key_of(op: dict[str, object]) -> tuple[object, ...]:
-    if op.get("op") == "upsertObject":
+    if op.get("op") in ("upsertObject", "deleteObject"):
         return ("object", op.get("type"), op.get("id"))
     return ("link", op.get("linkType"), op.get("from"), op.get("to"))
 
@@ -55,7 +61,7 @@ class Batcher:
         max_ops: int = ROUTE_MAX_OPS,
         max_bytes: int = DEFAULT_MAX_BYTES,
     ) -> None:
-        if phase not in (OBJECT_PHASE, LINK_PHASE):
+        if phase not in _PHASE_OPS:
             raise ValueError(f"unknown batch phase {phase!r}")
         if not 1 <= max_ops <= ROUTE_MAX_OPS:
             raise ValueError(f"max_ops must be 1..{ROUTE_MAX_OPS}: {max_ops}")
@@ -94,8 +100,7 @@ class Batcher:
         return self._emit()
 
     def _check_phase(self, op: dict[str, object]) -> None:
-        is_object = op.get("op") == "upsertObject"
-        if is_object != (self._phase == OBJECT_PHASE):
+        if op.get("op") not in _PHASE_OPS[self._phase]:
             raise ValueError("an operation of the other phase was added to this batcher")
 
     def _batch_id(self, seq: int) -> str:

@@ -913,7 +913,7 @@ Items: `item_code = code`, `item_name`, group `BPI Material Groups`, `stock_uom 
   `ct-scratch-<pid>.localhost`, drops it in teardown): `test_bootstrap_twice_no_changes` (second run
   created = updated = 0); `test_fixtures_present` (Transit, All Supplier Groups, Nos);
   `test_fiscal_years_2017_2019`; `test_settings_values` (every value of §7.2 step 5);
-  `test_ct_source_key_unique` (second PO with the same key → `frappe.DuplicateEntryError`, via a
+  `test_ct_source_key_unique` (second PO with the same key → `frappe.UniqueValidationError`, via a
   `ct_hooks.projection.bootstrap.selftest` bench call); `test_masters_twice_no_changes`.
 
 ## 8. Task 3.19 — Projection (D10, D11)

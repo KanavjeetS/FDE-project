@@ -1,0 +1,196 @@
+{
+  "contentType": "application/vnd.gorules.decision",
+  "nodes": [
+    {
+      "id": "in",
+      "type": "inputNode",
+      "name": "features",
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "table",
+      "type": "decisionTableNode",
+      "name": "R1",
+      "position": {
+        "x": 300,
+        "y": 0
+      },
+      "content": {
+        "hitPolicy": "first",
+        "inputs": [
+          {
+            "id": "flow_type",
+            "name": "flow_type",
+            "field": "flow_type"
+          },
+          {
+            "id": "n_inv",
+            "name": "n_inv",
+            "field": "n_inv"
+          },
+          {
+            "id": "n_gr",
+            "name": "n_gr",
+            "field": "n_gr"
+          },
+          {
+            "id": "missing_goods_rule",
+            "name": "missing_goods_rule",
+            "field": "missing_goods_rule"
+          },
+          {
+            "id": "excess_cents",
+            "name": "excess_cents",
+            "field": "excess_cents"
+          },
+          {
+            "id": "abs_gap_cents",
+            "name": "abs_gap_cents",
+            "field": "abs_gap_cents"
+          }
+        ],
+        "outputs": [
+          {
+            "id": "fire",
+            "name": "fire",
+            "field": "fire"
+          },
+          {
+            "id": "severity",
+            "name": "severity",
+            "field": "severity"
+          },
+          {
+            "id": "reason",
+            "name": "reason",
+            "field": "reason"
+          }
+        ],
+        "rules": [
+          {
+            "_id": "r1",
+            "flow_type": "",
+            "n_inv": "<= 0",
+            "n_gr": "",
+            "missing_goods_rule": "",
+            "excess_cents": "",
+            "abs_gap_cents": "",
+            "fire": "false",
+            "severity": "\"NONE\"",
+            "reason": "\"NO_INVOICE\""
+          },
+          {
+            "_id": "r2",
+            "flow_type": "\"TWO_WAY\", \"CONSIGNMENT\"",
+            "n_inv": "",
+            "n_gr": "",
+            "missing_goods_rule": "",
+            "excess_cents": "",
+            "abs_gap_cents": "",
+            "fire": "false",
+            "severity": "\"NONE\"",
+            "reason": "\"SKIPPED_FLOW\""
+          },
+          {
+            "_id": "r3",
+            "flow_type": "",
+            "n_inv": "",
+            "n_gr": "<= 0",
+            "missing_goods_rule": "true",
+            "excess_cents": "",
+            "abs_gap_cents": "",
+            "fire": "true",
+            "severity": "\"HIGH\"",
+            "reason": "\"MISSING_GOODS\""
+          },
+          {
+            "_id": "r4",
+            "flow_type": "",
+            "n_inv": "",
+            "n_gr": "<= 0",
+            "missing_goods_rule": "",
+            "excess_cents": "",
+            "abs_gap_cents": "",
+            "fire": "false",
+            "severity": "\"NONE\"",
+            "reason": "\"AWAITING_GR\""
+          },
+          {
+            "_id": "r5",
+            "flow_type": "",
+            "n_inv": "",
+            "n_gr": "",
+            "missing_goods_rule": "",
+            "excess_cents": "<= 0",
+            "abs_gap_cents": "",
+            "fire": "false",
+            "severity": "\"NONE\"",
+            "reason": "\"WITHIN_TOLERANCE\""
+          },
+          {
+            "_id": "r6",
+            "flow_type": "",
+            "n_inv": "",
+            "n_gr": "",
+            "missing_goods_rule": "",
+            "excess_cents": "",
+            "abs_gap_cents": ">= 100000",
+            "fire": "true",
+            "severity": "\"HIGH\"",
+            "reason": "\"GAP\""
+          },
+          {
+            "_id": "r7",
+            "flow_type": "",
+            "n_inv": "",
+            "n_gr": "",
+            "missing_goods_rule": "",
+            "excess_cents": "",
+            "abs_gap_cents": ">= 10000",
+            "fire": "true",
+            "severity": "\"MEDIUM\"",
+            "reason": "\"GAP\""
+          },
+          {
+            "_id": "r8",
+            "flow_type": "",
+            "n_inv": "",
+            "n_gr": "",
+            "missing_goods_rule": "",
+            "excess_cents": "",
+            "abs_gap_cents": "",
+            "fire": "true",
+            "severity": "\"LOW\"",
+            "reason": "\"GAP\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "out",
+      "type": "outputNode",
+      "name": "decision",
+      "position": {
+        "x": 600,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "sourceId": "in",
+      "targetId": "table",
+      "type": "edge"
+    },
+    {
+      "id": "e2",
+      "sourceId": "table",
+      "targetId": "out",
+      "type": "edge"
+    }
+  ]
+}

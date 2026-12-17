@@ -1,0 +1,114 @@
+[
+  {
+    "name": "zero days, invoice before PO",
+    "input": {
+      "c_visible": true,
+      "evidence_before_c": true,
+      "evidence_ts_ok": true,
+      "days_before": 0
+    },
+    "expected": {
+      "fire": true,
+      "severity": "LOW",
+      "reason": "INVOICE_BEFORE_PO"
+    }
+  },
+  {
+    "name": "six days before",
+    "input": {
+      "c_visible": true,
+      "evidence_before_c": true,
+      "evidence_ts_ok": true,
+      "days_before": 6
+    },
+    "expected": {
+      "fire": true,
+      "severity": "LOW",
+      "reason": "INVOICE_BEFORE_PO"
+    }
+  },
+  {
+    "name": "seven days before",
+    "input": {
+      "c_visible": true,
+      "evidence_before_c": true,
+      "evidence_ts_ok": true,
+      "days_before": 7
+    },
+    "expected": {
+      "fire": true,
+      "severity": "MEDIUM",
+      "reason": "INVOICE_BEFORE_PO"
+    }
+  },
+  {
+    "name": "29 days before",
+    "input": {
+      "c_visible": true,
+      "evidence_before_c": true,
+      "evidence_ts_ok": true,
+      "days_before": 29
+    },
+    "expected": {
+      "fire": true,
+      "severity": "MEDIUM",
+      "reason": "INVOICE_BEFORE_PO"
+    }
+  },
+  {
+    "name": "30 days before",
+    "input": {
+      "c_visible": true,
+      "evidence_before_c": true,
+      "evidence_ts_ok": true,
+      "days_before": 30
+    },
+    "expected": {
+      "fire": true,
+      "severity": "HIGH",
+      "reason": "INVOICE_BEFORE_PO"
+    }
+  },
+  {
+    "name": "evidence timestamp not OK",
+    "input": {
+      "c_visible": true,
+      "evidence_before_c": true,
+      "evidence_ts_ok": false,
+      "days_before": 0
+    },
+    "expected": {
+      "fire": false,
+      "severity": "NONE",
+      "reason": "ROUTED_TO_DQ1"
+    }
+  },
+  {
+    "name": "invoice not before PO",
+    "input": {
+      "c_visible": true,
+      "evidence_before_c": false,
+      "evidence_ts_ok": true,
+      "days_before": 0
+    },
+    "expected": {
+      "fire": false,
+      "severity": "NONE",
+      "reason": "PO_FIRST"
+    }
+  },
+  {
+    "name": "PO not yet visible",
+    "input": {
+      "c_visible": false,
+      "evidence_before_c": true,
+      "evidence_ts_ok": true,
+      "days_before": 0
+    },
+    "expected": {
+      "fire": false,
+      "severity": "NONE",
+      "reason": "PO_NOT_YET"
+    }
+  }
+]
