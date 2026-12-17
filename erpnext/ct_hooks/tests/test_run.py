@@ -410,6 +410,11 @@ class FakeDoc:
         self.submitted = False
         self.inserted = False
 
+    def append(self, fieldname: str, values: Mapping[str, Any]) -> SimpleNamespace:
+        row = SimpleNamespace(name=f"{self.name}-row-{len(self.items) + 1}", **dict(values))
+        self.items.append(row)
+        return row
+
     def insert(self, **_: Any) -> FakeDoc:
         self.inserted = True
         return self
@@ -441,8 +446,32 @@ class FakeFrappe:
             commit=self._commit,
             rollback=self._rollback,
             get_single_value=lambda doctype, field: "No",
+            get_value=self._get_value,
         )
         self.flags = SimpleNamespace(mute_emails=False)
+        self.drafts: list[FakeDoc] = []  # every draft made by make_purchase_receipt / _invoice
+        self.po_item_rows: dict[str, dict[str, Any]] = {
+            name: {
+                "parent": "PO-1",
+                "item_code": f"ITEM-{name[-1]}",
+                "item_name": f"Item {name[-1]}",
+                "description": f"Item {name[-1]}",
+                "uom": "Nos",
+                "stock_uom": "Nos",
+                "conversion_factor": 1,
+                "warehouse": "Stores - C0",
+                "expense_account": "Stock Received But Not Billed - C0",
+                "cost_center": "Main - C0",
+                "project": None,
+            }
+            for name in ("ROW-A", "ROW-B", "ROW-C")
+        }
+
+    def _get_value(self, doctype: str, name: str, fields: Any, as_dict: bool = False) -> Any:
+        self.calls.append(("get_value", doctype, name))
+        if doctype != "Purchase Order Item" or name not in self.po_item_rows:
+            return None
+        return dict(self.po_item_rows[name])
 
     def _sql(self, query: str, values: Any = ()) -> list[tuple[Any, ...]]:
         self.calls.append(("sql", query, tuple(values)))
@@ -478,6 +507,7 @@ def _install_erpnext(monkeypatch: pytest.MonkeyPatch, fake: FakeFrappe) -> None:
     def make_receipt(po_name: str) -> FakeDoc:
         fake.calls.append(("make_purchase_receipt", po_name))
         draft = FakeDoc({"doctype": "Purchase Receipt"}, fake.counter)
+        fake.drafts.append(draft)
         draft.items = [
             SimpleNamespace(name="R1", purchase_order_item="ROW-A"),
             SimpleNamespace(name="R2", purchase_order_item="ROW-B"),
@@ -487,6 +517,7 @@ def _install_erpnext(monkeypatch: pytest.MonkeyPatch, fake: FakeFrappe) -> None:
     def make_invoice(po_name: str) -> FakeDoc:
         fake.calls.append(("make_purchase_invoice", po_name))
         draft = FakeDoc({"doctype": "Purchase Invoice"}, fake.counter)
+        fake.drafts.append(draft)
         # ERPNext v16: a Purchase Invoice Item links to its PO row by po_detail
         draft.items = [SimpleNamespace(name="I1", po_detail="ROW-A")]
         return draft
@@ -588,6 +619,31 @@ def test_frappe_erp_invoices_a_purchase_order_and_standalone(fake_frappe: FakeFr
 def test_frappe_erp_refuses_an_invoice_draft_without_its_po_row(fake_frappe: FakeFrappe) -> None:
     with pytest.raises(ProjectionError, match="row"):
         FrappeErp().insert_pi_from_po("PO-1", "ROW-NONE", {"ct_source_key": "inv.9"}, {})
+
+
+def test_frappe_erp_rebuilds_an_invoice_row_that_erpnext_left_out(fake_frappe: FakeFrappe) -> None:
+    # ERPNext's mapping leaves out a PO row that is already fully billed; BPI bills it again
+    name = FrappeErp().insert_pi_from_po(
+        "PO-1", "ROW-C", {"ct_source_key": "inv.3"}, {"qty": "2", "rate": "5.00"}
+    )
+    assert name.startswith("Purchase Invoice-")
+    (row,) = fake_frappe.drafts[-1].items
+    assert (row.po_detail, row.purchase_order) == ("ROW-C", "PO-1")
+    assert (row.item_code, row.qty, row.rate) == ("ITEM-C", "2", "5.00")
+
+
+def test_frappe_erp_rebuilds_a_receipt_row_that_erpnext_left_out(fake_frappe: FakeFrappe) -> None:
+    # ERPNext's mapping leaves out a PO row that is already fully received
+    name = FrappeErp().insert_pr("PO-1", "ROW-C", {"ct_source_key": "gr.7"}, {"qty": "4"})
+    assert name.startswith("Purchase Receipt-")
+    (row,) = fake_frappe.drafts[-1].items
+    assert (row.purchase_order_item, row.purchase_order) == ("ROW-C", "PO-1")
+    assert (row.item_code, row.qty) == ("ITEM-C", "4")
+
+
+def test_frappe_erp_refuses_a_rebuilt_row_of_another_order(fake_frappe: FakeFrappe) -> None:
+    with pytest.raises(ProjectionError, match="not a row"):
+        FrappeErp().insert_pi_from_po("PO-2", "ROW-C", {"ct_source_key": "inv.4"}, {})
 
 
 def test_frappe_erp_pays_the_invoice_with_one_reference(fake_frappe: FakeFrappe) -> None:

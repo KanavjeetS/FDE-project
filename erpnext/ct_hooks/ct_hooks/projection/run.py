@@ -394,11 +394,47 @@ PR_ROW_LINK: Final[str] = "purchase_order_item"  # Purchase Receipt Item -> PO I
 PI_ROW_LINK: Final[str] = "po_detail"  # Purchase Invoice Item -> PO Item (v16)
 
 
-def _keep_only(draft: Any, row_name: str, link: str) -> None:
+PO_ROW_FIELDS: Final[tuple[str, ...]] = (
+    "item_code",
+    "item_name",
+    "description",
+    "uom",
+    "stock_uom",
+    "conversion_factor",
+    "warehouse",
+    "expense_account",
+    "cost_center",
+    "project",
+)
+
+
+def _keep_only(draft: Any, po_name: str, row_name: str, link: str) -> None:
+    """Leave the draft with the one row of the PO item, which the mapping may have left out.
+
+    ERPNext's mapping drops a PO row that is already fully billed (invoice) or fully received
+    (receipt). BPI bills and receives the same PO row more than once, and the projection allows
+    over-billing and over-receipt, so the row is then built from the PO row, with the same link.
+    """
     rows = [row for row in draft.items if getattr(row, link, None) == row_name]
-    if len(rows) != 1:
+    if len(rows) > 1:
         raise ProjectionError(f"the draft has {len(rows)} rows for PO item {row_name}, not one")
-    draft.items = rows
+    if rows:
+        draft.items = rows
+        return
+    po_row = _frappe().db.get_value(
+        "Purchase Order Item", row_name, ("parent", *PO_ROW_FIELDS), as_dict=True
+    )
+    if not po_row or po_row.get("parent") != po_name:
+        raise ProjectionError(f"PO item {row_name} is not a row of {po_name}")
+    draft.items = []
+    draft.append(
+        "items",
+        {
+            **{field: po_row.get(field) for field in PO_ROW_FIELDS},
+            "purchase_order": po_name,
+            link: row_name,
+        },
+    )
 
 
 def _set_row(row: Any, values: Mapping[str, Any]) -> None:
@@ -452,7 +488,7 @@ class FrappeErp:
         from erpnext.buying.doctype.purchase_order.purchase_order import make_purchase_receipt
 
         receipt = make_purchase_receipt(po_name)
-        _keep_only(receipt, row_name, PR_ROW_LINK)
+        _keep_only(receipt, po_name, row_name, PR_ROW_LINK)
         receipt.update(dict(header))
         _set_row(receipt.items[0], item)
         receipt.insert()
@@ -465,7 +501,7 @@ class FrappeErp:
         from erpnext.buying.doctype.purchase_order.purchase_order import make_purchase_invoice
 
         invoice = make_purchase_invoice(po_name)
-        _keep_only(invoice, row_name, PI_ROW_LINK)
+        _keep_only(invoice, po_name, row_name, PI_ROW_LINK)
         invoice.update(dict(header))
         _set_row(invoice.items[0], item)
         invoice.insert()
