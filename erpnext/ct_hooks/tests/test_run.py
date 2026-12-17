@@ -487,7 +487,8 @@ def _install_erpnext(monkeypatch: pytest.MonkeyPatch, fake: FakeFrappe) -> None:
     def make_invoice(po_name: str) -> FakeDoc:
         fake.calls.append(("make_purchase_invoice", po_name))
         draft = FakeDoc({"doctype": "Purchase Invoice"}, fake.counter)
-        draft.items = [SimpleNamespace(name="I1", purchase_order_item="ROW-A")]
+        # ERPNext v16: a Purchase Invoice Item links to its PO row by po_detail
+        draft.items = [SimpleNamespace(name="I1", po_detail="ROW-A")]
         return draft
 
     def payment_entry(doctype: str, name: str) -> FakeDoc:
@@ -582,6 +583,11 @@ def test_frappe_erp_invoices_a_purchase_order_and_standalone(fake_frappe: FakeFr
     assert linked.startswith("Purchase Invoice-")
     assert standalone.startswith("Purchase Invoice-")
     assert ("make_purchase_invoice", "PO-1") in fake_frappe.calls
+
+
+def test_frappe_erp_refuses_an_invoice_draft_without_its_po_row(fake_frappe: FakeFrappe) -> None:
+    with pytest.raises(ProjectionError, match="row"):
+        FrappeErp().insert_pi_from_po("PO-1", "ROW-NONE", {"ct_source_key": "inv.9"}, {})
 
 
 def test_frappe_erp_pays_the_invoice_with_one_reference(fake_frappe: FakeFrappe) -> None:

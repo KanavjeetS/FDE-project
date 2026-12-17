@@ -390,8 +390,12 @@ def _frappe() -> Any:
     return frappe
 
 
-def _keep_only(draft: Any, row_name: str) -> None:
-    rows = [row for row in draft.items if row.purchase_order_item == row_name]
+PR_ROW_LINK: Final[str] = "purchase_order_item"  # Purchase Receipt Item -> PO Item (v16)
+PI_ROW_LINK: Final[str] = "po_detail"  # Purchase Invoice Item -> PO Item (v16)
+
+
+def _keep_only(draft: Any, row_name: str, link: str) -> None:
+    rows = [row for row in draft.items if getattr(row, link, None) == row_name]
     if len(rows) != 1:
         raise ProjectionError(f"the draft has {len(rows)} rows for PO item {row_name}, not one")
     draft.items = rows
@@ -448,7 +452,7 @@ class FrappeErp:
         from erpnext.buying.doctype.purchase_order.purchase_order import make_purchase_receipt
 
         receipt = make_purchase_receipt(po_name)
-        _keep_only(receipt, row_name)
+        _keep_only(receipt, row_name, PR_ROW_LINK)
         receipt.update(dict(header))
         _set_row(receipt.items[0], item)
         receipt.insert()
@@ -461,7 +465,7 @@ class FrappeErp:
         from erpnext.buying.doctype.purchase_order.purchase_order import make_purchase_invoice
 
         invoice = make_purchase_invoice(po_name)
-        _keep_only(invoice, row_name)
+        _keep_only(invoice, row_name, PI_ROW_LINK)
         invoice.update(dict(header))
         _set_row(invoice.items[0], item)
         invoice.insert()
