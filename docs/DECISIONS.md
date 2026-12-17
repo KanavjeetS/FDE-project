@@ -18,6 +18,7 @@ gets an entry below. An accepted ADR is changed only by a new ADR that supersede
 | ADR-14 | Phase 1 review fixes: versions, audited permission writes, REST paging, safe reads, redaction | Accepted; item A closed by ADR-15, B and C need the owner | 8 Dec 2026 |
 | ADR-15 | The application logs in as `ct_app`, not as the superuser owner | Accepted; item 1 amended by ADR-16 | 8 Dec 2026 |
 | ADR-16 | Phase 2: open-foundry patches, pack, bridge and the Gate 2 wording | Accepted; known limits and open questions listed | 13 Dec 2026 |
+| ADR-18 | D13 fallback applied: the ERPNext sample is 500 purchase orders, not 1,500 | Accepted | 18 Dec 2026 |
 
 Build order (not an ADR, recorded for traceability): P2P first. Phases 0–7, then Phase 8
 (knowledge layer), then Phase 9. Decided 2 Dec 2026.
@@ -693,4 +694,24 @@ can hold newer action values until Phase 5. A pack schema change needs the versi
    (`test_run.py`) with the workspace suites, so one pytest collection cannot hold both.
 8. **Rotation key format.** `rotate.py` makes the new `encryption_key` as 32 random bytes in URL-safe
    base64, the format of `Fernet.generate_key()`, because `cryptography` is not on the host.
+
+## ADR-18 — D13 fallback applied: the ERPNext sample is 500 purchase orders, not 1,500
+
+**Status:** Accepted. The owner pre-approved the D13 fallback (`docs/phases/PHASE_3_SPEC_PROJECTION.md`
+section 10). This ADR records that it was applied, on 18 Dec 2026.
+
+1. **The sample is 500 purchase orders.** The D13 stop rule applies: after the first 500 documents
+   the load fell below 1 document per second. On the laptop the 13,453-document load fell to about
+   0.3 new documents per second, about 5.7 s per Purchase Invoice on BPI's large multi-line orders.
+   A profile showed the time is ERPNext's own mapping, validation and submit, not a missing index.
+2. **The sample was redrawn** with `python -m ct_loader.sample --size 500`: 500 purchase orders,
+   1,524 items, and all 204 forced POs fit.
+3. **The 1,500-order sample and the partial site backup are kept** in
+   `data/work/backups/pre-d13-size1500/`.
+4. **The size is one constant.** `SAMPLE_SIZE = 500` in `tests/gate3/gate3_support.py` is used by
+   the G3.10 and G3.9 order-count checks. The G3.10 item check is 1,400 to 1,650 items (1,524 at
+   500 POs).
+
+**Consequences.** G3.10 is checked at 500 orders, not 1,500. A 1,500-order load needs roughly half
+a day of machine time.
 

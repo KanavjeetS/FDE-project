@@ -17,6 +17,8 @@ Conn = psycopg.Connection[tuple[object, ...]]
 REPO: Final[Path] = Path(__file__).resolve().parents[2]
 WORK: Final[Path] = REPO / "data" / "work"
 SAMPLE: Final[Path] = WORK / "sample.jsonl"
+# D13 fallback (docs/DECISIONS.md ADR-18): the sample has 500 purchase orders, not 1,500.
+SAMPLE_SIZE: Final[int] = 500
 BACKUPS: Final[Path] = WORK / "backups"
 MANIFEST: Final[Path] = BACKUPS / "manifest.jsonl"
 INPUT: Final[Path] = WORK / "projection" / "input.jsonl"

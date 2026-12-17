@@ -16,6 +16,7 @@ import pytest
 from gate3_support import (
     GOLDEN_SITE,
     INPUT,
+    SAMPLE_SIZE,
     WORK,
     Conn,
     bench_value,
@@ -53,18 +54,19 @@ def _expected_totals() -> dict[str, int]:
 
 
 def test_g3_10_submitted_pos_equal_sample_size(erp: dict[str, Any]) -> None:
-    """G3.10 passes when: "Submitted POs = sample size (target 1,500 +/- 0, about 5,000 items)"
-    and the summary of the projection reports no mismatch against its input."""
+    """G3.10 passes when: "Submitted POs = sample size (target 1,500 +/- 0, about 5,000 items)",
+    with the sample size set to SAMPLE_SIZE (500) by D13 (ADR-18), and the summary of the
+    projection reports no mismatch against its input."""
     lines = sample_lines()
-    assert len(lines) == 1500
+    assert len(lines) == SAMPLE_SIZE
     assert int(erp["erp"]["pos"]) == len(lines)
-    assert 4500 <= sum(int(line["items"]) for line in lines) <= 5500  # about 5,000 (5,030)
+    assert 1400 <= sum(int(line["items"]) for line in lines) <= 1650  # 1,524 items at 500 POs
     assert erp["mismatch"] == [], erp["mismatch"]
 
 
 def test_g3_10_receipts_invoices_payments_equal_manifest(erp: dict[str, Any]) -> None:
     """G3.10 passes when: "receipts and invoices per PO equal the sample manifest" (summed over the
-    1,500 manifest lines: receipts, invoices with and without a PO link, payments)."""
+    manifest lines of the sample: receipts, invoices with and without a PO link, payments)."""
     expected = _expected_totals()
     numbers = erp["erp"]
     assert int(numbers["receipts"]) == expected["gr"]

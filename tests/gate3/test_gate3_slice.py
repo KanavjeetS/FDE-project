@@ -15,7 +15,7 @@ import urllib.request
 
 import psycopg
 import pytest
-from gate3_support import SAMPLE, one, rows
+from gate3_support import SAMPLE, SAMPLE_SIZE, one, rows
 
 from ct_dataplane.bridge.slice import SLICE_WHERE, load_slice
 from ct_dataplane.db import REPO_ROOT, settings
@@ -107,13 +107,13 @@ def test_g3_9_no_fixture_rows_left(foundry_values: dict[str, str]) -> None:
 
 def test_g3_9_slice_is_the_sample(foundry_values: dict[str, str]) -> None:
     """G3.9 passes when: open-foundry holds "exactly the slice (sample POs ...)": the sample POs
-    (1,500, data/work/sample.jsonl) are the purchase orders of the slice, and every bridged
-    purchase order and item in open-foundry is one of them."""
+    (SAMPLE_SIZE, 500 under D13 / ADR-18, data/work/sample.jsonl) are the purchase orders of the
+    slice, and every bridged purchase order and item in open-foundry is one of them."""
     sha = SAMPLE.with_name("sample.sha256")
     if not SAMPLE.is_file() or not sha.is_file():
         pytest.skip("data/work/sample.jsonl or its sha256 sidecar is missing: run make sample")
     wanted = set(load_slice(SAMPLE, sha).po_keys)
-    assert len(wanted) == 1500
+    assert len(wanted) == SAMPLE_SIZE
     assert "purchase_order" in SLICE_WHERE and "po_item" in SLICE_WHERE
     with _of_connect(foundry_values) as conn:
         live = {
