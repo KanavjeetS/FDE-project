@@ -36,6 +36,7 @@ from ct_dataplane.bridge.batcher import (
     Batch,
     Batcher,
     new_run_id,
+    split_in_halves,
 )
 from ct_dataplane.bridge.client import (
     AuthFailure,
@@ -94,6 +95,7 @@ INTEGRITY: Final[int] = 4
 AUTH: Final[int] = 5
 
 DEFAULT_BATCH: Final[int] = 1000
+CASCADE_LIMIT: Final[str] = "CASCADE_LIMIT_EXCEEDED"  # a delete batch cascades over 10,000 links
 NEVER_SHOWN: Final[frozenset[str]] = frozenset({"Employee", "Email"})
 HELD_KEYS_SHOWN: Final[int] = 20
 LINK_BY_NAME: Final[Mapping[str, LinkSpec]] = {spec.name: spec for spec in LINKS}
@@ -299,6 +301,16 @@ def _post(
     try:
         result = client.post(batch)
     except BatchRefused as refused:
+        if phase == DELETE_PHASE and refused.code == CASCADE_LIMIT and len(batch.ops) > 1:
+            # The refused batch wrote nothing, so each half is posted on its own, in order.
+            first, second = split_in_halves(batch)
+            err.write(
+                f"bridge split {batch.batch_id}: {len(batch.ops)} ops split after {CASCADE_LIMIT} "
+                f"into {len(first.ops)} and {len(second.ops)}\n"
+            )
+            _post(client, first, totals, show_keys, err, phase=phase)
+            _post(client, second, totals, show_keys, err, phase=phase)
+            return
         for line in describe_refusal(batch, refused, show_keys):
             err.write(line + "\n")
         raise BridgeFailure(REFUSED, "stopped: the refused batch wrote nothing") from None

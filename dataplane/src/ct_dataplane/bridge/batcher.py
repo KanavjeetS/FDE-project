@@ -37,6 +37,30 @@ class Batch:
     body: bytes  # the JSON request body, exactly as posted
 
 
+def split_in_halves(batch: Batch) -> tuple[Batch, Batch]:
+    """Two sub-batches of a delete-phase batch, in order: the first half, then the second.
+
+    Used when the route refuses a batch with CASCADE_LIMIT_EXCEEDED (nothing written), so each half
+    is posted on its own. The ids are the parent's id with `.a` and `.b` appended: deterministic (a
+    rerun of the same split reuses the same idempotency keys), distinct from each other and from the
+    parent, and within the route's id pattern (depth is at most log2 of the batch size). The bodies
+    have no compareProperty, so this is for the delete phase only.
+    """
+    if len(batch.ops) < 2:
+        raise ValueError("a batch of one operation cannot be split")
+    middle = len(batch.ops) // 2
+    return (
+        _sub_batch(batch.batch_id, "a", batch.ops[:middle]),
+        _sub_batch(batch.batch_id, "b", batch.ops[middle:]),
+    )
+
+
+def _sub_batch(parent_id: str, suffix: str, ops: tuple[dict[str, object], ...]) -> Batch:
+    batch_id = f"{parent_id}.{suffix}"
+    body = _dump({"batchId": batch_id, "operations": list(ops)}).encode("utf-8")
+    return Batch(batch_id=batch_id, ops=ops, body=body)
+
+
 def new_run_id(now: datetime | None = None) -> str:
     """`br-<UTC time>-<4 hex>`: a run id that is safe in batch ids (only names batches and logs)."""
     moment = (now or datetime.now(UTC)).astimezone(UTC)
