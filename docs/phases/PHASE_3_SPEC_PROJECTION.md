@@ -449,8 +449,10 @@ Planted values carry the class of the property they change: the planter never to
 `git ls-files` of this repo and of `platform/open-foundry` (`git -C`); fails on any path matching
 `(^|/)trainer/|answer_key|plant_seed|planted_value|ct_trainer` except the allowlist
 `infra/postgres/migrations/0009_trainer.sql`, `tests/test_no_trainer_files.py`,
-`tests/smoke/test_trainer_schema_live.py`, `.gitleaks.toml`, `docs/**`. Also `git grep -nE
-"CT_PLANT_SEED_(PUBLIC|HIDDEN)=\S"` and `"CT_SYNTH_SEED=\S"` find nothing. ("Both repos" in G3.12 =
+`tests/smoke/test_trainer_schema_live.py`, `.gitleaks.toml`, `docs/**`. Also `git grep -nE` for a planting seed name
+(`CT_PLANT_SEED_` followed by PUBLIC or HIDDEN) or for `CT_SYNTH_SEED`, followed by `=` and a
+non-space character, finds nothing (the test in `tests/gate3/test_gate3_separation.py` holds the
+exact patterns, split so that it does not match itself). ("Both repos" in G3.12 =
 this repo and the public open-foundry fork; the private trainer repo holds the answer key by design.)
 
 ### 3.4 Trainer repo skeleton (A2)
@@ -1163,7 +1165,7 @@ site adds one more DB. All well inside the 53 GB; the 15 GB guard still runs fir
   `project` (the §8.3 chain), `snapshot KIND=`, `reset-learner SITE= FROM=`; compose mounts on
   backend, queue-short, queue-long, scheduler: `../data/work:/ct/work:ro`, `../data/work/erp-out:/ct/out`,
   `../data/work/backups:/ct/backups` (directories created by the Makefile, owner uid 1000);
-  `.env.example` adds `CT_SYNTH_SEED=`, `CT_SAMPLE_SEED=20261213`, `CT_MATCH_TOLERANCE_EUR=`;
+  `.env.example` adds an empty `CT_SYNTH_SEED` entry (no value), `CT_SAMPLE_SEED=20261213`, `CT_MATCH_TOLERANCE_EUR=`;
   `local_env.sh` fills `CT_SYNTH_SEED`; gitleaks with `.gitleaks.toml` in CI. `data/work/` and
   `trainer/` are already git-ignored.
 - **3.22:** the assertions at the end of §2, §3, §4.8, §5, §6, §8, §9.

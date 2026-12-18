@@ -60,6 +60,33 @@ def planted_insert_filter(conn: Conn, alias: str, table: str) -> str:
     )
 
 
+def planted_touched_filter(conn: Conn, alias: str, table: str) -> str:
+    """SQL that keeps only ont rows the planter touched by no op (trainer.planted_value, any op).
+
+    The planter changes some BPI rows on purpose (ts_quality, occurred_at; ADR-17 item 3). A test
+    that compares ont with stg leaves those rows out of both sides. Empty if nothing was planted.
+    """
+    if not planted_table_exists(conn):
+        return "true"
+    return (
+        "NOT EXISTS (SELECT 1 FROM trainer.planted_value AS v "  # noqa: S608
+        f"WHERE v.table_name = 'ont.{table}' AND v.object_key = {alias}.id)"
+    )
+
+
+def planted_touched_source_filter(conn: Conn, alias: str) -> str:
+    """SQL on stg.bpi_event (as `alias`) that keeps only events whose ont row the planter touched
+    by no op (ADR-17 item 3). The counterpart of planted_touched_filter for the stg side."""
+    if not planted_table_exists(conn):
+        return "true"
+    return (
+        "NOT EXISTS (SELECT 1 FROM ont.process_event AS p "  # noqa: S608
+        "JOIN trainer.planted_value AS v ON v.object_key = p.id "
+        "AND v.table_name = 'ont.process_event' "
+        f"WHERE p._src_system = 'bpi' AND p._src_record_id = {alias}.event_id)"
+    )
+
+
 def sample_lines() -> list[dict[str, Any]]:
     if not SAMPLE.is_file():
         pytest.skip("data/work/sample.jsonl is missing: run make sample")

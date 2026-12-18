@@ -84,7 +84,7 @@ done
 printf '%s\n' "\\copy (SELECT e.* FROM ont.external_id AS e WHERE e.object_key IN ($FIXTURE_KEYS)) TO STDOUT WITH CSV HEADER" \
   | core_psql > "$backup/external_id.csv"
 
-dc exec -T openfoundry-db sh -c 'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+dc exec -T postgresql sh -c 'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
   > "$backup/openfoundry.dump" || die "pg_dump of the open-foundry database failed"
 
 (cd "$backup" && sha256sum $(ls | grep -v '^SHA256SUMS$') > SHA256SUMS)
@@ -109,8 +109,9 @@ dc exec -T openfoundry-db sh -c 'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_D
   echo "INSERT INTO ops.load_run (load_id, step, source_system, file_sha256, started_at, finished_at, status, counts)"
   echo "SELECT 'remove_fixture-$stamp', 'remove_fixture', 'fixture', NULL, now(), now(), 'ok',"
   echo "       jsonb_object_agg(name, jsonb_build_object('deleted', n)) FROM fixture_counts;"
-  echo "COMMIT;"
+  # The counts are read before COMMIT: fixture_counts is ON COMMIT DROP.
   echo "SELECT name, n AS deleted FROM fixture_counts ORDER BY name;"
+  echo "COMMIT;"
 } | core_psql
 
 echo "remove_fixture: backup written to data/work/backups/fixture-$stamp (SHA256SUMS written)"

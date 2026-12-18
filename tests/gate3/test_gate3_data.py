@@ -19,6 +19,8 @@ from gate3_support import (
     Conn,
     one,
     planted_insert_filter,
+    planted_touched_filter,
+    planted_touched_source_filter,
     provenance_triples,
     rows,
 )
@@ -100,7 +102,7 @@ def test_g3_3_ontology_holds_full_bpi(owner: Conn) -> None:
         one(
             owner,
             "SELECT count(*) FROM ont.employee WHERE _src_system = 'bpi' AND is_system_actor "
-            "AND user_code LIKE 'batch\\_%'",
+            "AND user_code LIKE 'batch\\_%%'",  # %% : psycopg reads % as a placeholder
         )
         == 20
     )
@@ -130,37 +132,41 @@ def test_g3_4_dirt_is_kept(owner: Conn) -> None:
 
     Amended (PHASE_3_SPEC_LOADER.md, MEASUREMENTS section 7 item 3): the out-of-range set is 318
     `PRE_2018` events (10 of them from 1948) and 2 `FUTURE`, not only the 1948 rows. The count in
-    ont equals stg once the planter's inserted events are left out (ADR-17 item 3)."""
+    ont equals stg once the planter's inserted events are left out (ADR-17 item 3).
+
+    Like with like (ADR-17 item 3): every event the planter touched (any op in trainer.planted_value,
+    matched by ont id, or by stg event_id on the stg side) is left out of both sides, because the
+    planter changes ts_quality and occurred_at of some BPI events on purpose. The 318 / 2 asserts
+    stay on the full stg counts."""
     stg = dict(rows(owner, "SELECT ts_quality, count(*) FROM stg.bpi_event GROUP BY 1"))
     assert stg["PRE_2018"] == 318
     assert stg["FUTURE"] == 2
-    keep = planted_insert_filter(owner, "e", "process_event")
+    untouched = planted_touched_filter(owner, "e", "process_event")
     ont = dict(
         rows(
             owner,
             "SELECT e.ts_quality, count(*) FROM ont.process_event AS e "  # noqa: S608 - fixed text
-            f"WHERE e._src_system = 'bpi' AND {keep} GROUP BY 1",
+            f"WHERE e._src_system = 'bpi' AND {untouched} GROUP BY 1",
         )
     )
-    assert ont == stg
+    stg_kept = dict(
+        rows(
+            owner,
+            "SELECT s.ts_quality, count(*) FROM stg.bpi_event AS s "  # noqa: S608 - fixed text
+            f"WHERE {planted_touched_source_filter(owner, 's')} GROUP BY 1",
+        )
+    )
+    assert ont == stg_kept
+    # Untouched rows only: any out-of-range row that still differs from stg is dirt that was lost.
     changed = one(
         owner,
-        "SELECT count(*) FROM stg.bpi_event AS s JOIN ont.process_event AS e "
+        "SELECT count(*) FROM stg.bpi_event AS s JOIN ont.process_event AS e "  # noqa: S608 - fixed text
         "ON e._src_system = 'bpi' AND e._src_record_id = s.event_id "
+        f"AND {untouched} "
         "WHERE s.ts_quality IN ('PRE_2018', 'FUTURE') "
         "AND (e.occurred_at <> s.occurred_at OR e.ts_quality <> s.ts_quality)",
     )
-    # The planter (ADR-17) changes a few of these rows on purpose; its updates are recorded.
-    planted = (
-        one(
-            owner,
-            "SELECT count(DISTINCT object_key) FROM trainer.planted_value "
-            "WHERE table_name = 'ont.process_event' AND op = 'update'",
-        )
-        if one(owner, "SELECT to_regclass('trainer.planted_value') IS NOT NULL")
-        else 0
-    )
-    assert changed <= planted, f"{changed} dirt rows differ from stg; the planter updated {planted}"
+    assert changed == 0, f"{changed} untouched out-of-range rows differ from stg"
 
 
 # --- G3.5 ------------------------------------------------------------------------------------
