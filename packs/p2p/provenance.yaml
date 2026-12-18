@@ -1,4 +1,4 @@
-# Generated from infra/postgres/migrations/0006_ont.sql. Do not edit.
+# Generated from infra/postgres/migrations/0006_ont.sql, 0008_ont_catalog_bpi.sql, 0010_synth.sql. Do not edit.
 version: 0.2.0
 objectTypes:
   Action:
@@ -41,20 +41,20 @@ objectTypes:
   Email:
     table: email
     properties:
-      direction: {column: direction, datatype: enum:EmailDirection, class: observed}
+      direction: {column: direction, datatype: enum:EmailDirection, class: synthetic}
       id: {column: id, datatype: ID, class: derived}
       loadId: {column: _load_id, datatype: String, class: derived}
       loadedAt: {column: _loaded_at, datatype: DateTime, class: derived}
-      messageId: {column: message_id, datatype: String, class: observed}
+      messageId: {column: message_id, datatype: String, class: synthetic}
       ontHash: {column: _ont_hash, datatype: String, class: derived}
       orgId: {column: org_id, datatype: ID, class: derived}
-      sentAt: {column: sent_at, datatype: DateTime, class: observed}
+      sentAt: {column: sent_at, datatype: DateTime, class: synthetic}
       srcRecordId: {column: _src_record_id, datatype: String, class: observed}
       srcSystem: {column: _src_system, datatype: String, class: observed}
-      status: {column: status, datatype: enum:EmailStatus, class: observed}
-      subject: {column: subject, datatype: String, class: observed}
+      status: {column: status, datatype: enum:EmailStatus, class: synthetic}
+      subject: {column: subject, datatype: String, class: synthetic}
     links:
-      Concerns: {column: supplier_id, class: observed}
+      Concerns: {column: supplier_id, class: assigned_for_teaching}
   Employee:
     table: employee
     properties:
@@ -134,19 +134,19 @@ objectTypes:
     table: legal_entity
     properties:
       id: {column: id, datatype: ID, class: derived}
-      jurisdiction: {column: jurisdiction, datatype: String, class: observed}
-      legalName: {column: legal_name, datatype: String, class: observed}
-      lei: {column: lei, datatype: String, class: observed}
+      jurisdiction: {column: jurisdiction, datatype: String, class: synthetic}
+      legalName: {column: legal_name, datatype: String, class: synthetic}
+      lei: {column: lei, datatype: String, class: synthetic}
       loadId: {column: _load_id, datatype: String, class: derived}
       loadedAt: {column: _loaded_at, datatype: DateTime, class: derived}
       ontHash: {column: _ont_hash, datatype: String, class: derived}
       orgId: {column: org_id, datatype: ID, class: derived}
-      reportingExceptions: {column: reporting_exceptions, datatype: String, class: observed}
+      reportingExceptions: {column: reporting_exceptions, datatype: String, class: synthetic}
       srcRecordId: {column: _src_record_id, datatype: String, class: observed}
       srcSystem: {column: _src_system, datatype: String, class: observed}
-      status: {column: status, datatype: enum:LeiStatus, class: observed}
+      status: {column: status, datatype: enum:LeiStatus, class: synthetic}
     links:
-      ChildOf: {column: parent_id, class: observed}
+      ChildOf: {column: parent_id, class: assigned_for_teaching}
   Material:
     table: material
     properties:
@@ -216,6 +216,8 @@ objectTypes:
       occurredAt: {column: occurred_at, datatype: DateTime, class: observed}
       ontHash: {column: _ont_hash, datatype: String, class: derived}
       orgId: {column: org_id, datatype: ID, class: derived}
+      priceAfterEur: {column: price_after_eur, datatype: Float, class: synthetic}
+      priceBeforeEur: {column: price_before_eur, datatype: Float, class: synthetic}
       recordedAt: {column: recorded_at, datatype: DateTime, class: observed}
       srcRecordId: {column: _src_record_id, datatype: String, class: observed}
       srcSystem: {column: _src_system, datatype: String, class: observed}
@@ -241,7 +243,7 @@ objectTypes:
       srcSystem: {column: _src_system, datatype: String, class: observed}
       status: {column: status, datatype: enum:PoStatus, class: observed}
     links:
-      ApprovedBy: {column: approved_by_id, class: observed}
+      ApprovedBy: {column: approved_by_id, class: assigned_for_teaching}
       CreatedBy: {column: created_by_id, class: observed}
       OrderedFrom: {column: supplier_id, class: observed}
   PurchaseRequisition:
@@ -270,10 +272,10 @@ objectTypes:
       id: {column: id, datatype: ID, class: derived}
       loadId: {column: _load_id, datatype: String, class: derived}
       loadedAt: {column: _loaded_at, datatype: DateTime, class: derived}
-      name: {column: name, datatype: String, class: synthetic}
+      name: {column: name, datatype: String, class: observed}
       ontHash: {column: _ont_hash, datatype: String, class: derived}
       orgId: {column: org_id, datatype: ID, class: derived}
-      paymentTerms: {column: payment_terms, datatype: String, class: observed}
+      paymentTerms: {column: payment_terms, datatype: String, class: synthetic}
       rating: {column: rating, datatype: String, class: derived}
       riskScore: {column: risk_score, datatype: Float, class: derived}
       srcRecordId: {column: _src_record_id, datatype: String, class: observed}

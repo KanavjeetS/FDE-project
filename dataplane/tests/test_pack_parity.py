@@ -1,9 +1,11 @@
 """Offline parity of the p2p pack and the ontology tables (Phase 2, task 2.12; plan:91-92).
 
 The ODL in packs/p2p/schema, the migration infra/postgres/migrations/0006_ont.sql and the
-generated packs/p2p/provenance.yaml must agree. No database is needed, so this runs on every PR and
-fails before a bad migration is applied. The live catalog test (tests/smoke/test_catalog_live.py)
-closes the loop against the real database.
+generated packs/p2p/provenance.yaml must agree. The ODL is checked against the 0006 base tables and
+rows, which the later catalog migrations do not change in datatype. The committed pack must equal a
+fresh export of the replayed catalog (0006 plus the later ont.property migrations). No database is
+needed, so this runs on every PR and fails before a bad migration is applied. The live catalog test
+(tests/smoke/test_catalog_live.py) closes the loop against the real database.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from ct_dataplane.bridge.provenance import (
     parse_check_lists,
     parse_tables,
     pascal_case,
+    read_migrations,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -240,9 +243,18 @@ def test_every_object_type_has_ont_hash_and_a_unique_src_record_id() -> None:
 
 def test_the_generated_provenance_yaml_is_a_fresh_export() -> None:
     committed = (PACK / "provenance.yaml").read_text(encoding="utf-8")
-    assert committed == export_text(_sql())
-    assert committed.startswith("# Generated from infra/postgres/migrations/0006_ont.sql.")
+    assert committed == export_text(read_migrations())
+    assert committed.splitlines()[0] == (
+        "# Generated from infra/postgres/migrations/0006_ont.sql, "
+        "0008_ont_catalog_bpi.sql, 0010_synth.sql. Do not edit."
+    )
     assert f"version: {PACK_VERSION}" in committed
+
+
+def test_the_pack_replays_the_catalog_migrations_in_file_order() -> None:
+    # A new catalog migration must be added here on purpose: it changes the pack's classes.
+    names = [migration.name for migration in read_migrations()]
+    assert names == ["0006_ont.sql", "0008_ont_catalog_bpi.sql", "0010_synth.sql"]
 
 
 def test_the_consent_exemptions_are_every_type_but_employee_and_email() -> None:

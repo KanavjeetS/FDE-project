@@ -1,30 +1,52 @@
-"""The provenance catalog of the p2p pack, read from the migration (Phase 2, task 2.12; plan:91-92).
+"""The provenance catalog of the p2p pack, replayed from the migrations (tasks 2.12 and 3.13).
 
-`uv run python -m ct_dataplane.bridge.provenance export` writes packs/p2p/provenance.yaml from
-the ont.property rows in infra/postgres/migrations/0006_ont.sql. It reads the file, not a database,
-so the output is byte-stable and the parity test can regenerate it on every PR. The file is
-generated: edit the migration and run the export.
+`uv run python -m ct_dataplane.bridge.provenance export` writes packs/p2p/provenance.yaml. The
+catalog is the ont.property rows of 0006_ont.sql, then the rows of every later migration that
+writes ont.property, applied in file-name order: the catalog after `make db-migrate`. An INSERT
+... ON CONFLICT (object_type, name) DO UPDATE adds its rows or, on a conflict, updates the columns
+of its SET list. An UPDATE that changes only source_system, source_field or transform_ref is not
+replayed (the pack carries none of them); an UPDATE that changes datatype or provenance_class is
+refused. It reads the files, never a database, so the output is byte-stable and the parity test
+can regenerate it on every PR. The file is generated: edit a migration and run the export.
 """
 
 from __future__ import annotations
 
 import re
 import sys
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Final
 
 REPO_ROOT: Final[Path] = Path(__file__).resolve().parents[4]
-MIGRATION: Final[Path] = REPO_ROOT / "infra" / "postgres" / "migrations" / "0006_ont.sql"
+MIGRATIONS_DIR: Final[Path] = REPO_ROOT / "infra" / "postgres" / "migrations"
+BASE_MIGRATION: Final[str] = "0006_ont.sql"
+MIGRATION: Final[Path] = MIGRATIONS_DIR / BASE_MIGRATION
 PACK_PROVENANCE: Final[Path] = REPO_ROOT / "packs" / "p2p" / "provenance.yaml"
 PACK_VERSION: Final[str] = "0.2.0"
 
 # Tables that are not object types: the link table and the crosswalk; property is the catalog.
 NON_OBJECT_TABLES: Final[frozenset[str]] = frozenset({"property", "event_object", "external_id"})
+# The columns of a catalog row that the pack carries. An UPDATE of either cannot be replayed.
+_CLASS_COLUMNS: Final[frozenset[str]] = frozenset({"datatype", "provenance_class"})
 
 _CATALOG_ROW_RE = re.compile(
     r"\('(\w+)', '(\w+)', '([^']+)', '(\w+)', '(\w+)', NULL, (NULL|'[^']*')\)"
 )
+_ROW_START_RE = re.compile(r"^\s*\(", re.MULTILINE)
+_INSERT_HEAD_RE = re.compile(r"\bINSERT INTO ont\.property\b")
+_INSERT_RE = re.compile(
+    r"INSERT INTO ont\.property \([^)]*\) VALUES(?P<rows>.*?)"
+    r"ON CONFLICT \(object_type, name\) DO UPDATE SET(?P<set>[^;]*);",
+    re.DOTALL,
+)
+_SET_COLUMN_RE = re.compile(r"(\w+) = EXCLUDED\.\w+")
+_UPDATE_HEAD_RE = re.compile(r"\bUPDATE ont\.property\b")
+_UPDATE_RE = re.compile(r"\bUPDATE ont\.property\b(?P<body>[^;]*);")
+_UPDATE_SET_RE = re.compile(r"\bSET\s+(?P<set>.*?)\s+(?:FROM|WHERE)\b", re.DOTALL)
+_ASSIGNED_RE = re.compile(r"(\w+)\s*=")
+_WRITES_CATALOG_RE = re.compile(r"\b(?:INSERT INTO|UPDATE) ont\.property\b")
 _TABLE_RE = re.compile(r"CREATE TABLE IF NOT EXISTS ont\.(\w+) \((.*?)\n\);", re.DOTALL)
 _COLUMN_RE = re.compile(
     r'^\s+"?(\w+)"?\s+(text|boolean|integer|date|timestamptz|numeric\(18,2\))( NOT NULL)?,?$'
@@ -50,6 +72,26 @@ class Column:
     not_null: bool
 
 
+@dataclass(frozen=True)
+class Migration:
+    name: str
+    sql: str
+
+
+def read_migrations(directory: Path = MIGRATIONS_DIR) -> list[Migration]:
+    """The base migration, then each later migration that writes ont.property, in name order."""
+    migrations = [
+        Migration(BASE_MIGRATION, (directory / BASE_MIGRATION).read_text(encoding="utf-8"))
+    ]
+    for path in sorted(directory.glob("*.sql")):
+        if path.name <= BASE_MIGRATION:
+            continue
+        sql = path.read_text(encoding="utf-8")
+        if _WRITES_CATALOG_RE.search(sql):
+            migrations.append(Migration(path.name, sql))
+    return migrations
+
+
 def parse_catalog(sql: str) -> list[CatalogRow]:
     """Every ont.property row written by the migration, in file order."""
     rows: list[CatalogRow] = []
@@ -67,6 +109,54 @@ def parse_catalog(sql: str) -> list[CatalogRow]:
             )
         )
     return rows
+
+
+def replay_catalog(migrations: Sequence[Migration]) -> list[CatalogRow]:
+    """The catalog after the migrations, applied in the order given (the first one is the base).
+
+    An INSERT adds each row whose (object_type, name) is new. On a conflict it updates the columns
+    of its SET list from the inserted row, as ON CONFLICT DO UPDATE does. An UPDATE of ont.property
+    is replayed as nothing when it sets only columns the pack does not carry; one that sets datatype
+    or provenance_class raises, because the replay does not evaluate its WHERE clause.
+    """
+    catalog: dict[tuple[str, str], CatalogRow] = {}
+    for migration in migrations:
+        if len(_INSERT_RE.findall(migration.sql)) != len(_INSERT_HEAD_RE.findall(migration.sql)):
+            raise ValueError(
+                f"{migration.name}: an INSERT INTO ont.property is not INSERT ... ON CONFLICT "
+                "(object_type, name) DO UPDATE SET; the replay cannot read it"
+            )
+        for insert in _INSERT_RE.finditer(migration.sql):
+            rows = parse_catalog(insert.group("rows"))
+            if len(rows) != len(_ROW_START_RE.findall(insert.group("rows"))):
+                raise ValueError(
+                    f"{migration.name}: could not read every row of an ont.property INSERT"
+                )
+            set_columns = _SET_COLUMN_RE.findall(insert.group("set"))
+            for row in rows:
+                key = (row.object_type, row.name)
+                current = catalog.get(key)
+                if current is None:
+                    catalog[key] = row
+                else:
+                    updates = {column: getattr(row, column) for column in set_columns}
+                    catalog[key] = replace(current, **updates)
+        if len(_UPDATE_RE.findall(migration.sql)) != len(_UPDATE_HEAD_RE.findall(migration.sql)):
+            raise ValueError(
+                f"{migration.name}: an UPDATE ont.property is not in a form the replay reads"
+            )
+        for update in _UPDATE_RE.finditer(migration.sql):
+            set_clause = _UPDATE_SET_RE.search(update.group("body"))
+            if set_clause is None:
+                raise ValueError(f"{migration.name}: an UPDATE ont.property has no readable SET")
+            assigned = set(_ASSIGNED_RE.findall(set_clause.group("set")))
+            if assigned & _CLASS_COLUMNS:
+                refused = sorted(assigned & _CLASS_COLUMNS)
+                raise ValueError(
+                    f"{migration.name}: UPDATE ont.property sets {refused}; the replay handles "
+                    "only INSERT ... ON CONFLICT rows for those columns"
+                )
+    return list(catalog.values())
 
 
 def parse_tables(sql: str) -> dict[str, list[Column]]:
@@ -111,15 +201,23 @@ def pascal_case(table: str) -> str:
     return "".join(part[:1].upper() + part[1:] for part in table.split("_"))
 
 
-def export_text(sql: str) -> str:
-    """The provenance.yaml text for the migration. Sorted keys, so the output is byte-stable."""
+def export_text(migrations: Sequence[Migration]) -> str:
+    """The provenance.yaml text for the migrations. Tables come from the base migration, classes
+    from replay_catalog. Sorted keys, so the output is byte-stable."""
+    base = migrations[0]
+    known_tables = parse_tables(base.sql)
+    tables = sorted(table for table in known_tables if table not in NON_OBJECT_TABLES)
     grouped: dict[str, list[CatalogRow]] = {}
-    for row in parse_catalog(sql):
+    for row in replay_catalog(migrations):
+        if row.object_type not in known_tables:
+            raise ValueError(
+                f"catalog row {row.object_type}.{row.name}: no such table in {base.name}"
+            )
         grouped.setdefault(row.object_type, []).append(row)
-    tables = sorted(table for table in parse_tables(sql) if table not in NON_OBJECT_TABLES)
 
+    names = ", ".join(migration.name for migration in migrations)
     lines = [
-        "# Generated from infra/postgres/migrations/0006_ont.sql. Do not edit.",
+        f"# Generated from infra/postgres/migrations/{names}. Do not edit.",
         f"version: {PACK_VERSION}",
         "objectTypes:",
     ]
@@ -158,7 +256,7 @@ def main(argv: list[str]) -> int:
     if argv != ["export"]:
         sys.stderr.write("usage: python -m ct_dataplane.bridge.provenance export\n")
         return 2
-    PACK_PROVENANCE.write_text(export_text(MIGRATION.read_text(encoding="utf-8")), encoding="utf-8")
+    PACK_PROVENANCE.write_text(export_text(read_migrations()), encoding="utf-8")
     sys.stdout.write(f"wrote {PACK_PROVENANCE}\n")
     return 0
 
