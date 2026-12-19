@@ -195,3 +195,20 @@ def test_release_undo_holds_again_with_the_saved_comment() -> None:
     )
     assert action_type is ActionType.HOLD_INVOICE
     assert params == {"reason": "duplicate check"}
+
+
+# --- C1: the Comment is a best-effort secondary of the hold and the release -----------------------
+
+
+def test_a_failed_comment_after_the_hold_is_recorded_and_the_hold_is_not_resent() -> None:
+    erp = erp_with()
+    erp.failures["add_comment"] = ErpRefused("ERP_REFUSED", 403)
+    summary = hold.SPEC.execute(
+        erp, ctx(ActionType.HOLD_INVOICE, INVOICE, reason="duplicate check")
+    )
+    assert summary == {
+        "method": "block_invoice",
+        "comment_added": False,
+        "secondary_failed": "Comment",
+    }
+    assert [call["kind"] for call in erp.calls] == ["run_doc_method", "add_comment"]

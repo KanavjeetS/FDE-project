@@ -45,6 +45,12 @@ class FakeErp:
     call_responses: dict[str, Mapping[str, Any]] = field(default_factory=dict)
     calls: list[dict[str, Any]] = field(default_factory=list)
     reads: list[tuple[str, str]] = field(default_factory=list)
+    failures: dict[str, Exception] = field(
+        default_factory=dict
+    )  # raised after the call is recorded
+    todos: set[tuple[str, str, str]] = field(
+        default_factory=set
+    )  # open ToDos (doctype, name, user)
 
     def get_doc(self, doctype: str, name: str) -> ErpDoc:
         self.reads.append((doctype, name))
@@ -55,6 +61,11 @@ class FakeErp:
 
     def find_by_action_id(self, doctype: str, action_id: str) -> ErpDoc | None:
         return self.by_action.get((doctype, action_id))
+
+    def find_open_todo(
+        self, reference_doctype: str, reference_name: str, allocated_to: str
+    ) -> bool:
+        return (reference_doctype, reference_name, allocated_to) in self.todos
 
     def run_doc_method(
         self,
@@ -96,6 +107,8 @@ class FakeErp:
                 "action_id": action_id,
             }
         )
+        if dotted in self.failures:
+            raise self.failures[dotted]
         return self.call_responses.get(dotted, {"message": None})
 
     def create_doc(
@@ -138,3 +151,5 @@ class FakeErp:
                 "on_behalf_of": on_behalf_of,
             }
         )
+        if "add_comment" in self.failures:
+            raise self.failures["add_comment"]

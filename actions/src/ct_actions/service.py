@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, Final, cast
@@ -42,6 +42,24 @@ NO_LOCK: Final = "NO_LOCK"
 CONFIRMATION_REQUIRED: Final = "CONFIRMATION_REQUIRED"
 NO_UNDO: Final = "NO_UNDO"
 _TOTAL_REQUIRED: Final = frozenset({ActionType.RELEASE_INVOICE, ActionType.APPROVE_PO})
+# The columns of one ont.action row, in the order their hash is taken (insert, move and verify).
+ACTION_FIELDS: Final = (
+    "id",
+    "_src_system",
+    "_src_record_id",
+    "_load_id",
+    "_loaded_at",
+    "org_id",
+    "action_type",
+    "state",
+    "requester_id",
+    "approver_id",
+    "ai_assisted",
+    "of_action_id",
+    "target_key",
+    "reason",
+    "exception_id",
+)
 
 
 class ActionStateError(ValueError):
@@ -86,6 +104,38 @@ def actor_for(action_type: ActionType, requester: str, approver: str | None) -> 
     if action_type in (ActionType.RELEASE_INVOICE, ActionType.APPROVE_PO):
         return approver or ""
     return requester
+
+
+def draft_params(
+    action_type: ActionType, params: Mapping[str, Any], approver: str | None
+) -> dict[str, Any]:
+    """The params the catalogue sees. A supplier query's draft approver is the person the authority
+    checks (the approver), never a value the caller wrote into `draft_approved_by`."""
+    out = dict(params)
+    if action_type is ActionType.SUPPLIER_QUERY:
+        out["draft_approved_by"] = approver
+    return out
+
+
+def effective_requester(
+    action_type: ActionType, requester: str | None, pre: PreCheck | None
+) -> str:
+    """The requester an approval is checked against: the one given, else the person the PO records
+    as its raiser (`PreCheck.before["requester"]`). Empty when neither is known, and the authority
+    then refuses the approval as REQUESTER_MISSING."""
+    if requester:
+        return requester
+    if action_type is ActionType.APPROVE_PO and pre is not None:
+        found = pre.before.get("requester")
+        if isinstance(found, str) and found.strip():
+            return found.strip()
+    return ""
+
+
+def action_hash(fields: Mapping[str, object]) -> str:
+    """The `_ont_hash` of an ont.action row: sha256 of its fields in plain form. Times are
+    normalised by `plain`, so a value written and the same value read back hash alike."""
+    return ont_hash_of(plain(dict(fields)))
 
 
 def undo_reason(action_id: str, comp_params: Mapping[str, Any]) -> str:
@@ -336,6 +386,7 @@ def _submit(
     stamp: datetime,
 ) -> Outcome:
     spec = _spec(registry, draft.action_type)
+    draft = replace(draft, params=draft_params(draft.action_type, draft.params, draft.approver))
     with conn.transaction():
         _insert_requested(conn, draft, stamp)
     actor = actor_for(draft.action_type, draft.requester, draft.approver)
@@ -350,6 +401,7 @@ def _submit(
         scenario_ts=draft.scenario_ts,
     )
     pre = read_precheck(erp, spec, ctx)
+    draft = replace(draft, requester=effective_requester(draft.action_type, draft.requester, pre))
     second = draft.params.get("second_approver")
     with conn.transaction():
         persons = load_persons(conn)
@@ -461,16 +513,27 @@ def _insert_requested(conn: Connection, draft: Draft, stamp: datetime) -> None:
         " %(_ont_hash)s, %(org_id)s, %(action_type)s, %(state)s, %(requester_id)s,"
         " %(approver_id)s, %(ai_assisted)s, %(of_action_id)s, %(target_key)s, %(reason)s,"
         " %(exception_id)s)",
-        {**fields, "_ont_hash": ont_hash_of(fields)},
+        {**fields, "_ont_hash": action_hash(fields)},
     )
 
 
 def move_action(conn: Connection, action_id: str, source: State, target: State) -> None:
+    """Move an action to another state and recompute its `_ont_hash` in the same statement's
+    transaction (C5): the hash always describes the row as it now stands."""
     if not can_move(source, target):
         raise ValueError(f"an action cannot move from {source.value} to {target.value}")
+    row = conn.execute(
+        # the column names are the fixed ACTION_FIELDS tuple, never a value
+        f"SELECT {', '.join(ACTION_FIELDS)} FROM ont.action WHERE id = %s AND state = %s",  # noqa: S608
+        (action_id, source.value),
+    ).fetchone()
+    if row is None:
+        raise RuntimeError("the action changed state while the service held it")
+    fields: dict[str, object] = dict(zip(ACTION_FIELDS, row, strict=True))
+    fields["state"] = target.value
     result = conn.execute(
-        "UPDATE ont.action SET state = %s WHERE id = %s AND state = %s",
-        (target.value, action_id, source.value),
+        "UPDATE ont.action SET state = %s, _ont_hash = %s WHERE id = %s AND state = %s",
+        (target.value, action_hash(fields), action_id, source.value),
     )
     if result.rowcount != 1:
         raise RuntimeError("the action changed state while the service held it")

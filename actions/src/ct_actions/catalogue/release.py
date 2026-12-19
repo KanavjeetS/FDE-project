@@ -49,12 +49,20 @@ class ReleaseInvoiceSpec:
             on_behalf_of=ctx.on_behalf_of,
             action_id=ctx.action_id,
         )
-        erp.add_comment(
-            DOCTYPE,
-            ctx.target,
-            _comment(ctx, "released"),
-            on_behalf_of=ctx.on_behalf_of,
-        )
+        try:
+            erp.add_comment(
+                DOCTYPE,
+                ctx.target,
+                _comment(ctx, "released"),
+                on_behalf_of=ctx.on_behalf_of,
+            )
+        except Exception:
+            # best-effort: the release is applied and must not be sent again to add the comment
+            return {
+                "method": "unblock_invoice",
+                "comment_added": False,
+                "secondary_failed": "Comment",
+            }
         return {"method": "unblock_invoice", "comment_added": True}
 
     def lookup_done(self, erp: ErpPort, ctx: ActionContext) -> bool:

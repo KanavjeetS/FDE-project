@@ -10,6 +10,7 @@ Communication. The ToDo is assigned to the person the action runs for. Undo clos
 
 import re
 from collections.abc import Mapping
+from contextlib import suppress
 from decimal import Decimal, InvalidOperation
 from typing import Any, Final
 
@@ -99,23 +100,29 @@ class SupplierQuerySpec:
             action_id=ctx.action_id,
         )
         communication = _returned_name(made)
-        erp.call_method(
-            ASSIGN_TODO,
-            {
-                "args": {
-                    "assign_to": [erp_user_of(ctx.on_behalf_of)],
-                    "doctype": ref_doctype,
-                    "name": ref_name,
-                    "description": subject,
-                }
-            },
-            on_behalf_of=ctx.on_behalf_of,
-            action_id=ctx.action_id,
-        )
+        # The ToDo is a secondary step: its failure is recorded, and the email is never re-sent.
+        try:
+            _assign_todo(erp, ctx, ref_doctype, ref_name, subject)
+        except Exception:
+            return {"communication": communication, "assigned": False, "secondary_failed": "ToDo"}
         return {"communication": communication, "assigned": True}
 
     def lookup_done(self, erp: ErpPort, ctx: ActionContext) -> bool:
-        return erp.find_by_action_id(COMMUNICATION_DOCTYPE, ctx.action_id) is not None
+        """True when the email (the effect) is stored. A missing ToDo is repaired here, with the
+        assignment alone, so a lookup never hides a query nobody was asked to chase."""
+        if erp.find_by_action_id(COMMUNICATION_DOCTYPE, ctx.action_id) is None:
+            return False
+        ref_doctype, ref_name, subject = _reference_of(ctx)
+        if not erp.find_open_todo(ref_doctype, ref_name, erp_user_of(ctx.on_behalf_of)):
+            with suppress(Exception):  # still missing: secondary_gap names it on the audit row
+                _assign_todo(erp, ctx, ref_doctype, ref_name, subject)
+        return True
+
+    def secondary_gap(self, erp: ErpPort, ctx: ActionContext) -> str | None:
+        ref_doctype, ref_name, _subject = _reference_of(ctx)
+        if erp.find_open_todo(ref_doctype, ref_name, erp_user_of(ctx.on_behalf_of)):
+            return None
+        return "ToDo"
 
     def undo(
         self, ctx: ActionContext, before: Mapping[str, Any]
@@ -125,6 +132,33 @@ class SupplierQuerySpec:
             "reference_name": before.get("reference_name"),
             "assign_to": ctx.on_behalf_of,
         }
+
+
+def _assign_todo(
+    erp: ErpPort, ctx: ActionContext, ref_doctype: str, ref_name: str, subject: str
+) -> None:
+    erp.call_method(
+        ASSIGN_TODO,
+        {
+            "args": {
+                "assign_to": [erp_user_of(ctx.on_behalf_of)],
+                "doctype": ref_doctype,
+                "name": ref_name,
+                "description": subject,
+            }
+        },
+        on_behalf_of=ctx.on_behalf_of,
+        action_id=ctx.action_id,
+    )
+
+
+def _reference_of(ctx: ActionContext) -> tuple[str, str, str]:
+    params = ctx.params
+    return (
+        str(params.get("reference_doctype", "")),
+        str(params.get("reference_name", "")).strip(),
+        str(params.get("subject", "")).strip(),
+    )
 
 
 def _refuse(code: str) -> PreCheck:

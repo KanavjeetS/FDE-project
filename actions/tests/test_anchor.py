@@ -16,7 +16,7 @@ import psycopg
 import pytest
 from scratch import ENABLED, ORG_ID, SKIP_REASON
 
-from ct_actions.anchor import AnchorStoreError, build_body, store_anchor
+from ct_actions.anchor import AnchorStoreError, _s3_client, build_body, store_anchor
 from ct_actions.config import Settings
 from ct_actions.db import connect_actions
 
@@ -28,16 +28,39 @@ STORE_DETAIL = "store-internal-detail-XYZ"
 
 
 class FakeS3:
-    """A scripted client: `lock_refused` rejects Object Lock puts, `plain_down` rejects all."""
+    """A scripted client: `lock_refused` rejects Object Lock puts, `plain_down` rejects all,
+    `bucket_exists` False makes the bucket missing, and `lock_bucket_refused` rejects the
+    Object Lock flag at bucket creation."""
 
     def __init__(
-        self, *, lock_refused: bool = False, plain_down: bool = False, head_ok: bool = True
+        self,
+        *,
+        lock_refused: bool = False,
+        plain_down: bool = False,
+        head_ok: bool = True,
+        bucket_exists: bool = True,
+        lock_bucket_refused: bool = False,
     ):
         self.lock_refused = lock_refused
         self.plain_down = plain_down
         self.head_ok = head_ok
+        self.bucket_exists = bucket_exists
+        self.lock_bucket_refused = lock_bucket_refused
+        self.created: list[dict[str, Any]] = []
         self.puts: list[dict[str, Any]] = []
         self.last_retain: datetime | None = None
+
+    def head_bucket(self, *, Bucket: str) -> Mapping[str, Any]:
+        if not self.bucket_exists:
+            raise RuntimeError("NoSuchBucket")
+        return {}
+
+    def create_bucket(self, **kwargs: Any) -> Mapping[str, Any]:
+        if "ObjectLockEnabledForBucket" in kwargs and self.lock_bucket_refused:
+            raise RuntimeError("InvalidRequest: object lock is not supported")
+        self.created.append(kwargs)
+        self.bucket_exists = True
+        return {}
 
     def put_object(self, **kwargs: Any) -> Mapping[str, Any]:
         locked = "ObjectLockMode" in kwargs
@@ -163,3 +186,40 @@ def test_a_total_failure_writes_no_row_and_does_not_raise(
     app_conn.commit()
     assert not result.stored
     assert before == after
+
+
+# --- C6: a missing bucket is created, a refused Object Lock flag is retried plain, and the S3
+# client does not read an AWS profile that does not exist (the cause of "anchor not stored").
+
+
+def test_a_missing_bucket_is_created_before_the_anchor_is_written() -> None:
+    client = FakeS3(bucket_exists=False)
+    stored = store_anchor(client, "ct-anchors", "anchors/m.json", build_body(HEAD, 2, T0), RETAIN)
+    assert client.created and client.created[0]["Bucket"] == "ct-anchors"
+    assert stored.lock_state == "locked"
+    assert len(client.puts) == 1
+
+
+def test_a_bucket_that_refuses_the_lock_flag_is_created_plain_and_the_anchor_is_unsupported() -> (
+    None
+):
+    client = FakeS3(bucket_exists=False, lock_bucket_refused=True, lock_refused=True)
+    stored = store_anchor(client, "ct-anchors", "anchors/n.json", build_body(HEAD, 2, T0), RETAIN)
+    assert len(client.created) == 1
+    assert "ObjectLockEnabledForBucket" not in client.created[0]
+    assert stored.lock_state == "unsupported"
+
+
+def test_the_s3_client_ignores_an_aws_profile_that_does_not_exist(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AWS_PROFILE", "ct-profile-that-does-not-exist")
+    monkeypatch.delenv("AWS_DEFAULT_PROFILE", raising=False)
+    settings = Settings(
+        s3_endpoint="http://127.0.0.1:9",
+        s3_bucket="ct-anchors",
+        s3_access_key="anchor-test-key",
+        s3_secret_key="anchor-test-secret",  # noqa: S106 (a test value, not a credential)
+    )
+    client = _s3_client(settings)
+    assert hasattr(client, "put_object")

@@ -1,14 +1,19 @@
-"""Retry policy for ERPNext calls (PHASE_5_PLAN A7 and A8).
+"""Retry policy for ERPNext calls (PHASE_5_PLAN A7 and A8, DESIGN section 7 step 6).
 
 - At most MAX_ATTEMPTS attempts. Backoff after failed attempt n is 1, 2, 4, 8 seconds (capped).
 - 2xx: done.
-- 429: the request was refused, so nothing was applied: retry.
-- 5xx, a timeout, or a transport error without a status: the outcome is unknown. Look the
-  action up in ERPNext first; an existing match counts as success, otherwise retry.
-- Any other 4xx, and any other status: fail fast, never retry.
+- Any other outcome (429, 5xx, a timeout, a transport error without a status) may have applied
+  the write, so ERPNext is looked up first. An existing effect counts as success. Otherwise the
+  call is retried, or, on the last attempt, recorded as failed.
+- Any other 4xx: fails at once when it is the first attempt. A 4xx on a later attempt is looked
+  up before it is recorded as failed, because an earlier call may have been applied.
+- Any other status: fails fast, never retried.
 
-`next_step` is the pure decision. `drive` runs it with an injected sleep, so tests need no
-waiting and the worker (5.5) can reuse the same loop.
+Every ERPNext write of an action goes through one `execute`. Its secondary calls (the ToDo after
+the email, the Comment after the hold) are best-effort inside the catalogue, so a retry never
+re-runs a call that was applied.
+
+`next_step` is the pure decision. `drive` runs it with an injected sleep, so tests need no waiting.
 """
 
 from collections.abc import Callable
@@ -26,8 +31,8 @@ _MAX_EXPONENT: Final = 32  # keeps the power finite for any attempt number
 
 class Step(StrEnum):
     DONE = "DONE"
-    RETRY = "RETRY"
     LOOKUP_THEN_RETRY = "LOOKUP_THEN_RETRY"
+    LOOKUP_THEN_FAIL = "LOOKUP_THEN_FAIL"
     FAIL = "FAIL"
 
 
@@ -75,15 +80,16 @@ def next_step(attempt: int, status: int | None, timed_out: bool) -> Step:
         raise ValueError("HTTP status outside 100..599")
     if 200 <= status <= 299:
         return Step.DONE
-    if status == 429:
-        return Step.RETRY if attempt < MAX_ATTEMPTS else Step.FAIL
-    if status >= 500:
+    if status == 429 or status >= 500:
         return _unknown(attempt)
+    if attempt > 1:
+        return Step.LOOKUP_THEN_FAIL  # a later attempt refused: check ERPNext before FAILED
     return Step.FAIL
 
 
 def _unknown(attempt: int) -> Step:
-    return Step.LOOKUP_THEN_RETRY if attempt < MAX_ATTEMPTS else Step.FAIL
+    """The outcome may have been applied: look up before any retry, and before FAILED."""
+    return Step.LOOKUP_THEN_RETRY if attempt < MAX_ATTEMPTS else Step.LOOKUP_THEN_FAIL
 
 
 def drive(
@@ -92,7 +98,8 @@ def drive(
     found: Callable[[], bool],
     sleep: Callable[[float], None],
 ) -> RunResult:
-    """Run `call` under the policy. `found` is the ERPNext lookup for unknown outcomes."""
+    """Run `call` under the policy. `found` is the ERPNext lookup, asked before every retry and
+    before a FAILED recorded after a later attempt."""
     attempt = 1
     while True:
         outcome = call()
@@ -101,7 +108,9 @@ def drive(
             return RunResult(done=True, attempts=attempt, last_step=step)
         if step is Step.FAIL:
             return RunResult(done=False, attempts=attempt, last_step=step)
-        if step is Step.LOOKUP_THEN_RETRY and found():
+        if found():
             return RunResult(done=True, attempts=attempt, last_step=step)
+        if step is Step.LOOKUP_THEN_FAIL:
+            return RunResult(done=False, attempts=attempt, last_step=step)
         sleep(delay_seconds(attempt))
         attempt += 1

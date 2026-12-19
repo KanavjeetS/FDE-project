@@ -74,6 +74,12 @@ class ErpPort(Protocol):
 
     def find_by_action_id(self, doctype: str, action_id: str) -> ErpDoc | None: ...
 
+    def find_open_todo(
+        self, reference_doctype: str, reference_name: str, allocated_to: str
+    ) -> bool:
+        """Whether an open ToDo of `allocated_to` is on the reference document (a read)."""
+        ...
+
     def run_doc_method(
         self,
         doctype: str,

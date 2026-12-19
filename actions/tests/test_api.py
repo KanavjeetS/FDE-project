@@ -8,10 +8,12 @@ network, no database, no real token: the bearer is a sentinel string.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -98,11 +100,45 @@ def make_body(action: str, **overrides: Any) -> dict[str, Any]:
     return body
 
 
-class FakeConn:
-    """Stands in for a psycopg connection: the ingress only opens it and closes it."""
+class FakeResult:
+    def __init__(self, rows: list[tuple[Any, ...]]) -> None:
+        self._rows = rows
 
-    def __init__(self) -> None:
+    def fetchone(self) -> tuple[Any, ...] | None:
+        return self._rows[0] if self._rows else None
+
+
+class FakeConn:
+    """Stands in for a psycopg connection. The ingress runs three statements on it: the advisory
+    lock, the read of ops.webhook_request and its insert. `store` is that table, shared by every
+    connection of a test the way the database shares it. A transaction commits only when its block
+    ends without an error."""
+
+    def __init__(self, store: dict[str, tuple[str, str]] | None = None) -> None:
+        self.store: dict[str, tuple[str, str]] = {} if store is None else store
+        self.statements: list[str] = []
+        self.commits = 0
         self.closed = 0
+
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        yield
+        self.commits += 1
+
+    def execute(self, sql: str, params: tuple[Any, ...] = ()) -> FakeResult:
+        self.statements.append(sql)
+        if "pg_advisory_xact_lock" in sql:
+            return FakeResult([])
+        if sql.startswith("SELECT body_sha256"):
+            found = self.store.get(params[0])
+            return FakeResult([found] if found is not None else [])
+        if sql.startswith("INSERT INTO ops.webhook_request"):
+            of_action_id, digest, action_id = params
+            if of_action_id in self.store:
+                return FakeResult([])
+            self.store[of_action_id] = (digest, action_id)
+            return FakeResult([(of_action_id,)])
+        raise AssertionError(f"unexpected statement in the ingress test: {sql[:40]}")
 
     def close(self) -> None:
         self.closed += 1
@@ -195,14 +231,20 @@ def conns() -> list[FakeConn]:
 
 
 @pytest.fixture
-def client(
+def ledger() -> dict[str, tuple[str, str]]:
+    """The ops.webhook_request table of the test database."""
+    return {}
+
+
+def make_client(
     recorder: Recorder,
     erp: FakeErp,
     registry: dict[ActionType, FakeSpec],
     conns: list[FakeConn],
-) -> Iterator[TestClient]:
+    ledger: dict[str, tuple[str, str]],
+) -> TestClient:
     def open_conn() -> FakeConn:
-        conn = FakeConn()
+        conn = FakeConn(store=ledger)
         conns.append(conn)
         return conn
 
@@ -213,7 +255,18 @@ def client(
         registry=registry,  # type: ignore[arg-type]
         org_id=ORG,
     )
-    with TestClient(app) as test_client:
+    return TestClient(app)
+
+
+@pytest.fixture
+def client(
+    recorder: Recorder,
+    erp: FakeErp,
+    registry: dict[ActionType, FakeSpec],
+    conns: list[FakeConn],
+    ledger: dict[str, tuple[str, str]],
+) -> Iterator[TestClient]:
+    with make_client(recorder, erp, registry, conns, ledger) as test_client:
         yield test_client
 
 
@@ -600,7 +653,7 @@ def test_a_valid_approve_carries_the_comment_and_no_requester(
     assert call["params"] == {"comment": "Within budget"}
 
 
-def test_a_supplier_query_is_never_confirmed_by_the_api(
+def test_a_supplier_query_takes_the_draft_approver_and_confirms_only_by_params(
     client: TestClient, recorder: Recorder
 ) -> None:
     body = make_body("OpenSupplierQuery", confirmed=True, scenario_ts="2026-01-01")
@@ -609,10 +662,34 @@ def test_a_supplier_query_is_never_confirmed_by_the_api(
     call = recorder.requests[0]
     assert call["action_type"] == "supplier_query"
     assert call["requester"] == "ben.buyer"
-    assert call["approver"] is None
+    # The authority-checked approver of the draft is the person named in draft_approved_by.
+    assert call["approver"] == "mia.manager"
     assert call["target"] == "sup.bpi.9"
     assert call["kwargs"].get("confirmed", False) is False
     assert call["kwargs"].get("scenario_ts") is None
+
+
+def test_params_confirm_send_true_confirms_the_supplier_query(
+    client: TestClient, recorder: Recorder
+) -> None:
+    params = dict(DEFAULTS["OpenSupplierQuery"][3], confirmSend=True)
+    response = post_action(
+        client, "OpenSupplierQuery", make_body("OpenSupplierQuery", params=params)
+    )
+    assert response.status_code == 202
+    assert recorder.requests[0]["kwargs"]["confirmed"] is True
+
+
+def test_a_confirm_send_that_is_not_a_boolean_is_422(
+    client: TestClient, recorder: Recorder
+) -> None:
+    params = dict(DEFAULTS["OpenSupplierQuery"][3], confirmSend="yes")
+    response = post_action(
+        client, "OpenSupplierQuery", make_body("OpenSupplierQuery", params=params)
+    )
+    assert response.status_code == 422
+    assert response.json()["field"] == "params.confirmSend"
+    assert recorder.requests == []
 
 
 def test_fields_outside_the_contract_are_not_passed_on(
@@ -646,14 +723,49 @@ def test_an_erp_outage_at_pre_check_is_503_so_open_foundry_retries(
     assert response.json() == {"status": "error", "reason_code": "ERP_UNAVAILABLE"}
 
 
-def test_the_same_id_and_body_again_is_a_duplicate_and_runs_once(
+def test_the_same_id_and_body_again_is_a_duplicate_with_the_stored_action_and_runs_once(
     client: TestClient, recorder: Recorder
 ) -> None:
     body = make_body("HoldInvoice")
     assert post_action(client, "HoldInvoice", body).status_code == 202
     second = post_action(client, "HoldInvoice", body)
     assert second.status_code == 200
-    assert second.json() == {"status": "accepted", "of_action_id": ACTION_ID, "duplicate": True}
+    assert second.json() == {
+        "status": "accepted",
+        "of_action_id": ACTION_ID,
+        "duplicate": True,
+        "action_id": "act.ct.0001",
+    }
+    assert len(recorder.requests) == 1
+
+
+def test_the_webhook_row_is_written_in_the_action_transaction_with_the_body_digest(
+    client: TestClient, conns: list[FakeConn], ledger: dict[str, tuple[str, str]]
+) -> None:
+    body = make_body("HoldInvoice")
+    assert post_action(client, "HoldInvoice", body).status_code == 202
+    digest = hashlib.sha256(json.dumps(body).encode("utf-8")).hexdigest()
+    assert ledger == {ACTION_ID: (digest, "act.ct.0001")}
+    first = conns[0]
+    assert "pg_advisory_xact_lock" in first.statements[0]
+    assert any(sql.startswith("INSERT INTO ops.webhook_request") for sql in first.statements)
+    assert first.commits == 1
+
+
+def test_the_idempotency_memory_is_the_table_not_the_process(
+    recorder: Recorder,
+    erp: FakeErp,
+    registry: dict[ActionType, FakeSpec],
+    conns: list[FakeConn],
+    ledger: dict[str, tuple[str, str]],
+) -> None:
+    body = make_body("HoldInvoice")
+    with make_client(recorder, erp, registry, conns, ledger) as first:
+        assert post_action(first, "HoldInvoice", body).status_code == 202
+    with make_client(recorder, erp, registry, conns, ledger) as restarted:
+        again = post_action(restarted, "HoldInvoice", body)
+    assert again.status_code == 200
+    assert again.json()["duplicate"] is True
     assert len(recorder.requests) == 1
 
 
@@ -666,12 +778,13 @@ def test_the_same_id_with_another_body_is_id_reused(client: TestClient, recorder
     assert len(recorder.requests) == 1
 
 
-def test_a_refused_id_is_not_remembered_so_a_retry_is_decided_again(
-    client: TestClient, recorder: Recorder
+def test_a_refused_id_writes_no_webhook_row_so_a_retry_is_decided_again(
+    client: TestClient, recorder: Recorder, ledger: dict[str, tuple[str, str]]
 ) -> None:
     recorder.script.append(Outcome("act.ct.0001", State.REFUSED, "VALUE_LIMIT"))
     body = make_body("HoldInvoice")
     assert post_action(client, "HoldInvoice", body).status_code == 409
+    assert ledger == {}
     assert post_action(client, "HoldInvoice", body).status_code == 202
     assert len(recorder.requests) == 2
     third = post_action(client, "HoldInvoice", body)

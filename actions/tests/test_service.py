@@ -293,3 +293,40 @@ def test_an_undo_carries_the_saved_hold_comment_as_its_reason() -> None:
     assert undo_reason("act.ct.1", {"saved_comment": "x"}) == "undo of act.ct.1"
     assert undo_reason("act.ct.1", {"reason": "  "}) == "undo of act.ct.1"
     assert undo_reason("act.ct.1", {"reason": None}) == "undo of act.ct.1"
+
+
+# --- C4 and C5: pure helpers of the service ----------------------------------------------------
+
+
+def test_a_supplier_query_draft_approver_is_the_authority_checked_approver() -> None:
+    from ct_actions.service import draft_params
+
+    params = draft_params(
+        ActionType.SUPPLIER_QUERY, {"draft_approved_by": "mia.manager"}, "alex.approver"
+    )
+    assert params["draft_approved_by"] == "alex.approver"
+    untouched = draft_params(ActionType.HOLD_INVOICE, {"reason": "r"}, None)
+    assert untouched == {"reason": "r"}
+
+
+def test_an_approval_takes_its_requester_from_the_po_when_the_contract_has_none() -> None:
+    from ct_actions.ports import PreCheck
+    from ct_actions.service import effective_requester
+
+    pre = PreCheck(ok=True, reason_code="OK", modified="m1", before={"requester": "ben.buyer"})
+    assert effective_requester(ActionType.APPROVE_PO, "", pre) == "ben.buyer"
+    assert effective_requester(ActionType.APPROVE_PO, "given.user", pre) == "given.user"
+    empty = PreCheck(ok=True, reason_code="OK", modified="m1", before={"requester": None})
+    assert effective_requester(ActionType.APPROVE_PO, "", empty) == ""
+    assert effective_requester(ActionType.APPROVE_PO, "", None) == ""
+
+
+def test_the_action_hash_follows_the_state() -> None:
+    from ct_actions.service import action_hash
+
+    base = {"id": "act.ct.1", "state": "REQUESTED", "org_id": "org.ct.test", "ai_assisted": False}
+    requested = action_hash(base)
+    accepted = action_hash({**base, "state": "ACCEPTED"})
+    assert len(requested) == 64
+    assert requested != accepted
+    assert action_hash(dict(base)) == requested

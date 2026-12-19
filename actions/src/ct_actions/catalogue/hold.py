@@ -46,12 +46,20 @@ class HoldInvoiceSpec:
             on_behalf_of=ctx.on_behalf_of,
             action_id=ctx.action_id,
         )
-        erp.add_comment(
-            DOCTYPE,
-            ctx.target,
-            _comment(ctx, f"held for {reason}"),
-            on_behalf_of=ctx.on_behalf_of,
-        )
+        try:
+            erp.add_comment(
+                DOCTYPE,
+                ctx.target,
+                _comment(ctx, f"held for {reason}"),
+                on_behalf_of=ctx.on_behalf_of,
+            )
+        except Exception:
+            # best-effort: the hold is applied and must not be sent again to add the comment
+            return {
+                "method": "block_invoice",
+                "comment_added": False,
+                "secondary_failed": "Comment",
+            }
         return {"method": "block_invoice", "comment_added": True}
 
     def lookup_done(self, erp: ErpPort, ctx: ActionContext) -> bool:

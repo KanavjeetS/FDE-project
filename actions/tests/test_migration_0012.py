@@ -64,6 +64,9 @@ EXPECTED_GRANTS = sorted(
         "ops.anchor INSERT",
         "ops.anchor SELECT",
         "ops.anchor_id_seq USAGE",
+        # added by 0013 (the durable webhook ledger)
+        "ops.webhook_request INSERT",
+        "ops.webhook_request SELECT",
         "ops.audit_payload INSERT",
         "ops.audit_payload SELECT",
         "ops.outbox INSERT",

@@ -55,6 +55,7 @@ def test_precheck_ok_for_a_draft_without_workflow_and_captures_undo_fields() -> 
         "per_received": 0,
         "per_billed": 0,
         "modified": MODIFIED,
+        "requester": None,  # the PO names no raiser here
     }
 
 
@@ -191,3 +192,18 @@ def test_undo_cancels_only_when_nothing_is_received_or_billed(
     )
     assert action_type is ActionType.HOLD_PO
     assert params == {"po": PO, "mode": mode}
+
+
+# --- C4: the requester of the PO is read from its ct_on_behalf_of field ---------------------------
+
+
+def test_precheck_records_the_requester_code_from_the_po_erp_user() -> None:
+    fake = erp_with(ct_on_behalf_of="ben.buyer@ct.localhost")
+    result = approve_po.SPEC.precheck(fake, ctx(ActionType.APPROVE_PO, PO))
+    assert result.before["requester"] == "ben.buyer"
+
+
+def test_precheck_records_no_requester_when_the_po_names_none() -> None:
+    fake = erp_with()
+    result = approve_po.SPEC.precheck(fake, ctx(ActionType.APPROVE_PO, PO))
+    assert result.before.get("requester") is None

@@ -8,6 +8,7 @@ from test_catalogue_fakes import ACTION, PERSON, FakeErp, ctx, doc
 
 from ct_actions.authority import ActionType
 from ct_actions.catalogue import supplier_query
+from ct_actions.ports import ErpRefused, ErpTransient
 
 SUPPLIER = "ACME Bolts"
 PO = "PUR-ORD-1"
@@ -154,3 +155,54 @@ def test_undo_closes_the_query_for_the_person_who_was_assigned() -> None:
         "reference_name": PO,
         "assign_to": PERSON,
     }
+
+
+# --- C1: the ToDo is a best-effort secondary; the email is never sent twice ---------------------
+
+
+def test_a_failed_todo_is_recorded_as_secondary_and_the_email_is_sent_once() -> None:
+    fake = erp()
+    fake.failures[ASSIGN] = ErpTransient("ERP_UNAVAILABLE", 503)
+    summary = supplier_query.SPEC.execute(fake, action())
+    assert summary == {"communication": COMM, "assigned": False, "secondary_failed": "ToDo"}
+    assert [call["dotted"] for call in fake.calls] == [MAKE, ASSIGN]
+    assert [call["dotted"] for call in fake.calls].count(MAKE) == 1
+
+
+def test_a_refused_todo_is_best_effort_too() -> None:
+    fake = erp()
+    fake.failures[ASSIGN] = ErpRefused("ERP_REFUSED", 422)
+    summary = supplier_query.SPEC.execute(fake, action())
+    assert summary["secondary_failed"] == "ToDo"
+    assert summary["communication"] == COMM
+
+
+def test_lookup_done_assigns_only_the_missing_todo_when_the_email_exists() -> None:
+    fake = erp()
+    fake.by_action[("Communication", ACTION)] = doc("Communication", COMM)
+    assert supplier_query.SPEC.lookup_done(fake, action()) is True
+    assert [call["dotted"] for call in fake.calls] == [ASSIGN]
+    assert MAKE not in [call["dotted"] for call in fake.calls]
+
+
+def test_lookup_done_does_not_assign_again_when_the_todo_is_open() -> None:
+    fake = erp()
+    fake.by_action[("Communication", ACTION)] = doc("Communication", COMM)
+    fake.todos.add(("Purchase Order", PO, f"{PERSON}@ct.localhost"))
+    assert supplier_query.SPEC.lookup_done(fake, action()) is True
+    assert fake.calls == []
+
+
+def test_lookup_done_is_still_true_when_the_repair_of_the_todo_fails() -> None:
+    fake = erp()
+    fake.by_action[("Communication", ACTION)] = doc("Communication", COMM)
+    fake.failures[ASSIGN] = ErpTransient("ERP_UNAVAILABLE", 503)
+    assert supplier_query.SPEC.lookup_done(fake, action()) is True
+    assert supplier_query.SPEC.secondary_gap(fake, action()) == "ToDo"
+
+
+def test_secondary_gap_is_none_once_the_todo_is_open() -> None:
+    fake = erp()
+    assert supplier_query.SPEC.secondary_gap(fake, action()) == "ToDo"
+    fake.todos.add(("Purchase Order", PO, f"{PERSON}@ct.localhost"))
+    assert supplier_query.SPEC.secondary_gap(fake, action()) is None

@@ -276,7 +276,8 @@ gate3: env py-install ## Gate 3 acceptance on the live core and erp stack
 gate5-setup: env py-install ## Gate 5 site setup on learner1: custom fields, test persons, ct_service_user, authority seed
 	cp actions/config/authority.json data/work/authority.json
 	$(COMPOSE) --profile core --profile erp exec -T backend bench --site learner1.localhost execute ct_hooks.projection.actions_setup.run --kwargs '{"authority_path": "/ct/work/authority.json"}'
-	uv run python -m ct_actions.seed
+	@# the seed needs the owner login from .env: load it in a subshell, print nothing
+	bash -c 'set -a; . ./.env 2>/dev/null; set +a; uv run python -m ct_actions.seed'
 
 gate5: env py-install ## Gate 5 acceptance (actions end to end on learner1); CT_GATE5_RESET=1 restores learner1 from golden first
 	@if [ "$(CT_GATE5_RESET)" = "1" ]; then $(MAKE) reset-learner SITE=learner1.localhost FROM=golden; fi

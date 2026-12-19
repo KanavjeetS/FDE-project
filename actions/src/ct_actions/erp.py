@@ -120,6 +120,27 @@ class ErpClient:
             raise ErpError("bad_response", response.status_code)
         return ErpDoc(doctype=doctype, name=row["name"], modified=row["modified"])
 
+    def find_open_todo(
+        self, reference_doctype: str, reference_name: str, allocated_to: str
+    ) -> bool:
+        params = {
+            "filters": json.dumps(
+                [
+                    ["reference_type", "=", reference_doctype],
+                    ["reference_name", "=", reference_name],
+                    ["allocated_to", "=", allocated_to],
+                    ["status", "=", "Open"],
+                ]
+            ),
+            "fields": json.dumps(["name"]),
+            "limit_page_length": "1",
+        }
+        response = self._send("GET", _collection_path("ToDo"), params=params)
+        rows = _json_object(response).get("data")
+        if not isinstance(rows, list):
+            raise ErpError("bad_response", response.status_code)
+        return bool(rows)
+
     def _find_communication(self, action_id: str) -> ErpDoc | None:
         # A read: no guard headers. The method answers with the stored name and stamp, or null.
         response = self._send("POST", FIND_COMMUNICATION_PATH, body={"action_id": action_id})

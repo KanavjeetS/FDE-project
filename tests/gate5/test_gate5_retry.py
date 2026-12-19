@@ -26,6 +26,8 @@ from gate5.gate5_support import (
     state_of,
 )
 
+MAKE_EMAIL = "frappe.core.doctype.communication.email.make"
+
 
 def test_g5_2_a_lost_purchase_order_is_found_by_lookup_and_written_once(live: Live, conn) -> None:
     inputs = purchase_inputs(live.http)
@@ -77,7 +79,11 @@ def test_g5_2_a_lost_supplier_query_email_is_found_by_lookup_and_sent_once(
     assert query.state is State.ACCEPTED
     assert drain(live, conn, query.action_id, erp=lost) >= 1
 
+    # The oracle: the db-level lookup of the stored Communication (the REST list cannot see
+    # Email-medium Communications from the service user). The unique index on ct_action_id keeps
+    # it to one row, and the email.make call was fired exactly once.
     assert lost.fired == 1, "the email call was lost once"
+    assert lost.dotted.count(MAKE_EMAIL) == 1, "email.make was called exactly once"
     assert state_of(conn, query.action_id)[0] == "EXECUTED"
-    sent = documents_with_action(live.http, "Communication", query.action_id)
-    assert len(sent) == 1, "lookup found the lost communication: one email record only"
+    found = live.erp.find_by_action_id("Communication", query.action_id)
+    assert found is not None, "lookup found the lost communication"

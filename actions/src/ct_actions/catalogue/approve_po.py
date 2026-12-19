@@ -52,6 +52,7 @@ class ApprovePoSpec:
                 "per_received": data.get("per_received"),
                 "per_billed": data.get("per_billed"),
                 "modified": po.modified,
+                "requester": _requester_of(data.get("ct_on_behalf_of")),
             },
         )
 
@@ -103,6 +104,20 @@ class ApprovePoSpec:
         )
         mode = "cancel" if nothing_moved else "hold"
         return ActionType.HOLD_PO, {"po": ctx.target, "mode": mode}
+
+
+_ERP_USER_SUFFIX: Final = "@ct.localhost"
+
+
+def _requester_of(value: object) -> str | None:
+    """The user code of the person who raised the PO: its `ct_on_behalf_of` ERPNext user
+    (`<code>@ct.localhost`) without the domain. None when the PO names nobody."""
+    if not isinstance(value, str):
+        return None
+    name = value.strip()
+    if name.endswith(_ERP_USER_SUFFIX):
+        name = name[: -len(_ERP_USER_SUFFIX)]
+    return name or None
 
 
 def _is_resume(ctx: ActionContext) -> bool:

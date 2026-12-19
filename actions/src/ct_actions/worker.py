@@ -1,13 +1,14 @@
 """The outbox worker (PHASE_5_PLAN A7, A8; gates G5.2, G5.6, G5.7).
 
 `run_row` decides one claimed row without touching the database: it looks the action up before any
-retry, re-reads the document against the lock taken at acceptance, drives the ERPNext call through
-the retry policy, and reports a `Settlement`. `run_once` claims rows and writes each settlement in
-one transaction: the outbox state, the action state, and one audit record (plus the compensated
-original, when the action is an undo).
+retry (and before a FAILED recorded after a later call), re-reads the document against the lock
+taken at acceptance, drives the ERPNext call through the retry policy, and reports a `Settlement`.
+`run_once` claims rows and writes each settlement in one transaction: the outbox state, the action
+state, and one audit record (plus the compensated original, when the action is an undo).
 
 Entry point: `python -m ct_actions.worker` (loop) or `python -m ct_actions.worker --once`.
-Log lines are fixed templates with ids only; no key, secret, token or password is ever logged.
+Log lines are fixed templates with ids and exception class names only; no key, secret, token or
+password is ever logged.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ import argparse
 import logging
 import time
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final, Literal, cast
@@ -48,6 +50,7 @@ log = logging.getLogger("ct_actions.worker")
 
 CONFIRMED: Final = "CONFIRMED"  # the effect was found in ERPNext: a done effect is a success
 OK: Final = "OK"
+INTERNAL: Final = "INTERNAL"  # an unexpected exception in the row, never its text
 NO_LOCK: Final = "NO_LOCK"
 STALE: Final = "STALE"
 ERP_UNAVAILABLE: Final = "ERP_UNAVAILABLE"
@@ -62,6 +65,7 @@ class Settlement:
     before: Mapping[str, Any] = field(default_factory=dict)
     after: Mapping[str, Any] = field(default_factory=dict)
     retry_after_s: float | None = None
+    secondary_failed: str | None = None  # the best-effort step that failed (ToDo, Comment)
 
 
 def run_row(
@@ -78,7 +82,7 @@ def run_row(
     if locked is None:
         return Settlement("failed", NO_LOCK)
     if prior > 0 and _looked_up(spec, erp, ctx):
-        return Settlement("done", CONFIRMED)
+        return Settlement("done", CONFIRMED, secondary_failed=_secondary_gap(spec, erp, ctx))
     try:
         pre = spec.precheck(erp, ctx)
     except ErpError:
@@ -101,10 +105,30 @@ def run_row(
     result = drive(call, found=lambda: _looked_up(spec, erp, ctx), sleep=sleep)
     last = attempts[-1]
     if last.status == 200:
-        return Settlement("sent", OK, 200, before=pre.before, after=_after(summary))
-    if result.done or (_unknown(last) and _looked_up(spec, erp, ctx)):
-        return Settlement("done", CONFIRMED, before=pre.before)
+        return Settlement(
+            "sent",
+            OK,
+            200,
+            before=pre.before,
+            after=_after(summary),
+            secondary_failed=_summary_gap(summary),
+        )
+    if result.done:
+        return Settlement(
+            "done",
+            CONFIRMED,
+            before=pre.before,
+            secondary_failed=_secondary_gap(spec, erp, ctx),
+        )
     return Settlement("failed", _failure_code(last), last.status, before=pre.before)
+
+
+def unexpected_settlement(claims: int) -> Settlement:
+    """A row whose decision raised outside the ERPNext error classes. It is retried later with the
+    fixed reason INTERNAL, and failed (with its audit row) once the attempts are used up."""
+    if claims >= MAX_ATTEMPTS:
+        return Settlement("failed", INTERNAL)
+    return Settlement("later", INTERNAL, retry_after_s=delay_seconds(claims))
 
 
 def run_once(
@@ -126,7 +150,10 @@ def run_once(
         row = claim_next(conn, now=stamp, lease_s=lease_s, action_id=action_id)
         if row is None:
             break
-        _handle(conn, erp, registry, row, stamp, sleep)
+        try:
+            _handle(conn, erp, registry, row, stamp, sleep)
+        except Exception as exc:  # one row never stops the pass; the class name only
+            log.error("outbox %s could not be settled: %s", row.id, type(exc).__name__)
         handled += 1
     return handled
 
@@ -143,7 +170,7 @@ def audit_for(
     kind = {"sent": "erpnext_write", "done": "confirmed_by_lookup", "failed": "failure"}.get(
         settlement.kind, "failure"
     )
-    return audit_body(
+    payload = audit_body(
         kind=kind,
         action_type=ctx.action_type.value,
         step=step,
@@ -160,6 +187,9 @@ def audit_for(
         after=settlement.after,
         decision=settlement.reason,
     )
+    if settlement.secondary_failed is not None:
+        payload["secondary_failed"] = settlement.secondary_failed
+    return payload
 
 
 def _handle(
@@ -174,18 +204,23 @@ def _handle(
     ai_assisted = bool(row.payload.get("ai_assisted", False))
     exception_id = _optional_str(row.payload.get("exception_id"))
     spec = registry.get(ctx.action_type)
-    if spec is None:
-        settlement = Settlement("failed", NO_SPEC)
-    else:
-        settlement = run_row(
-            spec,
-            erp,
-            ctx,
-            locked=_optional_str(row.payload.get("modified")),
-            prior=row.attempts,
-            claims=row.attempts + 1,
-            sleep=sleep,
-        )
+    claims = row.attempts + 1
+    try:
+        if spec is None:
+            settlement = Settlement("failed", NO_SPEC)
+        else:
+            settlement = run_row(
+                spec,
+                erp,
+                ctx,
+                locked=_optional_str(row.payload.get("modified")),
+                prior=row.attempts,
+                claims=claims,
+                sleep=sleep,
+            )
+    except Exception as exc:
+        log.error("outbox %s raised %s for action %s", row.id, type(exc).__name__, ctx.action_id)
+        settlement = unexpected_settlement(claims)
     _settle(conn, row, ctx, settlement, stamp, ai_assisted, exception_id)
 
 
@@ -263,15 +298,29 @@ def _looked_up(spec: ActionSpec, erp: ErpPort, ctx: ActionContext) -> bool:
         return False
 
 
+def _secondary_gap(spec: ActionSpec, erp: ErpPort, ctx: ActionContext) -> str | None:
+    """The best-effort step still missing after a confirmed effect (for example the ToDo), read
+    from the spec when it can tell. Never raises: it only labels the audit row."""
+    gap = getattr(spec, "secondary_gap", None)
+    if gap is None:
+        return None
+    try:
+        found = gap(erp, ctx)
+    except Exception:
+        return None
+    return found if isinstance(found, str) else None
+
+
+def _summary_gap(summary: Mapping[str, Any]) -> str | None:
+    value = summary.get("secondary_failed")
+    return value if isinstance(value, str) else None
+
+
 def _status(exc: ErpError) -> int | None:
     status = exc.status
     if status is not None and 100 <= status <= 599:
         return status
     return None
-
-
-def _unknown(attempt: Attempt) -> bool:
-    return attempt.timed_out or attempt.status is None or attempt.status >= 500
 
 
 def _failure_code(attempt: Attempt) -> str:
@@ -321,24 +370,49 @@ def _of_action(conn: Connection, action_id: str) -> str | None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run the worker: a loop that sleeps between polls, or one pass with --once."""
+    """Run the worker: a loop that sleeps between polls, or one pass with --once. A failed pass is
+    logged by exception class name only and the loop goes on (after a reconnect when needed)."""
     parser = argparse.ArgumentParser(prog="python -m ct_actions.worker")
     parser.add_argument("--once", action="store_true", help="one pass over the due rows, then exit")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     settings = Settings.from_env()
-    conn = connect_actions(settings)
+    conn = _open(settings)
     try:
         with ErpClient(settings.erp_url, settings.erp_key, settings.erp_secret) as erp:
             while True:
-                handled = run_once(conn, erp, REGISTRY, lease_s=settings.lease_s)
+                handled = 0
+                ok = False
+                if conn is not None:
+                    try:
+                        handled = run_once(conn, erp, REGISTRY, lease_s=settings.lease_s)
+                        ok = True
+                    except Exception as exc:
+                        log.error("worker pass failed: %s", type(exc).__name__)
+                        conn = _reopen(conn, settings)
                 if args.once:
-                    log.info("worker pass handled %s rows", handled)
-                    return 0
+                    if ok:
+                        log.info("worker pass handled %s rows", handled)
+                    return 0 if ok else 1
                 if handled == 0:
                     time.sleep(settings.worker_poll_s)
     finally:
+        if conn is not None:
+            conn.close()
+
+
+def _open(settings: Settings) -> Connection | None:
+    try:
+        return connect_actions(settings)
+    except Exception as exc:
+        log.error("worker could not connect: %s", type(exc).__name__)
+        return None
+
+
+def _reopen(conn: Connection, settings: Settings) -> Connection | None:
+    with suppress(Exception):
         conn.close()
+    return _open(settings)
 
 
 if __name__ == "__main__":

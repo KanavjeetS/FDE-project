@@ -6,14 +6,16 @@ time go to the bucket as `{head_hash, count, ts}`. The object is written with Ob
 as `locked`. When the store refuses Object Lock, the object is written plainly and the row says
 `unsupported`. When no write succeeds at all, nothing is recorded and the failure is logged with a
 fixed message. The S3 part never raises into the caller; a database error still does, because it is
-an operator fault.
+an operator fault. A missing bucket is created first (with Object Lock when the store takes it).
+The S3 client is pinned to the `default` profile with explicit keys, so an AWS_PROFILE of the shell
+that names no profile cannot make every anchor "not stored" (C6).
 """
 
 from __future__ import annotations
 
 import argparse
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final, Literal, Protocol, cast
@@ -38,6 +40,10 @@ class ObjectStore(Protocol):
     def put_object(self, **kwargs: Any) -> Mapping[str, Any]: ...
 
     def head_object(self, *, Bucket: str, Key: str) -> Mapping[str, Any]: ...
+
+    def head_bucket(self, *, Bucket: str) -> Mapping[str, Any]: ...
+
+    def create_bucket(self, **kwargs: Any) -> Mapping[str, Any]: ...
 
 
 @dataclass(frozen=True)
@@ -72,6 +78,7 @@ def store_anchor(
 
     Raises AnchorStoreError only when no write at all succeeded.
     """
+    _ensure_bucket(client, bucket)
     try:
         client.put_object(
             Bucket=bucket,
@@ -87,6 +94,26 @@ def store_anchor(
     if retained is not None:
         return Stored(lock_state="locked", retain_until=retained)
     return Stored(lock_state="unsupported", retain_until=None)
+
+
+def _ensure_bucket(client: ObjectStore, bucket: str) -> None:
+    """Create the bucket when it is missing: with Object Lock if the store accepts the flag, else
+    plainly. A failure here is not raised; the put that follows reports the outcome."""
+    if _attempt(lambda: client.head_bucket(Bucket=bucket)):
+        return
+    if _attempt(lambda: client.create_bucket(Bucket=bucket, ObjectLockEnabledForBucket=True)):
+        return
+    if not _attempt(lambda: client.create_bucket(Bucket=bucket)):
+        log.warning("anchor bucket could not be created")
+
+
+def _attempt(call: Callable[[], object]) -> bool:
+    """True when the store call returned; a store error is not raised (the caller decides)."""
+    try:
+        call()
+    except Exception:
+        return False
+    return True
 
 
 def _plain_put(client: ObjectStore, bucket: str, key: str, body: bytes) -> Stored:
@@ -159,7 +186,10 @@ def _s3_client(settings: Settings) -> ObjectStore:
     import boto3  # type: ignore[import-untyped]  # boto3 ships no type hints
     from botocore.config import Config  # type: ignore[import-untyped]  # no stubs
 
-    client: Any = boto3.client(
+    # The keys are explicit and the profile is pinned to `default`: an AWS_PROFILE that names no
+    # profile of this machine must not stop the anchor (botocore raises ProfileNotFound for it).
+    session = boto3.session.Session(profile_name="default")
+    client: Any = session.client(
         "s3",
         endpoint_url=settings.s3_endpoint,
         aws_access_key_id=settings.s3_access_key,

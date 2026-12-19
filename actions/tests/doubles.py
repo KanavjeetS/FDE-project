@@ -28,6 +28,11 @@ class FakeErp:
     def find_by_action_id(self, doctype: str, action_id: str) -> ErpDoc | None:
         return None
 
+    def find_open_todo(
+        self, reference_doctype: str, reference_name: str, allocated_to: str
+    ) -> bool:
+        return False
+
     def run_doc_method(
         self,
         doctype: str,
@@ -83,6 +88,7 @@ class FakeSpec:
     undo_type: ActionType = ActionType.RELEASE_INVOICE
     undo_error: Exception | None = None
     requires_confirmation: bool = False
+    gap: str | None = None  # the secondary step still missing once the effect is found
     calls: list[str] = field(default_factory=list)
 
     def precheck(self, erp: Any, ctx: ActionContext) -> PreCheck:
@@ -99,6 +105,9 @@ class FakeSpec:
         if isinstance(item, Exception):
             raise item
         return bool(item)
+
+    def secondary_gap(self, erp: Any, ctx: ActionContext) -> str | None:
+        return self.gap
 
     def execute(self, erp: Any, ctx: ActionContext) -> Mapping[str, Any]:
         self.calls.append("execute")

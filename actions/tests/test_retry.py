@@ -62,12 +62,12 @@ def test_success_is_done(attempt: int, status: int) -> None:
 
 
 @pytest.mark.parametrize("attempt", [1, 2, 3, 4])
-def test_429_is_retried_while_attempts_remain(attempt: int) -> None:
-    assert next_step(attempt, 429, False) is Step.RETRY
+def test_429_is_looked_up_then_retried_while_attempts_remain(attempt: int) -> None:
+    assert next_step(attempt, 429, False) is Step.LOOKUP_THEN_RETRY
 
 
-def test_429_on_the_last_attempt_fails() -> None:
-    assert next_step(5, 429, False) is Step.FAIL
+def test_429_on_the_last_attempt_is_looked_up_then_fails() -> None:
+    assert next_step(5, 429, False) is Step.LOOKUP_THEN_FAIL
 
 
 @pytest.mark.parametrize("status", [500, 502, 503, 504])
@@ -75,8 +75,8 @@ def test_5xx_is_unknown_so_look_up_then_retry(status: int) -> None:
     assert next_step(1, status, False) is Step.LOOKUP_THEN_RETRY
 
 
-def test_5xx_on_the_last_attempt_fails() -> None:
-    assert next_step(5, 500, False) is Step.FAIL
+def test_5xx_on_the_last_attempt_is_looked_up_then_fails() -> None:
+    assert next_step(5, 500, False) is Step.LOOKUP_THEN_FAIL
 
 
 @pytest.mark.parametrize("attempt", [1, 2, 3, 4])
@@ -84,13 +84,13 @@ def test_timeout_is_unknown_so_look_up_then_retry(attempt: int) -> None:
     assert next_step(attempt, None, True) is Step.LOOKUP_THEN_RETRY
 
 
-def test_timeout_on_the_last_attempt_fails() -> None:
-    assert next_step(5, None, True) is Step.FAIL
+def test_timeout_on_the_last_attempt_is_looked_up_then_fails() -> None:
+    assert next_step(5, None, True) is Step.LOOKUP_THEN_FAIL
 
 
 def test_transport_error_without_status_is_unknown_too() -> None:
     assert next_step(1, None, False) is Step.LOOKUP_THEN_RETRY
-    assert next_step(5, None, False) is Step.FAIL
+    assert next_step(5, None, False) is Step.LOOKUP_THEN_FAIL
 
 
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 409, 422])
@@ -98,9 +98,16 @@ def test_other_4xx_never_retry(status: int) -> None:
     assert next_step(1, status, False) is Step.FAIL
 
 
-@pytest.mark.parametrize("attempt", [1, 4])
-def test_4xx_fails_fast_even_with_attempts_left(attempt: int) -> None:
-    assert next_step(attempt, 417, False) is Step.FAIL
+def test_a_4xx_on_the_first_attempt_fails_fast() -> None:
+    assert next_step(1, 417, False) is Step.FAIL
+
+
+@pytest.mark.parametrize("attempt", [2, 4])
+def test_a_4xx_from_a_later_attempt_is_looked_up_before_it_is_recorded_failed(
+    attempt: int,
+) -> None:
+    # A later call refused: the first call may have been applied, so ERPNext is checked first.
+    assert next_step(attempt, 417, False) is Step.LOOKUP_THEN_FAIL
 
 
 def test_redirect_is_not_a_success_and_is_not_retried() -> None:
@@ -147,6 +154,10 @@ def _no_lookup() -> bool:
     raise AssertionError("lookup must not run here")
 
 
+def _never_found() -> bool:
+    return False
+
+
 def test_first_attempt_success_sleeps_nothing() -> None:
     sleeps: list[float] = []
     script = _Script([Attempt(status=201)])
@@ -159,7 +170,7 @@ def test_first_attempt_success_sleeps_nothing() -> None:
 def test_429_then_success_sleeps_once_for_the_first_backoff() -> None:
     sleeps: list[float] = []
     script = _Script([Attempt(status=429), Attempt(status=200)])
-    result = drive(script, found=_no_lookup, sleep=sleeps.append)
+    result = drive(script, found=_never_found, sleep=sleeps.append)
     assert result.done is True
     assert result.attempts == 2
     assert sleeps == [1.0]
@@ -175,9 +186,9 @@ def test_five_server_errors_in_a_row_give_up_after_four_sleeps() -> None:
 
     script = _Script([Attempt(status=500)] * 5)
     result = drive(script, found=not_found, sleep=sleeps.append)
-    assert result == RunResult(done=False, attempts=5, last_step=Step.FAIL)
+    assert result == RunResult(done=False, attempts=5, last_step=Step.LOOKUP_THEN_FAIL)
     assert sleeps == [1.0, 2.0, 4.0, 8.0]
-    assert len(lookups) == 4
+    assert len(lookups) == 5  # before each of the four retries, and once before FAILED
 
 
 def test_a_client_error_fails_at_once() -> None:
@@ -206,7 +217,7 @@ def test_timeout_where_lookup_finds_nothing_retries_after_backoff() -> None:
     assert sleeps == [1.0]
 
 
-def test_the_lookup_is_only_asked_for_unknown_outcomes() -> None:
+def test_the_lookup_runs_before_every_retry_whatever_the_error_class() -> None:
     lookups: list[int] = []
 
     def found() -> bool:
@@ -215,4 +226,34 @@ def test_the_lookup_is_only_asked_for_unknown_outcomes() -> None:
 
     script = _Script([Attempt(status=429), Attempt(status=200)])
     drive(script, found=found, sleep=lambda _: None)
-    assert lookups == []
+    assert lookups == [1]
+
+
+def test_a_429_whose_lookup_finds_the_effect_is_done_without_a_resend() -> None:
+    sleeps: list[float] = []
+    script = _Script([Attempt(status=429)])
+    result = drive(script, found=lambda: True, sleep=sleeps.append)
+    assert result == RunResult(done=True, attempts=1, last_step=Step.LOOKUP_THEN_RETRY)
+    assert script.calls == 1
+    assert sleeps == []
+
+
+def test_a_later_4xx_whose_lookup_finds_the_effect_counts_as_done() -> None:
+    answers = iter([False, True])
+    script = _Script([Attempt(status=503), Attempt(status=422)])
+    result = drive(script, found=lambda: next(answers), sleep=lambda _: None)
+    assert result == RunResult(done=True, attempts=2, last_step=Step.LOOKUP_THEN_FAIL)
+    assert script.calls == 2
+
+
+def test_a_later_4xx_not_found_is_recorded_failed_after_the_lookup() -> None:
+    lookups: list[int] = []
+
+    def not_found() -> bool:
+        lookups.append(1)
+        return False
+
+    script = _Script([Attempt(status=503), Attempt(status=422)])
+    result = drive(script, found=not_found, sleep=lambda _: None)
+    assert result == RunResult(done=False, attempts=2, last_step=Step.LOOKUP_THEN_FAIL)
+    assert len(lookups) == 2

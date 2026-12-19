@@ -17,8 +17,10 @@ import base64
 import json
 import os
 import subprocess
+import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 from urllib.parse import quote
@@ -359,6 +361,7 @@ def request(
         org_id=live.org_id,
         confirmed=confirmed,
         scenario_ts=scenario_ts,
+        now=monotonic_now(),
     )
 
 
@@ -370,7 +373,28 @@ def undo(
     *,
     erp: Any = None,
 ) -> service.Outcome:
-    return service.undo(conn, erp if erp is not None else live.erp, live.registry, action_id, actor)
+    return service.undo(
+        conn,
+        erp if erp is not None else live.erp,
+        live.registry,
+        action_id,
+        actor,
+        now=monotonic_now(),
+    )
+
+
+_CLOCK_LOCK: Final = threading.Lock()
+_CLOCK_FLOOR: list[datetime] = [datetime.min.replace(tzinfo=UTC)]
+
+
+def monotonic_now() -> datetime:
+    """The wall clock, never earlier than its last reading in this process. WSL2 steps the host
+    clock backwards by up to about two seconds (measured), and a row stamped just before such a step
+    would look not yet due to a drain that runs right after it. The gate stamps and drains with this
+    one clock, so a due row is always due; the production worker keeps the plain clock."""
+    with _CLOCK_LOCK:
+        _CLOCK_FLOOR[0] = max(_CLOCK_FLOOR[0], datetime.now(UTC))
+        return _CLOCK_FLOOR[0]
 
 
 def drain(live: Live, conn: Connection, action_id: str, erp: Any = None) -> int:
@@ -380,6 +404,7 @@ def drain(live: Live, conn: Connection, action_id: str, erp: Any = None) -> int:
         erp if erp is not None else live.erp,
         live.registry,
         sleep=lambda _seconds: None,
+        now=monotonic_now,
         action_id=action_id,
         limit=10,
     )
@@ -436,6 +461,7 @@ class TimeoutAfterWrite:
         self._erp = erp
         self._method = method
         self.fired = 0
+        self.dotted: list[str] = []  # the method name of every call_method call, in order
 
     def __getattr__(self, name: str) -> Callable[..., Any]:
         real = getattr(self._erp, name)
@@ -443,6 +469,8 @@ class TimeoutAfterWrite:
             return real
 
         def lost_response(*args: Any, **kwargs: Any) -> Any:
+            if name == "call_method" and args:
+                self.dotted.append(str(args[0]))
             if self.fired:
                 return real(*args, **kwargs)
             self.fired += 1

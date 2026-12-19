@@ -9,11 +9,15 @@ pre-check and lock decision stays in the service, and the ERPNext-side guard sta
 Responses and log lines carry fixed reason codes and ids only: no exception text, SQL, ERPNext body,
 header value, key or token (A12). An unexpected failure answers a generic 500 with a correlation id.
 
-Idempotency (docs/API.md 200 and 409 rows): the accepted `of_action_id` values and the digest of
-their body are held in this process. A retry after a lost response is answered as a duplicate
-without a second action, and a reused id with another body is ID_REUSED. The memory is lost on
-restart; a durable key needs a column on the action row (a service and migration change, not made
-here).
+Idempotency (docs/API.md 200 and 409 rows) is durable: an accepted `of_action_id` and the sha256 of
+its body are stored in `ops.webhook_request` in the same transaction as the action and its outbox
+row. A transaction-scoped advisory lock on the id serialises the check, the request and the insert,
+so two identical retries cannot both create an action. A retry is answered as a duplicate with the
+stored action id; a reused id with another body is ID_REUSED.
+
+TODO (deferred, PHASE_5_PLAN C4): the supplier key (`target_key`) and the material key of a raise
+are not mapped to ERPNext names here. Until that mapping lands, RaisePurchaseOrder and
+OpenSupplierQuery fail closed: the pre-check refuses them with a fixed code.
 
 Run: `python -m ct_actions.api` (uvicorn on 0.0.0.0:8099, real settings, ERPNext client from env).
 """
@@ -26,9 +30,7 @@ import json
 import logging
 import os
 import re
-import threading
 import uuid
-from collections import OrderedDict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Final
@@ -43,7 +45,7 @@ from ct_actions import service
 from ct_actions.authority import ActionType
 from ct_actions.config import Settings, require_value
 from ct_actions.ports import ErpPort
-from ct_actions.service import ERP_UNAVAILABLE, ActionStateError, Outcome, Registry
+from ct_actions.service import ERP_UNAVAILABLE, ActionStateError, Registry
 from ct_actions.states import State
 
 Connection = psycopg.Connection[tuple[object, ...]]
@@ -53,7 +55,6 @@ log = logging.getLogger("ct_actions.api")
 
 CONTRACT_VERSION: Final = 1
 MAX_BODY_BYTES: Final = 64 * 1024
-LEDGER_LIMIT: Final = 100_000  # accepted ids remembered by this process (oldest forgotten first)
 HOST: Final = "0.0.0.0"  # noqa: S104 (the container's published port; the bearer guards it)
 PORT: Final = 8099
 JSON_MEDIA: Final = "application/json"
@@ -108,7 +109,8 @@ _ROUTES: Final[Mapping[str, _Route]] = {
         ActionType.SUPPLIER_QUERY,
         "Supplier",
         False,
-        {"subject": "text", "body": "text", "draft_approved_by": "text"},
+        # confirmSend is the explicit yes a sent email needs; "bool?" is optional (null or absent)
+        {"subject": "text", "body": "text", "draft_approved_by": "text", "confirmSend": "bool?"},
     ),
 }
 
@@ -126,24 +128,7 @@ class _Submission:
     reason: str | None
     exception_id: str | None
     digest: str
-
-
-class _Ledger:
-    """Accepted open-foundry ids and the digest of their body. Callers hold `lock` around a check
-    and the request that follows it, so two identical retries cannot both create an action."""
-
-    def __init__(self) -> None:
-        self.lock = threading.Lock()
-        self._digests: OrderedDict[str, str] = OrderedDict()
-
-    def digest_of(self, of_action_id: str) -> str | None:
-        return self._digests.get(of_action_id)
-
-    def remember(self, of_action_id: str, digest: str) -> None:
-        self._digests[of_action_id] = digest
-        self._digests.move_to_end(of_action_id)
-        while len(self._digests) > LEDGER_LIMIT:
-            self._digests.popitem(last=False)
+    confirmed: bool = False  # the caller's explicit yes (params.confirmSend), for a supplier query
 
 
 def create_app(
@@ -158,59 +143,56 @@ def create_app(
     open. `conn_factory` opens one connection per request; the app closes it."""
     token = require_value(settings.actions_token, "ACTIONS_TOKEN")
     org = require_value(org_id, "CT_ORG_IDS")
-    ledger = _Ledger()
     app = FastAPI(title="ct-actions", docs_url=None, redoc_url=None, openapi_url=None)
 
-    def call_request(sub: _Submission) -> Outcome:
-        conn = conn_factory()
-        try:
-            return service.request(
-                conn,
-                erp,
-                registry,
-                sub.action_type.value,
-                sub.requester,
-                sub.approver,
-                sub.target,
-                sub.params,
-                sub.reason,
-                sub.exception_id,
-                org_id=org,
+    def settle_submission(conn: Connection, sub: _Submission) -> JSONResponse:
+        """The check, the request and the ledger row, in the caller's transaction."""
+        conn.execute("SELECT pg_advisory_xact_lock(%s)", (_lock_key(sub.of_action_id),))
+        stored = _stored(conn, sub.of_action_id)
+        if stored is not None:
+            return _replay(stored, sub)
+        outcome = service.request(
+            conn,
+            erp,
+            registry,
+            sub.action_type.value,
+            sub.requester,
+            sub.approver,
+            sub.target,
+            sub.params,
+            sub.reason,
+            sub.exception_id,
+            org_id=org,
+            confirmed=sub.confirmed,
+        )
+        if outcome.state is State.ACCEPTED:
+            conflict = _remember(conn, sub, outcome.action_id)
+            if conflict is not None:  # cannot happen under the advisory lock; answered, not hidden
+                log.error("webhook ledger row already present for a locked key")
+                return _replay(conflict, sub)
+            return JSONResponse(
+                status_code=202,
+                content={
+                    "status": "accepted",
+                    "of_action_id": sub.of_action_id,
+                    "duplicate": False,
+                },
             )
-        finally:
-            conn.close()
+        if outcome.state is not State.REFUSED:
+            raise RuntimeError("the service answered an unexpected state")
+        return _business_refusal(outcome.reason)
 
     def submit(sub: _Submission) -> JSONResponse:
+        conn: Connection | None = None
         try:
-            with ledger.lock:
-                seen = ledger.digest_of(sub.of_action_id)
-                if seen is not None:
-                    if hmac.compare_digest(seen, sub.digest):
-                        return JSONResponse(
-                            status_code=200,
-                            content={
-                                "status": "accepted",
-                                "of_action_id": sub.of_action_id,
-                                "duplicate": True,
-                            },
-                        )
-                    return _refusal(409, "ID_REUSED")
-                outcome = call_request(sub)
-                if outcome.state is State.ACCEPTED:
-                    ledger.remember(sub.of_action_id, sub.digest)
-                    return JSONResponse(
-                        status_code=202,
-                        content={
-                            "status": "accepted",
-                            "of_action_id": sub.of_action_id,
-                            "duplicate": False,
-                        },
-                    )
-                if outcome.state is not State.REFUSED:
-                    raise RuntimeError("the service answered an unexpected state")
-                return _business_refusal(outcome.reason)
+            conn = conn_factory()
+            with conn.transaction():
+                return settle_submission(conn, sub)
         except Exception as exc:
             return _internal(exc)
+        finally:
+            if conn is not None:
+                conn.close()
 
     def undo(action_id: str, actor: str) -> JSONResponse:
         try:
@@ -336,9 +318,13 @@ def _check(
         return "params"
     values: dict[str, Any] = {}
     for key, kind in route.params.items():
+        optional = kind.endswith("?")
         if key not in params:
+            if optional:
+                values[key] = None
+                continue
             return f"params.{key}"
-        if not _valid_param(params[key], kind):
+        if not _valid_param(params[key], kind.rstrip("?")):
             return f"params.{key}"
         values[key] = params[key]
     return _submission(
@@ -407,6 +393,22 @@ def _submission(
             reason=None,
             exception_id=None,
             digest=digest,
+        )
+    if kind is ActionType.SUPPLIER_QUERY:
+        # The draft approver is the person the service checks (the approver); a sent email needs the
+        # explicit yes of params.confirmSend. The supplier key is deferred (see the module
+        # docstring).
+        return _Submission(
+            of_action_id,
+            kind,
+            requester=actor,
+            approver=_text(values["draft_approved_by"]),
+            target=target_key,
+            params=dict(values),
+            reason=None,
+            exception_id=None,
+            digest=digest,
+            confirmed=values.get("confirmSend") is True,
         )
     if kind is ActionType.APPROVE_PO:
         # The contract has no requester for an approval. An empty one is refused by the service
@@ -492,6 +494,53 @@ def _undo_id_ok(value: str) -> bool:
 
 def _text(value: object) -> str | None:
     return value if isinstance(value, str) else None
+
+
+def _lock_key(of_action_id: str) -> int:
+    """A signed 64-bit key for pg_advisory_xact_lock, from the id (a fixed hash)."""
+    digest = hashlib.sha256(of_action_id.encode("utf-8")).digest()
+    return int.from_bytes(digest[:8], "big", signed=True)
+
+
+def _stored(conn: Connection, of_action_id: str) -> tuple[str, str] | None:
+    """The stored (body digest, action id) of an accepted id, or None."""
+    row = conn.execute(
+        "SELECT body_sha256, action_id FROM ops.webhook_request WHERE of_action_id = %s",
+        (of_action_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    return str(row[0]), str(row[1])
+
+
+def _remember(conn: Connection, sub: _Submission, action_id: str) -> tuple[str, str] | None:
+    """Store an accepted id. ON CONFLICT DO NOTHING, then the stored row is read back: a row that
+    was there first is returned, and None means this request stored it."""
+    row = conn.execute(
+        "INSERT INTO ops.webhook_request (of_action_id, body_sha256, action_id)"
+        " VALUES (%s, %s, %s) ON CONFLICT (of_action_id) DO NOTHING RETURNING of_action_id",
+        (sub.of_action_id, sub.digest, action_id),
+    ).fetchone()
+    if row is not None:
+        return None
+    return _stored(conn, sub.of_action_id)
+
+
+def _replay(stored: tuple[str, str], sub: _Submission) -> JSONResponse:
+    """A retry of an accepted id: the same body is a duplicate with the stored action id, another
+    body is ID_REUSED (docs/API.md)."""
+    digest, action_id = stored
+    if hmac.compare_digest(digest, sub.digest):
+        return JSONResponse(
+            status_code=200,
+            content={
+                "status": "accepted",
+                "of_action_id": sub.of_action_id,
+                "action_id": action_id,
+                "duplicate": True,
+            },
+        )
+    return _refusal(409, "ID_REUSED")
 
 
 def _refusal(status: int, reason_code: str) -> JSONResponse:

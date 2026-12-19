@@ -266,3 +266,34 @@ def test_hold_then_undo_is_its_own_action_with_its_own_audit_row(conn: Conn) -> 
         undo(conn, erp, reg, hold.action_id, "mia.manager")
     conn.rollback()
     assert verify_chain(conn).ok
+
+
+@LIVE
+def test_the_stored_hash_describes_the_row_after_every_state_change(conn: Conn) -> None:
+    # C5: the _ont_hash of an action is recomputed when its state moves
+    # (REQUESTED -> ACCEPTED here).
+    from ct_actions.service import ACTION_FIELDS, action_hash
+
+    outcome = request(
+        conn,
+        FakeErp(),
+        registry(),
+        "hold_invoice",
+        "ana.clerk",
+        None,
+        "PINV-HASH-C5",
+        {"reason": "hash check"},
+        "hash check",
+        None,
+        org_id=ORG_ID,
+    )
+    assert outcome.state is State.ACCEPTED
+    row = conn.execute(
+        f"SELECT {', '.join(ACTION_FIELDS)}, _ont_hash FROM ont.action WHERE id = %s",  # noqa: S608
+        (outcome.action_id,),
+    ).fetchone()
+    conn.commit()
+    assert row is not None
+    fields = dict(zip(ACTION_FIELDS, row[:-1], strict=True))
+    assert fields["state"] == State.ACCEPTED.value
+    assert row[-1] == action_hash(fields)
