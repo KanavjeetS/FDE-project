@@ -12,6 +12,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Final
 
 from ct_actions.authority import ActionType
+from ct_actions.erp import erp_user_of
 from ct_actions.ports import ActionContext, ErpPort, ErpRefused, PreCheck
 
 REFERENCE_DOCTYPES: Final = frozenset({"Purchase Order", "Purchase Invoice"})
@@ -55,7 +56,7 @@ class CloseQuerySpec:
         ref_doctype, ref_name, assignee = _target(ctx)
         erp.call_method(
             REMOVE_ASSIGNMENT,
-            {"doctype": ref_doctype, "name": ref_name, "assign_to": assignee},
+            {"doctype": ref_doctype, "name": ref_name, "assign_to": erp_user_of(assignee)},
             on_behalf_of=ctx.on_behalf_of,
             action_id=ctx.action_id,
         )

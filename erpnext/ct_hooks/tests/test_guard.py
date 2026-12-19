@@ -324,6 +324,7 @@ def test_the_decision_carries_no_caller_input() -> None:
             None,
         ),
         ("POST", "/api/method/frappe.client.cancel", {}, None),
+        ("POST", "/api/method/ct_hooks.api.find_communication", {"action_id": "act.ct.1"}, None),
     ],
 )
 def test_operation_of_maps_each_write_to_its_operation(
@@ -344,7 +345,10 @@ def test_hooks_keep_the_existing_keys_and_name_the_guard() -> None:
     assert hooks.app_email == "noreply@example.invalid"
     assert hooks.app_license == "AGPL-3.0"
     assert hooks.required_apps == ["erpnext"]
-    assert hooks.before_request == ["ct_hooks.guard.before_request"]
+    # frappe runs before_request before validate_auth, so a token request is still a Guest there.
+    # The guard is an auth hook: frappe calls it after the API key or token is validated.
+    assert hooks.auth_hooks == ["ct_hooks.guard.before_request"]
+    assert not getattr(hooks, "before_request", [])
     assert hooks.doc_events == {
         "Purchase Order": {"before_insert": "ct_hooks.guard.before_insert"},
         "Communication": {"before_insert": "ct_hooks.guard.before_insert"},
@@ -354,7 +358,7 @@ def test_hooks_keep_the_existing_keys_and_name_the_guard() -> None:
 def test_every_hook_path_resolves_to_a_callable() -> None:
     from ct_hooks import hooks
 
-    paths = list(hooks.before_request)
+    paths = list(hooks.auth_hooks)
     for handlers in hooks.doc_events.values():
         paths.extend(handlers.values())
     for dotted in paths:
@@ -792,3 +796,22 @@ def test_before_insert_does_not_stamp_for_other_callers(erp: SimpleNamespace) ->
     po = Doc(doctype="Purchase Order")
     guard.before_insert(po)
     assert not hasattr(po, "ct_action_id")
+
+
+# -- the Communication lookup is a read, so the guard does not block it (lead decision A) -------
+
+FIND_COMMUNICATION: Final = ("POST", "/api/method/ct_hooks.api.find_communication")
+
+
+def test_the_communication_lookup_method_is_not_guarded() -> None:
+    assert operation_of(*FIND_COMMUNICATION, {"action_id": "act.ct.1"}) is None
+    spy = Spy()
+    assert decide(None, SERVICE, SERVICE, None, spy) == Decision(True, "not_guarded")
+    assert spy.asked == []
+
+
+def test_the_service_user_may_call_the_communication_lookup_without_a_person(
+    erp: SimpleNamespace,
+) -> None:
+    _request(erp, *FIND_COMMUNICATION, action_id="act.ct.1")
+    guard.before_request()

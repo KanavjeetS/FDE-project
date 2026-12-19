@@ -44,6 +44,7 @@ def decide(
     approver: str | None = None,
     requester: str | None = None,
     second: str | None = None,
+    undo: bool = False,
 ) -> Verdict:
     table = persons()
     return evaluate(
@@ -56,6 +57,7 @@ def decide(
         requester=requester,
         persons=table,
         second_approver=second,
+        is_undo=undo,
     )
 
 
@@ -193,6 +195,39 @@ def test_the_approver_may_not_be_the_requester_of_a_po() -> None:
     assert verdict.reason == "requester_approves_own"
 
 
+def test_an_undo_of_an_approval_by_the_person_who_raised_it_is_accepted() -> None:
+    # The undo of a hold resumes the PO as its own action (lead decision B): the same person may
+    # run it, because a reversal is not a new approval.
+    spec = FakeSpec(
+        precheck_result=PreCheck(ok=True, reason_code="OK", modified="m1", total_eur=Decimal("900"))
+    )
+    verdict = decide(
+        spec,
+        ActionType.APPROVE_PO,
+        actor="alex.approver",
+        approver="alex.approver",
+        requester="alex.approver",
+        undo=True,
+    )
+    assert verdict.accepted
+    assert verdict.reason == "allowed"
+
+
+def test_an_ordinary_approval_by_the_person_who_raised_it_is_still_refused_in_service() -> None:
+    spec = FakeSpec(
+        precheck_result=PreCheck(ok=True, reason_code="OK", modified="m1", total_eur=Decimal("900"))
+    )
+    verdict = decide(
+        spec,
+        ActionType.APPROVE_PO,
+        actor="alex.approver",
+        approver="alex.approver",
+        requester="alex.approver",
+    )
+    assert not verdict.accepted
+    assert verdict.reason == "requester_approves_own"
+
+
 def test_an_approver_limit_below_the_grand_total_is_refused() -> None:
     spec = FakeSpec(
         precheck_result=PreCheck(
@@ -246,3 +281,15 @@ def test_the_pre_check_runs_before_the_authority_for_every_action(action: Action
     )
     decide(spec, action, actor="ben.buyer", approver="ana.clerk")
     assert spec.calls[0] == "precheck"
+
+
+def test_an_undo_carries_the_saved_hold_comment_as_its_reason() -> None:
+    """A release undone is a hold with the comment the release saved (A9, G5.1, G5.7): the hold
+    writes the reason as its hold_comment, so the reason of the compensating action is that comment.
+    Any other undo keeps the note of the undo as its reason."""
+    from ct_actions.service import undo_reason
+
+    assert undo_reason("act.ct.1", {"reason": "duplicate check"}) == "duplicate check"
+    assert undo_reason("act.ct.1", {"saved_comment": "x"}) == "undo of act.ct.1"
+    assert undo_reason("act.ct.1", {"reason": "  "}) == "undo of act.ct.1"
+    assert undo_reason("act.ct.1", {"reason": None}) == "undo of act.ct.1"

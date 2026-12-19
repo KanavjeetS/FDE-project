@@ -21,10 +21,19 @@ from ct_actions.ports import ErpDoc, ErpError, ErpRefused, ErpTimeout, ErpTransi
 LOOKUP_DOCTYPES: Final = frozenset({"Purchase Order", "Communication"})
 # Fields the client owns; callers may not pass them, so the guard identity cannot be spoofed.
 RESERVED_KEYS: Final = frozenset({"doctype", "run_method", "ct_on_behalf_of", "ct_action_id"})
+# A method call (/api/method/...) keeps its own `doctype` argument: only guard fields are kept out.
+METHOD_RESERVED_KEYS: Final = frozenset({"run_method", "ct_on_behalf_of", "ct_action_id"})
 # The guard identity travels in headers on every write. frappe passes every form key to
 # run_method as a kwarg, so a body key would reach block_invoice(**kwargs) and raise TypeError.
 HEADER_ON_BEHALF_OF: Final = "X-CT-On-Behalf-Of"
 HEADER_ACTION_ID: Final = "X-CT-Action-Id"
+# The domain of the ERPNext users of the persons (PHASE_5_PLAN A6; actions_setup.EMAIL_DOMAIN).
+ERP_USER_DOMAIN: Final = "ct.localhost"
+ADD_COMMENT_PATH: Final = "/api/method/frappe.desk.form.utils.add_comment"
+# The read-only lookup of a stored Communication (ct_hooks/api.py). frappe's REST list hides Email
+# Communications from the service user, so a lost email is confirmed through this method instead.
+FIND_COMMUNICATION_PATH: Final = "/api/method/ct_hooks.api.find_communication"
+COMMUNICATION: Final = "Communication"
 DEFAULT_TIMEOUT_S: Final = 10.0
 _DOTTED_NAME: Final = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
 # Header values: printable ASCII only, so no control character or line break can split a header.
@@ -91,6 +100,8 @@ class ErpClient:
             raise ValueError("lookup doctype is not allowed")
         if not action_id:
             raise ValueError("action id is required for a lookup")
+        if doctype == COMMUNICATION:
+            return self._find_communication(action_id)
         params = {
             "filters": json.dumps([["ct_action_id", "=", action_id]]),
             "fields": json.dumps(["name", "modified"]),
@@ -108,6 +119,18 @@ class ErpClient:
         if not isinstance(row.get("modified"), str):
             raise ErpError("bad_response", response.status_code)
         return ErpDoc(doctype=doctype, name=row["name"], modified=row["modified"])
+
+    def _find_communication(self, action_id: str) -> ErpDoc | None:
+        # A read: no guard headers. The method answers with the stored name and stamp, or null.
+        response = self._send("POST", FIND_COMMUNICATION_PATH, body={"action_id": action_id})
+        message = _json_object(response).get("message")
+        if message is None:
+            return None
+        if not isinstance(message, dict):
+            raise ErpError("bad_response", response.status_code)
+        if not isinstance(message.get("name"), str) or not isinstance(message.get("modified"), str):
+            raise ErpError("bad_response", response.status_code)
+        return ErpDoc(doctype=COMMUNICATION, name=message["name"], modified=message["modified"])
 
     # --- writes ---------------------------------------------------------------------------------
 
@@ -138,7 +161,9 @@ class ErpClient:
         if not _DOTTED_NAME.fullmatch(dotted):
             raise ValueError("invalid method name")
         headers = _guard_headers(on_behalf_of, action_id)
-        body = _plain_body({}, args)
+        # A method takes its own arguments: email.make takes `doctype` and `name`. Only the guard
+        # fields and run_method (a REST field) are kept out of a method call's values.
+        body = _plain_body({}, args, METHOD_RESERVED_KEYS)
         return _json_object(self._send("POST", f"/api/method/{dotted}", body=body, headers=headers))
 
     def create_doc(
@@ -169,14 +194,18 @@ class ErpClient:
 
     def add_comment(self, doctype: str, name: str, text: str, *, on_behalf_of: str) -> None:
         headers = _person_header(on_behalf_of)
+        # frappe's own add_comment, not a REST insert of Comment: an API user without doctype access
+        # to Comment is refused (403). The method checks the caller can read the document and
+        # inserts the comment; the person is named in the text the action writes.
+        person = erp_user_of(on_behalf_of)
         body: dict[str, Any] = {
-            "doctype": "Comment",
-            "comment_type": "Comment",
             "reference_doctype": doctype,
             "reference_name": name,
             "content": text,
+            "comment_email": person,
+            "comment_by": person,
         }
-        self._send("POST", _collection_path("Comment"), body=body, headers=headers)
+        self._send("POST", ADD_COMMENT_PATH, body=body, headers=headers)
 
     # --- transport ------------------------------------------------------------------------------
 
@@ -238,8 +267,10 @@ def _resource_path(doctype: str, name: str) -> str:
     return f"{_collection_path(doctype)}/{quote(name, safe='')}"
 
 
-def _plain_body(head: Mapping[str, Any], values: Mapping[str, Any]) -> dict[str, Any]:
-    if RESERVED_KEYS.intersection(values):
+def _plain_body(
+    head: Mapping[str, Any], values: Mapping[str, Any], reserved: frozenset[str] = RESERVED_KEYS
+) -> dict[str, Any]:
+    if reserved.intersection(values):
         raise ValueError("reserved guard field in request values")
     return {**head, **values}
 
@@ -252,7 +283,15 @@ def _guard_headers(on_behalf_of: str, action_id: str) -> dict[str, str]:
 
 def _person_header(on_behalf_of: str) -> dict[str, str]:
     _require_person(on_behalf_of)
-    return {HEADER_ON_BEHALF_OF: _header_text(on_behalf_of, "person")}
+    return {HEADER_ON_BEHALF_OF: _header_text(erp_user_of(on_behalf_of), "person")}
+
+
+def erp_user_of(person: str) -> str:
+    """The ERPNext User name of an authority person: `<user_code>@ct.localhost` (PHASE_5_PLAN A6,
+    as actions_setup creates it). The guard checks the header against that User, so the bare code
+    is never sent. A name that already carries an @ is taken as the User name."""
+    name = person.strip()
+    return name if "@" in name else f"{name}@{ERP_USER_DOMAIN}"
 
 
 def _header_text(value: str, label: str) -> str:

@@ -14,6 +14,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Final
 
 from ct_actions.authority import ActionType
+from ct_actions.erp import erp_user_of
 from ct_actions.ports import ActionContext, ErpPort, ErpRefused, PreCheck
 
 SUPPLIER_DOCTYPE = "Supplier"
@@ -102,7 +103,7 @@ class SupplierQuerySpec:
             ASSIGN_TODO,
             {
                 "args": {
-                    "assign_to": [ctx.on_behalf_of],
+                    "assign_to": [erp_user_of(ctx.on_behalf_of)],
                     "doctype": ref_doctype,
                     "name": ref_name,
                     "description": subject,

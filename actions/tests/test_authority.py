@@ -44,6 +44,7 @@ def _check(
     approver: str | None = None,
     requester: str | None = None,
     second: str | None = None,
+    undo: bool = False,
 ) -> Decision:
     return check(
         action,
@@ -53,6 +54,7 @@ def _check(
         Decimal(total),
         TABLE,
         second_approver=second,
+        is_undo=undo,
     )
 
 
@@ -572,3 +574,94 @@ def test_the_shipped_authority_file_loads_with_its_seven_users() -> None:
     }
     assert table["sam.approver"].limit_eur == Decimal("1000")
     assert table["nora.norole"].roles == frozenset()
+
+
+# --- undo of an approval: a reversal by a person who holds the role (lead decision B) -------
+
+
+def test_undo_of_an_approval_by_the_person_who_raised_it_is_allowed() -> None:
+    decision = _check(
+        ActionType.APPROVE_PO,
+        "alex.approver",
+        "100.00",
+        approver="alex.approver",
+        requester="alex.approver",
+        undo=True,
+    )
+    assert decision == Decision(allowed=True, reason=Reason.ALLOWED)
+
+
+def test_undo_of_an_approval_does_not_need_a_requester_on_record() -> None:
+    decision = _check(
+        ActionType.APPROVE_PO,
+        "alex.approver",
+        "100.00",
+        approver="alex.approver",
+        undo=True,
+    )
+    assert decision == Decision(allowed=True, reason=Reason.ALLOWED)
+
+
+def test_an_ordinary_approval_by_the_person_who_raised_it_is_still_refused() -> None:
+    decision = _check(
+        ActionType.APPROVE_PO,
+        "alex.approver",
+        "100.00",
+        approver="alex.approver",
+        requester="alex.approver",
+        undo=False,
+    )
+    assert decision == Decision(allowed=False, reason=Reason.REQUESTER_APPROVES_OWN)
+
+
+def test_an_ordinary_approval_without_a_requester_is_still_refused() -> None:
+    decision = _check(ActionType.APPROVE_PO, "alex.approver", "100.00", approver="alex.approver")
+    assert decision == Decision(allowed=False, reason=Reason.REQUESTER_MISSING)
+
+
+def test_undo_of_an_approval_still_needs_the_approver_role() -> None:
+    decision = _check(
+        ActionType.APPROVE_PO,
+        "ben.buyer",
+        "100.00",
+        approver="ben.buyer",
+        requester="ben.buyer",
+        undo=True,
+    )
+    assert decision == Decision(allowed=False, reason=Reason.ROLE_MISSING)
+
+
+def test_undo_of_an_approval_still_enforces_the_limit() -> None:
+    decision = _check(
+        ActionType.APPROVE_PO,
+        "sam.approver",
+        "1000.01",
+        approver="sam.approver",
+        requester="sam.approver",
+        undo=True,
+    )
+    assert decision == Decision(allowed=False, reason=Reason.LIMIT_BELOW_TOTAL)
+
+
+def test_undo_of_an_approval_still_requires_the_approver_to_be_the_actor() -> None:
+    decision = _check(
+        ActionType.APPROVE_PO,
+        "alex.approver",
+        "100.00",
+        approver="sam.approver",
+        requester="alex.approver",
+        undo=True,
+    )
+    assert decision == Decision(allowed=False, reason=Reason.APPROVER_NOT_ACTOR)
+
+
+def test_undo_of_an_approval_by_a_disabled_person_is_refused() -> None:
+    decision = _check(
+        ActionType.APPROVE_PO,
+        "dan.disabled",
+        "100.00",
+        approver="dan.disabled",
+        requester="dan.disabled",
+        undo=True,
+    )
+    assert decision == Decision(allowed=False, reason=Reason.DISABLED_PERSON)

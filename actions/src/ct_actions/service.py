@@ -78,6 +78,7 @@ class Draft:
     ai_assisted: bool
     scenario_ts: str | None
     confirmed: bool = False  # the caller's explicit yes, for specs that require it
+    is_undo: bool = False  # a compensating action: the requester rules of approve_PO do not apply
 
 
 def actor_for(action_type: ActionType, requester: str, approver: str | None) -> str:
@@ -85,6 +86,16 @@ def actor_for(action_type: ActionType, requester: str, approver: str | None) -> 
     if action_type in (ActionType.RELEASE_INVOICE, ActionType.APPROVE_PO):
         return approver or ""
     return requester
+
+
+def undo_reason(action_id: str, comp_params: Mapping[str, Any]) -> str:
+    """The reason of a compensating action. A hold undone from a release carries the comment the
+    release saved (`reason`): the hold writes it as its hold_comment (A9, G5.1). Any other undo
+    keeps a note that it undoes `action_id`."""
+    saved = comp_params.get("reason")
+    if isinstance(saved, str) and saved.strip():
+        return saved
+    return f"undo of {action_id}"
 
 
 def read_precheck(erp: ErpPort, spec: ActionSpec, ctx: ActionContext) -> PreCheck | None:
@@ -106,6 +117,7 @@ def decide(
     *,
     requires_confirmation: bool = False,
     confirmed: bool = False,
+    is_undo: bool = False,
 ) -> Verdict:
     """The verdict: authority first, then the explicit confirmation a spec may require, then the
     pre-check and the lock (pure)."""
@@ -123,6 +135,7 @@ def decide(
         total,
         persons,
         second_approver,
+        is_undo=is_undo,
     )
     if not decision.allowed:
         return Verdict(accepted=False, reason=decision.reason.value, pre=pre)
@@ -148,6 +161,7 @@ def evaluate(
     second_approver: str | None = None,
     requires_confirmation: bool = False,
     confirmed: bool = False,
+    is_undo: bool = False,
 ) -> Verdict:
     """The pre-check read followed by `decide`, for callers that hold no transaction."""
     return decide(
@@ -160,6 +174,7 @@ def evaluate(
         second_approver,
         requires_confirmation=requires_confirmation,
         confirmed=confirmed,
+        is_undo=is_undo,
     )
 
 
@@ -286,13 +301,14 @@ def undo(
         approver=actor,
         target=str(target),
         params=dict(comp_params),
-        reason=f"undo of {action_id}",
+        reason=undo_reason(action_id, comp_params),
         exception_id=undo_exception,
         org_id=str(org_id),
         of_action_id=action_id,
         ai_assisted=False,
         scenario_ts=scenario_ts,
         confirmed=confirmed,
+        is_undo=True,
     )
     return _submit(conn, erp, registry, draft, stamp)
 
@@ -347,6 +363,7 @@ def _submit(
             second if isinstance(second, str) else None,
             requires_confirmation=requires_confirmation,
             confirmed=draft.confirmed,
+            is_undo=draft.is_undo,
         )
         if verdict.accepted:
             _accept(conn, draft, actor, verdict, stamp)

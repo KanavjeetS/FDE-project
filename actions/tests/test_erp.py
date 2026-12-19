@@ -14,6 +14,7 @@ KEY = "ct-key-7731"
 SECRET = "ct-secret-9d2f"  # noqa: S105 - test fixture, not a real secret
 BASE = "https://erp.test"
 PERSON = "ben.buyer"
+PERSON_USER = "ben.buyer@ct.localhost"  # the ERPNext User of the person (PHASE_5_PLAN A6)
 ACTION = "7f3c9a1e-5b2d-4c1a-9e7f-0a1b2c3d4e5f"
 INVOICE_DOC = {
     "data": {"name": "ACC-PINV-1", "modified": "2026-12-01 10:00:00.000000", "docstatus": 1}
@@ -127,16 +128,71 @@ def test_find_by_action_id_returns_the_match_or_none() -> None:
     assert doc.modified == "2026-12-01 10:00:00"
 
     _, empty = recorder(body={"data": []})
-    assert client_for(empty).find_by_action_id("Communication", ACTION) is None
+    assert client_for(empty).find_by_action_id("Purchase Order", ACTION) is None
 
 
 def test_find_by_action_id_escapes_hostile_values() -> None:
     hostile = "a&limit_page_length=99\"'%"
     seen, handler = recorder(body={"data": []})
-    client_for(handler).find_by_action_id("Communication", hostile)
+    client_for(handler).find_by_action_id("Purchase Order", hostile)
     params = seen[0].url.params
     assert json.loads(params["filters"]) == [["ct_action_id", "=", hostile]]
     assert params["limit_page_length"] == "1"
+
+
+# --- a Communication lookup goes through the ct_hooks read method (lead decision A) -------------
+
+FIND_COMMUNICATION = "/api/method/ct_hooks.api.find_communication"
+
+
+def test_a_communication_lookup_posts_the_action_id_to_the_read_method() -> None:
+    seen, handler = recorder(
+        body={"message": {"name": "COMM-0001", "modified": "2026-12-01 10:00:00.000000"}}
+    )
+    doc = client_for(handler).find_by_action_id("Communication", ACTION)
+    assert len(seen) == 1, "one call, no REST list"
+    request = seen[0]
+    assert request.method == "POST"
+    assert request.url.raw_path.decode() == FIND_COMMUNICATION
+    assert json.loads(request.content) == {"action_id": ACTION}
+    assert doc is not None
+    assert doc.doctype == "Communication"
+    assert doc.name == "COMM-0001"
+    assert doc.modified == "2026-12-01 10:00:00.000000"
+
+
+def test_a_communication_lookup_sends_no_guard_headers_it_is_a_read() -> None:
+    seen, handler = recorder(body={"message": None})
+    client_for(handler).find_by_action_id("Communication", ACTION)
+    assert "x-ct-on-behalf-of" not in seen[0].headers
+    assert "x-ct-action-id" not in seen[0].headers
+
+
+def test_a_communication_lookup_with_nothing_stored_is_none() -> None:
+    _, null = recorder(body={"message": None})
+    assert client_for(null).find_by_action_id("Communication", ACTION) is None
+    _, absent = recorder(body={})
+    assert client_for(absent).find_by_action_id("Communication", ACTION) is None
+
+
+def test_a_hostile_action_id_for_a_communication_is_sent_only_as_a_json_value() -> None:
+    hostile = "a&limit_page_length=99\"'%"
+    seen, handler = recorder(body={"message": None})
+    client_for(handler).find_by_action_id("Communication", hostile)
+    request = seen[0]
+    assert request.url.query == b""
+    assert json.loads(request.content) == {"action_id": hostile}
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["COMM-0001", {"name": "COMM-0001"}, {"name": 7, "modified": "x"}, {"modified": "x"}],
+)
+def test_a_malformed_communication_answer_is_a_bad_response(message: Any) -> None:
+    _, handler = recorder(body={"message": message})
+    with pytest.raises(ErpError) as info:
+        client_for(handler).find_by_action_id("Communication", ACTION)
+    assert info.value.code == "bad_response"
 
 
 @pytest.mark.parametrize("doctype", ["Purchase Invoice", "Supplier", "Comment"])
@@ -168,7 +224,7 @@ def test_run_doc_method_body_has_the_method_and_args_but_no_guard_fields() -> No
         "run_method": "block_invoice",
         "hold_comment": "dup check",
     }
-    assert request.headers["X-CT-On-Behalf-Of"] == PERSON
+    assert request.headers["X-CT-On-Behalf-Of"] == PERSON_USER
     assert request.headers["X-CT-Action-Id"] == ACTION
 
 
@@ -186,7 +242,7 @@ def test_call_method_posts_args_with_guard_headers_and_no_guard_body_fields() ->
         "/api/method/erpnext.buying.doctype.purchase_order.purchase_order.update_status"
     )
     assert json.loads(request.content) == {"status": "On Hold", "name": "PUR-ORD-1"}
-    assert request.headers["X-CT-On-Behalf-Of"] == PERSON
+    assert request.headers["X-CT-On-Behalf-Of"] == PERSON_USER
     assert request.headers["X-CT-Action-Id"] == ACTION
 
 
@@ -207,7 +263,7 @@ def test_every_write_with_an_action_id_sends_both_guard_headers(
     seen, handler = recorder(body={"data": {"name": "A", "modified": "t"}})
     send(client_for(handler))
     assert len(seen) == 1
-    assert seen[0].headers["X-CT-On-Behalf-Of"] == PERSON
+    assert seen[0].headers["X-CT-On-Behalf-Of"] == PERSON_USER
     assert seen[0].headers["X-CT-Action-Id"] == ACTION
 
 
@@ -234,8 +290,22 @@ def test_an_action_id_with_control_or_non_ascii_characters_is_refused_before_sen
 def test_header_values_are_sent_trimmed_and_the_error_is_a_value_error() -> None:
     seen, handler = recorder()
     client_for(handler).call_method("frappe.a.b", {}, on_behalf_of=f" {PERSON} ", action_id=ACTION)
-    assert seen[0].headers["X-CT-On-Behalf-Of"] == PERSON
+    assert seen[0].headers["X-CT-On-Behalf-Of"] == PERSON_USER
     assert issubclass(GuardHeaderError, ValueError)
+
+
+def test_a_person_code_is_sent_as_the_erpnext_user_name() -> None:
+    """PHASE_5_PLAN A6: each person is the ERPNext User <user_code>@ct.localhost, and the guard
+    checks the header against that User name. A name that already has an @ is sent unchanged."""
+    seen, handler = recorder()
+    client_for(handler).call_method("frappe.a.b", {}, on_behalf_of="ana.clerk", action_id=ACTION)
+    client_for(handler).call_method(
+        "frappe.a.b", {}, on_behalf_of="mia.manager@ct.localhost", action_id=ACTION
+    )
+    assert [s.headers["X-CT-On-Behalf-Of"] for s in seen] == [
+        "ana.clerk@ct.localhost",
+        "mia.manager@ct.localhost",
+    ]
 
 
 @pytest.mark.parametrize("dotted", ["", "a/b", "frappe;drop", "frappe..x", "1abc.def", "os system"])
@@ -265,10 +335,10 @@ def test_create_doc_posts_the_doctype_values_and_guard_fields() -> None:
         "doctype": "Purchase Order",
         "supplier": "ACME",
         "items": items,
-        "ct_on_behalf_of": PERSON,
+        "ct_on_behalf_of": PERSON_USER,
         "ct_action_id": ACTION,
     }
-    assert request.headers["X-CT-On-Behalf-Of"] == PERSON
+    assert request.headers["X-CT-On-Behalf-Of"] == PERSON_USER
     assert request.headers["X-CT-Action-Id"] == ACTION
     assert doc.name == "PUR-ORD-1"
     assert doc.modified == "2026-12-19 09:00:00"
@@ -306,25 +376,26 @@ def test_delete_doc_sends_guard_headers_and_no_query_or_body() -> None:
     request = seen[0]
     assert request.method == "DELETE"
     assert request.url.raw_path.decode() == "/api/resource/Purchase%20Order/PUR-ORD-1"
-    assert request.headers["X-CT-On-Behalf-Of"] == PERSON
+    assert request.headers["X-CT-On-Behalf-Of"] == PERSON_USER
     assert request.headers["X-CT-Action-Id"] == ACTION
     assert request.content == b""
 
 
-def test_add_comment_posts_a_comment_on_the_reference() -> None:
+def test_add_comment_uses_frappes_comment_method_not_a_rest_insert() -> None:
+    """A REST insert of Comment is refused for an API user without doctype access (ERPNext answers
+    403 "does not have doctype access via role permission for document Comment"). frappe's own
+    add_comment checks the caller can read the document and inserts the comment itself."""
     seen, handler = recorder()
     client_for(handler).add_comment(
         "Purchase Invoice", "ACC-PINV-1", "held for duplicate check", on_behalf_of=PERSON
     )
-    assert seen[0].url.raw_path.decode() == "/api/resource/Comment"
-    assert json.loads(seen[0].content) == {
-        "doctype": "Comment",
-        "comment_type": "Comment",
-        "reference_doctype": "Purchase Invoice",
-        "reference_name": "ACC-PINV-1",
-        "content": "held for duplicate check",
-    }
-    assert seen[0].headers["X-CT-On-Behalf-Of"] == PERSON
+    assert seen[0].url.raw_path.decode() == "/api/method/frappe.desk.form.utils.add_comment"
+    body = json.loads(seen[0].content)
+    assert body["reference_doctype"] == "Purchase Invoice"
+    assert body["reference_name"] == "ACC-PINV-1"
+    assert body["content"] == "held for duplicate check"
+    assert body["comment_email"] == PERSON_USER
+    assert seen[0].headers["X-CT-On-Behalf-Of"] == PERSON_USER
 
 
 def test_every_write_refuses_a_missing_person_before_sending() -> None:
@@ -412,3 +483,22 @@ def test_timeout_is_applied_to_every_request() -> None:
     seen, handler = recorder(body=INVOICE_DOC)
     client_for(handler, timeout=3.5).get_doc("Purchase Invoice", "ACC-PINV-1")
     assert seen[0].extensions["timeout"]["read"] == 3.5
+
+
+def test_call_method_sends_a_doctype_argument_the_method_takes() -> None:
+    """email.make takes `doctype` and `name` as its own arguments. Only a REST resource body
+    reserves `doctype` (it names the resource), so a method call must send it."""
+    seen, handler = recorder()
+    client_for(handler).call_method(
+        "frappe.core.doctype.communication.email.make",
+        {"doctype": "Purchase Order", "name": "PUR-ORD-1", "recipients": ["a@example.com"]},
+        on_behalf_of=PERSON,
+        action_id=ACTION,
+    )
+    body = json.loads(seen[0].content)
+    assert body == {
+        "doctype": "Purchase Order",
+        "name": "PUR-ORD-1",
+        "recipients": ["a@example.com"],
+    }
+    assert seen[0].headers["X-CT-On-Behalf-Of"] == PERSON_USER

@@ -74,7 +74,12 @@ def test_execute_removes_the_assignment_on_the_reference() -> None:
     call = fake.calls[0]
     assert call["kind"] == "call_method"
     assert call["dotted"] == REMOVE
-    assert call["args"] == {"doctype": "Purchase Order", "name": PO, "assign_to": PERSON_ASSIGNEE}
+    # assign_to names the ERPNext user of the assignee, the login the ToDo was assigned to
+    assert call["args"] == {
+        "doctype": "Purchase Order",
+        "name": PO,
+        "assign_to": f"{PERSON_ASSIGNEE}@ct.localhost",
+    }
     assert call["on_behalf_of"] == PERSON
     assert call["action_id"] == ACTION
 

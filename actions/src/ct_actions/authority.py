@@ -156,8 +156,14 @@ def check(
     second_approver: str | None = None,
     *,
     second_approval_over_eur: Decimal = SECOND_APPROVAL_OVER_EUR,
+    is_undo: bool = False,
 ) -> Decision:
-    """Decide whether `actor` may run `action_type` on a target of `target_total_eur`."""
+    """Decide whether `actor` may run `action_type` on a target of `target_total_eur`.
+
+    `is_undo` marks a compensating action (an undo, lead decision B). An undo is a reversal by a
+    person who holds the role, so the requester rules of approve_PO (REQUESTER_MISSING,
+    REQUESTER_APPROVES_OWN) do not apply to it. Role, limit, enabled and actor==approver still do.
+    """
     try:
         action = ActionType(action_type)
     except ValueError:
@@ -183,7 +189,7 @@ def check(
     if action is ActionType.RAISE_PO:
         return _allow_if(Role.BUYER in person.roles)
     if action is ActionType.APPROVE_PO:
-        return _approve_po(person, approver, requester, target_total_eur)
+        return _approve_po(person, approver, requester, target_total_eur, is_undo=is_undo)
     if action is ActionType.DELETE_DRAFT_PO:
         return _allow_if(Role.BUYER in person.roles)
     if action is ActionType.HOLD_PO:
@@ -250,15 +256,19 @@ def _approve_po(
     approver: str | None,
     requester: str | None,
     total: Decimal,
+    *,
+    is_undo: bool = False,
 ) -> Decision:
     if Role.APPROVER not in person.roles:
         return _refuse(Reason.ROLE_MISSING)
     if approver != person.name:
         return _refuse(Reason.APPROVER_NOT_ACTOR)
-    if not requester:
-        return _refuse(Reason.REQUESTER_MISSING)
-    if requester == person.name:
-        return _refuse(Reason.REQUESTER_APPROVES_OWN)
+    if not is_undo:
+        # Segregation of duties: an undo of an approval is a reversal, not a new approval.
+        if not requester:
+            return _refuse(Reason.REQUESTER_MISSING)
+        if requester == person.name:
+            return _refuse(Reason.REQUESTER_APPROVES_OWN)
     if person.limit_eur < total:
         return _refuse(Reason.LIMIT_BELOW_TOTAL)
     return _ALLOW

@@ -227,7 +227,9 @@ def _doctype_of(doc: object) -> str | None:
 def before_request() -> None:
     """Refuse a guarded write by the service user that names no valid on-behalf-of person.
 
-    frappe runs this for HTTP requests only, before the handler. Other callers return at once.
+    Registered as an auth hook (hooks.auth_hooks): frappe calls it from validate_auth, after the API
+    key or token has set the session user. As a before_request hook it saw Guest and never refused.
+    frappe runs it for HTTP requests only. Other callers return at once.
     """
     import frappe
 

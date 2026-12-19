@@ -112,7 +112,8 @@ def test_execute_sends_the_email_then_assigns_and_never_stamps_separately() -> N
     assert summary == {"communication": COMM, "assigned": True}
     assert assign == {
         "args": {
-            "assign_to": [PERSON],
+            # assign_to names an ERPNext user (the person's login), not the person code
+            "assign_to": [f"{PERSON}@ct.localhost"],
             "doctype": "Purchase Order",
             "name": PO,
             "description": "Delivery date for PO PUR-ORD-1",
