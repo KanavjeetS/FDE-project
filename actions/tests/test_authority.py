@@ -308,6 +308,107 @@ def test_supplier_query_needs_the_draft_approved_by_an_enabled_person(approver: 
     assert decision == Decision(allowed=False, reason=Reason.DRAFT_NOT_APPROVED_BY_PERSON)
 
 
+# --- compensating undo (task 5.4b): delete draft PO, hold PO, close query ---------------------
+
+
+def test_delete_draft_po_allowed_for_buyer() -> None:
+    decision = _check(ActionType.DELETE_DRAFT_PO, "ben.buyer", "5000.00")
+    assert decision == Decision(allowed=True, reason=Reason.ALLOWED)
+
+
+@pytest.mark.parametrize("actor", ["ana.clerk", "mia.manager", "alex.approver", "nora.norole"])
+def test_delete_draft_po_refused_without_the_buyer_role(actor: str) -> None:
+    decision = _check(ActionType.DELETE_DRAFT_PO, actor, "5000.00")
+    assert decision == Decision(allowed=False, reason=Reason.ROLE_MISSING)
+
+
+def test_delete_draft_po_refused_for_a_disabled_person_even_with_other_roles() -> None:
+    decision = _check(ActionType.DELETE_DRAFT_PO, "dan.disabled", "5000.00")
+    assert decision == Decision(allowed=False, reason=Reason.DISABLED_PERSON)
+
+
+def test_delete_draft_po_refused_for_unknown_person() -> None:
+    decision = _check(ActionType.DELETE_DRAFT_PO, "zoe.nobody", "5000.00")
+    assert decision == Decision(allowed=False, reason=Reason.UNKNOWN_PERSON)
+
+
+def test_hold_po_allowed_for_approver_at_exactly_the_limit() -> None:
+    decision = _check(ActionType.HOLD_PO, "alex.approver", "50000.00", approver="alex.approver")
+    assert decision == Decision(allowed=True, reason=Reason.ALLOWED)
+
+
+@pytest.mark.parametrize("requester", [None, "", "alex.approver", "ben.buyer"])
+def test_hold_po_ignores_the_requester_rule(requester: str | None) -> None:
+    # approve_PO refuses a requester who approves their own PO; hold_PO does not apply that rule.
+    decision = _check(
+        ActionType.HOLD_PO,
+        "alex.approver",
+        "100.00",
+        approver="alex.approver",
+        requester=requester,
+    )
+    assert decision == Decision(allowed=True, reason=Reason.ALLOWED)
+
+
+def test_hold_po_one_cent_over_the_limit_is_refused() -> None:
+    decision = _check(ActionType.HOLD_PO, "sam.approver", "1000.01", approver="sam.approver")
+    assert decision == Decision(allowed=False, reason=Reason.LIMIT_BELOW_TOTAL)
+
+
+def test_hold_po_at_the_limit_is_allowed_for_a_small_approver() -> None:
+    decision = _check(ActionType.HOLD_PO, "sam.approver", "1000.00", approver="sam.approver")
+    assert decision == Decision(allowed=True, reason=Reason.ALLOWED)
+
+
+@pytest.mark.parametrize("actor", ["ben.buyer", "ana.clerk", "mia.manager", "nora.norole"])
+def test_hold_po_refused_without_the_approver_role(actor: str) -> None:
+    decision = _check(ActionType.HOLD_PO, actor, "100.00", approver=actor)
+    assert decision == Decision(allowed=False, reason=Reason.ROLE_MISSING)
+
+
+def test_hold_po_refused_for_a_disabled_approver() -> None:
+    decision = _check(ActionType.HOLD_PO, "dan.disabled", "100.00", approver="dan.disabled")
+    assert decision == Decision(allowed=False, reason=Reason.DISABLED_PERSON)
+
+
+def test_hold_po_refused_for_unknown_person() -> None:
+    decision = _check(ActionType.HOLD_PO, "zoe.nobody", "100.00", approver="zoe.nobody")
+    assert decision == Decision(allowed=False, reason=Reason.UNKNOWN_PERSON)
+
+
+def test_hold_po_approver_must_be_the_acting_person() -> None:
+    decision = _check(ActionType.HOLD_PO, "alex.approver", "100.00", approver="sam.approver")
+    assert decision == Decision(allowed=False, reason=Reason.APPROVER_NOT_ACTOR)
+
+
+@pytest.mark.parametrize("actor", ["ben.buyer", "ana.clerk"])
+def test_close_query_allowed_for_buyer_or_clerk_without_any_draft_approval(actor: str) -> None:
+    decision = _check(ActionType.CLOSE_QUERY, actor, "0.00")
+    assert decision == Decision(allowed=True, reason=Reason.ALLOWED)
+
+
+@pytest.mark.parametrize("approver", [None, "zoe.nobody", "dan.disabled", "assistant"])
+def test_close_query_does_not_need_a_draft_approver(approver: str | None) -> None:
+    decision = _check(ActionType.CLOSE_QUERY, "ben.buyer", "0.00", approver=approver)
+    assert decision == Decision(allowed=True, reason=Reason.ALLOWED)
+
+
+@pytest.mark.parametrize("actor", ["mia.manager", "alex.approver", "nora.norole"])
+def test_close_query_refused_for_other_roles(actor: str) -> None:
+    decision = _check(ActionType.CLOSE_QUERY, actor, "0.00", approver="alex.approver")
+    assert decision == Decision(allowed=False, reason=Reason.ROLE_MISSING)
+
+
+def test_close_query_refused_for_a_disabled_person() -> None:
+    decision = _check(ActionType.CLOSE_QUERY, "dan.disabled", "0.00")
+    assert decision == Decision(allowed=False, reason=Reason.DISABLED_PERSON)
+
+
+def test_close_query_refused_for_a_non_person_actor() -> None:
+    decision = _check(ActionType.CLOSE_QUERY, "assistant", "0.00")
+    assert decision == Decision(allowed=False, reason=Reason.NOT_A_PERSON)
+
+
 # --- generic refusals -------------------------------------------------------------------------
 
 
@@ -344,13 +445,16 @@ def test_roles_are_the_four_plan_roles() -> None:
     assert {role.value for role in Role} == {"AP_CLERK", "AP_MANAGER", "BUYER", "APPROVER"}
 
 
-def test_action_types_are_the_five_plan_actions() -> None:
+def test_action_types_are_the_plan_actions_and_their_undo() -> None:
     assert {action.value for action in ActionType} == {
         "hold_invoice",
         "release_invoice",
         "raise_po",
         "approve_po",
         "supplier_query",
+        "delete_draft_po",
+        "hold_po",
+        "close_query",
     }
 
 

@@ -6,9 +6,9 @@ from `actions/config/authority.json`). Roles come from that table, never from fr
 Terms used by `check`:
 - `actor`: the person the action runs for. Its roles are checked for every action. The assistant
   and the system are not persons and hold no role.
-- `approver`: the person recorded as approving. For approve_PO and release it must be the actor.
-  For supplier_query it is the person who approved the draft.
-- `requester`: the person who raised the PO. Used for segregation of duties on approve_PO.
+- `approver`: the person recorded as approving. For approve_PO, hold_PO and release it must be the
+  actor. For supplier_query it is the person who approved the draft; close_query does not need one.
+- `requester`: the person who raised the PO. Used for segregation of duties on approve_PO only.
 - `second_approver`: a second, distinct AP_MANAGER, required for a release above
   `SECOND_APPROVAL_OVER_EUR` (strictly over, so exactly 10,000.00 needs no second approver).
 
@@ -39,6 +39,10 @@ class ActionType(StrEnum):
     RAISE_PO = "raise_po"
     APPROVE_PO = "approve_po"
     SUPPLIER_QUERY = "supplier_query"
+    # Compensating undo of the three actions above (task 5.4b): same double check as their origin.
+    DELETE_DRAFT_PO = "delete_draft_po"
+    HOLD_PO = "hold_po"
+    CLOSE_QUERY = "close_query"
 
 
 class Reason(StrEnum):
@@ -180,6 +184,12 @@ def check(
         return _allow_if(Role.BUYER in person.roles)
     if action is ActionType.APPROVE_PO:
         return _approve_po(person, approver, requester, target_total_eur)
+    if action is ActionType.DELETE_DRAFT_PO:
+        return _allow_if(Role.BUYER in person.roles)
+    if action is ActionType.HOLD_PO:
+        return _hold_po(person, approver, target_total_eur)
+    if action is ActionType.CLOSE_QUERY:
+        return _close_query(person)
     return _supplier_query(person, approver, authority_table)
 
 
@@ -254,12 +264,28 @@ def _approve_po(
     return _ALLOW
 
 
+def _hold_po(person: Person, approver: str | None, total: Decimal) -> Decision:
+    # A cancel or On Hold. The requester rule of approve_PO does not apply here.
+    if Role.APPROVER not in person.roles:
+        return _refuse(Reason.ROLE_MISSING)
+    if approver != person.name:
+        return _refuse(Reason.APPROVER_NOT_ACTOR)
+    if person.limit_eur < total:
+        return _refuse(Reason.LIMIT_BELOW_TOTAL)
+    return _ALLOW
+
+
 def _supplier_query(person: Person, approver: str | None, table: Mapping[str, Person]) -> Decision:
     if not person.roles & {Role.BUYER, Role.AP_CLERK}:
         return _refuse(Reason.ROLE_MISSING)
     if _enabled_person(approver, table) is None:
         return _refuse(Reason.DRAFT_NOT_APPROVED_BY_PERSON)
     return _ALLOW
+
+
+def _close_query(person: Person) -> Decision:
+    # Like supplier_query, but without the draft-approved-by rule.
+    return _allow_if(bool(person.roles & {Role.BUYER, Role.AP_CLERK}))
 
 
 def _allow_if(condition: bool) -> Decision:
