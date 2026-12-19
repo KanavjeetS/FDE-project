@@ -525,3 +525,84 @@ Known follow-ups (also in ADR-19 item 9):
 - Plan section 9.1 says MAE; section 3.13 and the code use pinball loss (pinball is used).
 - The `gate4` target needs a check of the `tests/smoke/logic` fixture path.
 - Open PO groups per analyst and the other §10 budget figures are to be recorded (see above).
+
+## Phase 5: actions
+
+Measured values and procedure for Phase 5 (actions and ERPNext write-back, Gate 5 on
+learner1.localhost, 19 Dec 2026). Every figure is measured unless marked "inferred". The decisions
+and deviations are in ADR-20 in `DECISIONS.md`; the plan and its "As built" section are in
+`docs/phases/PHASE_5_PLAN.md`.
+
+### Commands
+
+Run from the repo root. The Make targets are in the `Makefile`.
+
+| Step | Command | Note |
+| --- | --- | --- |
+| Gate 5 | `make gate5` | 22 passed in 99 s on learner1.localhost |
+| Gate 5 from golden | `CT_GATE5_RESET=1 make gate5` | restores learner1 from the golden snapshot first; about 5 minutes extra |
+| Gate 5 setup | `make gate5-setup` | Gate 5 setup; the plan's A6 covers the service user and test persons (ADR-20 item 1) |
+| Action API | `make actions-api` | HTTP ingress on the host; no compose service yet |
+| Action worker | `make actions-worker` | outbox worker on the host; no compose service yet |
+| Anchor | `uv run python -m ct_actions.anchor` | writes the hash-chain head to the bucket on demand (the plan's A10 also calls for an hourly run) |
+| ERPNext image | rebuild the two-line Dockerfile layer as in "ERPNext image without a full build" (Phase 3 section) | never a full `make build-erp` |
+| ERPNext up | `make up-erp` | after the image rebuild |
+| Learner cache | `bench --site learner1.localhost clear-cache` (inside the ERPNext backend container) | required after a rebuild, or the new `ct_hooks` do not load |
+
+Order after an ERPNext image rebuild: rebuild the layer, `make up-erp`, clear the learner site
+cache, then `make gate5`.
+
+The API and the worker should not run with `PG_PASSWORD` (the superuser) in their environment.
+Only seeding needs it. This is still open (ADR-20).
+
+### Gate 5 results
+
+| Check | Result | Basis |
+| --- | --- | --- |
+| `make gate5` | 22 passed in 99 s | measured (independent rerun by the lead) |
+| Unit, actions with tests/gate4 | 730 passed, 25 skipped; with `CT_ACTIONS_SCRATCH=1`, 685 actions tests passed | measured |
+| Unit, ct_hooks | 522 passed | measured |
+| ruff and mypy | clean (140 files) | measured |
+| Guard bypass routes | 17 probed live; all refused 403 with a fixed message; nothing changed | measured |
+| Coverage of `ct_actions` (G5.10) | not measured as a figure (config check only) | not measured |
+
+Per check (ADR-20 lists the detail):
+
+- G5.1 hold, release and undo round trip on one invoice; no release date set.
+- G5.2 lost create after a forced timeout: lookup confirmed one PO and one email. The email was
+  counted with the db-level `ct_hooks.api.find_communication`, because the service user cannot
+  list Email communications.
+- G5.3 audit rows and hash chain verify; UPDATE, DELETE and TRUNCATE refused.
+- G5.4 cross-role attempt refused twice (service, then ERPNext guard, 403).
+- G5.5 segregation of duties and value limits.
+- G5.6 stale write ends FAILED STALE, nothing written.
+- G5.7 all undos (raise PO to delete draft, approve to cancel, hold PO to resume, query to close).
+- G5.8 anchor written; Object Lock unsupported, recorded as `lock_state = unsupported`.
+- G5.9 boundaries: part of the 22 passed.
+
+### Found live
+
+- The guard first ran as `before_request`, which runs before authentication. The service user
+  looked like Guest. It moved to `auth_hooks`, and enforcement was added per document, because a
+  route allow-list alone is bypassable (ADR-20 item 2).
+- The first anchor failed because `.env` sets `AWS_PROFILE=controltower`, which does not exist.
+  The S3 client now pins the profile to `default` (ADR-20 item 8).
+- The WSL host clock steps backwards by 1 to 2 s. This made a drain miss a just-queued row. The
+  gate harness uses a monotonic clock; the production worker is unchanged (ADR-20 item 10).
+- SeaweedFS does not support Object Lock (ADR-20 item 9).
+- `hold_comment` stays on an invoice after release; ERPNext does not clear it (ADR-20 item 12).
+
+### Phase 5 close-out
+
+Verified (measured): Gate 5 22 passed in 99 s; the unit and lint results above.
+
+Known follow-ups (also in ADR-20):
+
+- The webhook mapping of supplier and material keys for RaisePurchaseOrder and
+  OpenSupplierQuery is deferred and fails closed.
+- `mock-actions` is still the compose target of `ACTIONS_URL`.
+- Object Lock is unsupported.
+- `raise_po` and `approve_po` check the limit on different values (net and grand total).
+- The bridge check A13 was not run.
+- learner1 has no fiscal year that covers today.
+- ERPNext guard coverage of every `db_set` write was not audited.

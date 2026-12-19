@@ -76,6 +76,34 @@ The bearer value is never stored, logged or echoed. The mock also has test-only 
 (`GET`/`DELETE /_test/requests`, `PUT /_test/mode`, bearer required) and `GET /health`; they are
 not part of the contract.
 
+### Action service as shipped (Phase 5, 19 Dec 2026)
+
+The service is `actions/` (`ct_actions.api`), run on the host with `make actions-api`. It answers
+the webhook above as follows:
+
+- **202** `accepted`, `duplicate: false`: a new request. Sent only after the Action row and its
+  outbox row commit.
+- **200** `accepted`, `duplicate: true`: the same `of_action_id` with the same body again.
+- **409** `ID_REUSED`: the same `of_action_id` with a different body.
+- **409** `refused`: a business refusal, for example `PERMISSION_DENIED`, `VALUE_LIMIT` or
+  `ERP_STATE`.
+- **503**: the request is not recorded. Resend the same id (inferred to be safe from the
+  idempotency design; not separately tested as a 503 path).
+
+**Durable idempotency.** Webhook idempotency is kept in the database table `ops.webhook_request`
+(migration `0013_actions_hardening.sql`), not in memory. The same `of_action_id` is therefore
+recognised across restarts.
+
+**Undo.** `POST /actions/undo` with the bearer token and a JSON body
+`{"action_id": "<id of the executed action>", "actor": "<user>"}`. Undo is an action of its own
+with its own audit row. Each action type has its compensating action (hold to release, release to
+hold, raise PO to delete draft, approve PO to cancel, supplier query to close). The bearer,
+media type and body size checks are the same as for the webhook.
+
+**Deferred: ontology keys to ERPNext names.** For `RaisePurchaseOrder` and `OpenSupplierQuery`,
+the mapping from supplier and material ontology keys to ERPNext names is not built. The service
+fails closed: the request is refused, nothing is written. This is a TODO in `api.py`.
+
 ## Bulk upsert: `POST /api/v1/bulk/upsert` (open-foundry patches 4 and 4b)
 
 Used only by the bridge (`make bridge`) to load `ont` into open-foundry. The full reference is in

@@ -47,13 +47,14 @@ The document's actions (Create/Approve/Reject PR, Create/Approve/Send PO, Receiv
 Invoice, Three-way Match, Make Payment) are the events in the data. They are kept as
 `ProcessEvent` history with who, when and cost centre. The actions a user can *perform* in the
 control tower remain HoldInvoice, ReleaseInvoice, RaisePurchaseOrder, ApprovePurchaseOrder and
-OpenSupplierQuery.
+OpenSupplierQuery. Phase 5 executes all five through `actions/` (ADR-20), the only write path to
+ERPNext, with an audit record for every write (Gate 5, measured 19 Dec 2026).
 
 | Document rule | Our rule | Status |
 |---|---|---|
 | 1. An order needs an approved requisition | R7 (new) | Enum in Phase 2; logic done in Phase 4 (ADR-19 L23) |
 | 2. Three-way match, ±1 for rounding | R1 | **Decided:** the owner chose ±1 (ADR-17 item 1). Phase 4 uses €1.00 absolute from `packs/p2p/settings.json` (ADR-19 L1). The kit's "2% or €50" (DESIGN.md §6) is superseded |
-| 3. Missing goods or differing amounts put the invoice on HOLD | R1 result + HoldInvoice | Logic done in Phase 4 (R1 fires `MISSING_GOODS` or `GAP`). HoldInvoice is stored as the recommended action, not executed; execution is Phase 5 (ADR-19 L21) |
+| 3. Missing goods or differing amounts put the invoice on HOLD | R1 result + HoldInvoice | Logic done in Phase 4 (R1 fires `MISSING_GOODS` or `GAP`). HoldInvoice is executed through `actions/` in Phase 5 (ADR-20; G5.1 hold, release and undo round trip on one real invoice; ADR-19 L21 stored the recommendation) |
 | 4. Pay before due_date | R8 (new) | Enum in Phase 2; logic done in Phase 4 (ADR-19); planted cases 3 of 3 |
 
 ## 5. Exercises: answers the model must reproduce
@@ -71,6 +72,10 @@ output: 870 orders, 803 OK, 67 HOLD; PO3411 is OK and its supplier is Supplier14
    Rule R8 is still needed; its tests must use planted late payments.
 3. **Hold Invoice record.** It lives as an `Action` object linked to the invoice (ActsOnInvoice),
    with requester, approver, `reason`, and an audit record (Records).
+   **Phase 5 status:** the hold is written as an action with a hash-chained audit record
+   (G5.1, G5.3, ADR-20). The link types `ActsOnInvoice` and `Records` are in `packs/p2p`. Whether
+   the Action object carries the requester and approver fields the document asks for was not
+   checked in Gate 5.
 4. **Is the supplier rating telling the truth?** Barely. Share of orders held: A 9.0% (20/223),
    B 11.1% (43/388), C 11.8% (34/289). The ranking is in the expected order but the gap is small,
    and the holds come from the defect in exercise 1, so the rating should not be judged on this.

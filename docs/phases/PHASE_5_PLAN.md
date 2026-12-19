@@ -1,6 +1,6 @@
 # Phase 5 — Actions and ERPNext write-back: plan and build spec
 
-Status: approved by the lead under the owner's standing decision (13 Dec 2026: decide Phase 4/5 plans
+Status: Gate 5 passed 19 Dec 2026 (`make gate5` on learner1.localhost: 22 passed in 99 s). Approved by the lead under the owner's standing decision (13 Dec 2026: decide Phase 4/5 plans
 with a recommendation and record them). Source of truth: kit `docs/DESIGN.md` §7, `docs/BUILD_PLAN.md`
 Phase 5, ADR-7 (one write path). Deviations need an ADR (ADR-20 records this phase).
 
@@ -67,3 +67,43 @@ Five actions: hold invoice, release invoice, raise PO, approve PO, open supplier
 - Gate 5 runs on `learner1.localhost` only, after `reset-learner` from the golden snapshot; never on `erp.localhost` or golden.
 - If `block_invoice` or `apply_workflow` differ in the installed ERPNext from §7, fix the catalogue to the real method and record it in ADR-20 (the live call decides).
 - Object Lock unsupported: do not stop; record it (G5.8).
+
+## 6. As built (19 Dec 2026)
+
+Gate 5 passed on 19 Dec 2026. The reasons for each deviation are in ADR-20; the section numbers
+below refer to this plan.
+
+- **Identity (A5, A6).** The service user is `ct-service@ct.localhost`, the project's existing one.
+  The person is the ERPNext user `<user_code>@ct.localhost`, passed in the headers
+  `X-CT-On-Behalf-Of` and `X-CT-Action-Id`, not in the body. ERPNext forwards the body into
+  `block_invoice(**kwargs)`.
+- **Guard placement (A5).** The guard moved from `before_request` to `auth_hooks`, because
+  `before_request` runs before authentication. Enforcement is also per document (a Purchase
+  Invoice class override and doc_events on PO, PI, ToDo and Communication), because a route
+  allow-list alone is bypassable with the service key.
+- **Operation added (A4).** `invoice.approve` is limited to Accounts Manager. It is not in the
+  DESIGN catalogue.
+- **Action types added (section 2, undo).** DELETE_DRAFT_PO, HOLD_PO and CLOSE_QUERY are the
+  compensating undos. They pass the same double check. Segregation of duties is not applied to
+  undo; role, limit and enabled are.
+- **Retries (A7).** Lookup before every retry. Secondary steps (a Comment after hold, a ToDo after
+  email) are best-effort and never re-run the primary call.
+- **Idempotency (A2).** Durable table `ops.webhook_request` (migration
+  `0013_actions_hardening.sql`), replacing an in-memory ledger. `ops.anchor` is append-only.
+  `ct_loader`'s INSERT and UPDATE on `ont.audit_record` are revoked.
+- **Comment (A7).** Added through `frappe.desk.form.utils.add_comment`, because a REST insert is
+  refused for the service user.
+- **Anchor (A10).** Object Lock is not supported by SeaweedFS. The anchor is written and recorded
+  as `lock_state = unsupported` (G5.8). The S3 client pins `AWS_PROFILE` to `default`, because
+  `.env` sets a profile that does not exist.
+- **Gate harness (G5.2, G5.6).** The WSL host clock steps backwards by 1 to 2 s, which made a drain
+  miss a just-queued row. The harness uses a monotonic clock. The production worker is unchanged.
+- **ERPNext image.** After a rebuild, clear the learner site cache before the new hooks load.
+- **Known behaviour.** `hold_comment` stays on an invoice after release; ERPNext does not clear it.
+
+Open follow-ups (also in ADR-20): the webhook mapping of supplier and material ontology keys to
+ERPNext names is deferred and fails closed; the action service runs on the host (no compose service
+yet, and `mock-actions` is still the compose target of `ACTIONS_URL`); the API and worker should run
+without `PG_PASSWORD`; the limit is checked on net value in `raise_po` and on grand total in
+`approve_po`; the bridge check A13 was not run; learner1 has no fiscal year covering today;
+coverage of `ct_actions` (G5.10) was not measured as a figure.

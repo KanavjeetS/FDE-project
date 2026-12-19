@@ -21,6 +21,7 @@ gets an entry below. An accepted ADR is changed only by a new ADR that supersede
 | ADR-17 | Phase 3: build decisions | Accepted (Gate 3 passed 19 Dec 2026) | 13 Dec 2026 |
 | ADR-18 | D13 fallback applied: the ERPNext sample is 500 purchase orders, not 1,500 | Accepted | 18 Dec 2026 |
 | ADR-19 | Logic layer: rules L1–L33, measured Gate 4 results, lead-time ship decision | Accepted; follow-ups listed in the entry | 19 Dec 2026 |
+| ADR-20 | Actions and ERPNext write-back: guard, service, measured Gate 5 | Accepted (Gate 5 passed 19 Dec 2026); follow-ups listed in the entry | 19 Dec 2026 |
 
 Build order (not an ADR, recorded for traceability): P2P first. Phases 0–7, then Phase 8
 (knowledge layer), then Phase 9. Decided 2 Dec 2026.
@@ -854,3 +855,108 @@ Verdict WARNING. Rule tables, thresholds, exception writer, determinism, untrust
 4. Closed rows (RESOLVED, DISMISSED) keep the priority of their last active tick, so an export depends on tick order. Gate 4 passes because runs a, b and ref share one history.
 
 Security review (same day): the live ct_logic grants match G4.7. Gaps outside the code, for the owner: `.claude/settings.json` denies only the Read tool on the answer key, not shell access to it; the open-foundry fork has no gitleaks or `answer_key*` ignore; seed patterns in `.gitleaks.toml` match only `NAME=value`; ct_logic owns `ops.inbox_po` and can write supplier lineage columns (`_ont_hash`, `_load_id`, `_loaded_at`) in addition to `risk_score`. The trainer repo now ignores `answer_key*.json` and `runs/`.
+
+## ADR-20 — Actions and ERPNext write-back: guard, service and measured Gate 5
+
+**Status:** Accepted, 19 Dec 2026. Gate 5 passed on 19 Dec 2026. The plan is
+`docs/phases/PHASE_5_PLAN.md`; its "As built" section lists the deviations below. This is the
+ADR the plan calls ADR-20. Basis labels as in ADR-19: **measured**, **computed**, **inferred**.
+
+The five actions (HoldInvoice, ReleaseInvoice, RaisePurchaseOrder, ApprovePurchaseOrder,
+OpenSupplierQuery) run through `actions/` (package `ct_actions`), which is the only write path to
+ERPNext (ADR-7). The `ct_hooks` guard in ERPNext checks the same authority on its side, so a
+direct call with the service key is refused as well.
+
+1. **Identity.** The service calls ERPNext as `ct-service@ct.localhost`, the project's existing
+   service user. The person is an ERPNext user named `<user_code>@ct.localhost`. It is passed in
+   the headers `X-CT-On-Behalf-Of` and `X-CT-Action-Id`, not in the body. ERPNext forwards the body
+   into `block_invoice(**kwargs)`, so body fields would reach the method and break it.
+2. **Guard placement (deviation from plan A5).** The guard first ran as `before_request`. Frappe
+   runs that before authentication, so the service user looked like Guest. It moved to
+   `auth_hooks`. A security review then showed that a route allow-list is bypassable with the
+   service key alone (v1 and v2 routes, PUT of docstatus or on_hold, set_value, savedocs). So the
+   guard is also enforced per document: a Purchase Invoice class override for
+   `block_invoice`, `unblock_invoice` and `change_release_date`, and doc_events on Purchase Order,
+   Purchase Invoice, ToDo and Communication (submit, cancel, trash, and changes to on_hold,
+   docstatus or status). Creates are stamped from the headers: a body value is overwritten, and a
+   missing or malformed action id is refused. Background jobs with no request fail closed.
+3. **New operation.** `invoice.approve` is limited to Accounts Manager. It is not in the DESIGN
+   catalogue.
+4. **Compensating actions (deviation from plan section 2).** Action types DELETE_DRAFT_PO,
+   HOLD_PO and CLOSE_QUERY were added as the undos of raise PO, approve PO and supplier query, so
+   they pass the same double check. Segregation of duties (requester is not approver) is **not**
+   applied to undo. Role, limit and enabled still are.
+5. **Retry safety.** Before every retry the worker looks up the target: `ct_action_id` on Purchase
+   Order and Communication, or the target field for hold and release. A match counts as success.
+   Secondary steps (a Comment after a hold, a ToDo after an email) are best-effort and never
+   re-run the primary call.
+6. **Durable idempotency.** Webhook idempotency is stored in `ops.webhook_request` (migration
+   `0013_actions_hardening.sql`), replacing an in-memory ledger. `ops.anchor` is append-only.
+   `ct_loader`'s INSERT and UPDATE on `ont.audit_record` are revoked.
+7. **Comment path.** A Comment is added through `frappe.desk.form.utils.add_comment`, because a
+   REST insert is refused for the service user.
+8. **S3 profile.** The first anchor failed because `.env` sets `AWS_PROFILE=controltower`, which
+   does not exist on this machine. The S3 client now pins the profile to `default` and uses
+   explicit keys.
+9. **Object Lock unsupported (deviation from plan A10 and G5.8).** SeaweedFS does not support
+   Object Lock. The anchor is written and `ops.anchor` records `lock_state = unsupported`. G5.8
+   allows this outcome. Revisit if production uses a real S3 store.
+10. **Clock in the gate harness.** The WSL host clock steps backwards by 1 to 2 s. This made a
+    drain miss a just-queued row. The gate harness uses a monotonic clock. The production worker
+    is unchanged.
+11. **ERPNext image.** After the ERPNext image is rebuilt, the learner site needs
+    `bench --site learner1.localhost clear-cache` before the new hooks load. This is a RUNBOOK step.
+12. **`hold_comment`** stays on an invoice after release. ERPNext does not clear it.
+
+**Measured results (19 Dec 2026).**
+
+| Measure | Result | Basis |
+| --- | --- | --- |
+| Gate 5: `make gate5` on learner1.localhost | 22 passed in 99 s | measured (independent rerun by the lead) |
+| Unit, actions with tests/gate4 | 730 passed, 25 skipped (live tests gated by `CT_ACTIONS_SCRATCH=1`); with it set, 685 actions tests passed | measured |
+| Unit, ct_hooks | 522 passed | measured |
+| Lint and types | ruff and mypy clean (140 files) | measured |
+| Guard bypass routes (17 probed live) | all refused 403 with a fixed message; nothing changed | measured |
+| Coverage of `ct_actions` (G5.10) | not measured as a figure; G5.10 was checked as a config check only | not measured |
+
+Gate 5 checks, all run on learner1.localhost:
+
+- **G5.1** hold, release and the undo round trip on one invoice: `on_hold` and `hold_comment`
+  change as expected; no release date is set. Measured.
+- **G5.2** forced timeout after the first attempt reached ERPNext: a lookup confirmed the lost
+  create; one PO and one email exist. The email was counted by the db-level lookup
+  `ct_hooks.api.find_communication`, because the service user cannot list Email communications.
+  Measured.
+- **G5.3** audit rows and hash chain verify; UPDATE, DELETE and TRUNCATE on the audit tables are
+  refused. Measured.
+- **G5.4** a cross-role attempt is refused twice: by the service, then by the ERPNext guard (403).
+  Measured.
+- **G5.5** segregation of duties and value limits: pass. Measured.
+- **G5.6** stale `modified` timestamp: the action ends FAILED STALE, with nothing written.
+  Measured.
+- **G5.7** undos: raise PO to delete draft, approve PO to cancel, hold PO to resume, supplier
+  query to close. Each is its own action with its own audit row. Measured.
+- **G5.8** anchor written; Object Lock unsupported and recorded (deviation 9). Measured.
+- **G5.9** boundaries: part of the 22 passed; not reported separately. Measured as part of the gate.
+
+**Open follow-ups.**
+
+- The webhook mapping of supplier and material ontology keys to ERPNext names for
+  RaisePurchaseOrder and OpenSupplierQuery is deferred. It fails closed. TODO in `api.py`.
+- The action service runs on the host (`make actions-api`, `make actions-worker`). There is no
+  compose service yet, and `mock-actions` is still the compose target of `ACTIONS_URL`.
+- The API and worker should run without `PG_PASSWORD` (superuser) in their environment. Only
+  seeding needs it.
+- Object Lock is unsupported (deviation 9). Revisit if production uses real S3.
+- `raise_po` checks the limit on net value; `approve_po` checks it on grand total. Align them.
+- The bridge check A13 (held-back rows after actions) was not run.
+- learner1 has no fiscal year that covers today (19 Dec 2026). Test documents are dated in an
+  existing fiscal year.
+- `make gate5` runs the gate. `CT_GATE5_RESET=1 make gate5` restores learner1 from golden first
+  (about 5 minutes extra).
+- ERPNext guard coverage of every `db_set` write in ERPNext was not audited. Only the Purchase
+  Invoice hold methods were.
+
+**Consequences.** Phase 5 is the only phase that writes to ERPNext. Recommended actions from
+Phase 4 (ADR-19 L21) are now executed through `actions/`. The ontology statuses that Phase 5 makes
+true are updated in `docs/ONTOLOGY_REQUIREMENTS.md`.
