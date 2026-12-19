@@ -1,0 +1,13 @@
+{
+  "roles": ["AP_CLERK", "AP_MANAGER", "BUYER", "APPROVER"],
+  "second_approval_over_eur": 10000,
+  "users": [
+    {"user_code": "ana.clerk", "roles": ["AP_CLERK"], "limit_eur": 5000, "enabled": true},
+    {"user_code": "mia.manager", "roles": ["AP_MANAGER"], "limit_eur": 25000, "enabled": true},
+    {"user_code": "mo.manager2", "roles": ["AP_MANAGER"], "limit_eur": 25000, "enabled": true},
+    {"user_code": "ben.buyer", "roles": ["BUYER"], "limit_eur": 20000, "enabled": true},
+    {"user_code": "alex.approver", "roles": ["APPROVER"], "limit_eur": 50000, "enabled": true},
+    {"user_code": "sam.approver", "roles": ["APPROVER"], "limit_eur": 1000, "enabled": true},
+    {"user_code": "nora.norole", "roles": [], "limit_eur": 0, "enabled": true}
+  ]
+}
