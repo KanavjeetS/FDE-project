@@ -843,3 +843,14 @@ suite (`tests/gate4`): 70 passed.
 ### ADR-19 addendum: inbox volume (G4.10, measured 19 Dec 2026)
 
 The end-of-data report (`data/work/logic/report-end.json`) shows 5 analysts and **13,541 open PO groups per analyst against the target of 200**, so the inbox is over target. The top contributors by volume are R7 (205,458 fires, no approved requisition), R8 (95,703, paid after the due date), R5 (13,044, of which 13,041 are SPLIT) and DQ1 (19,655). These come from real, unplanted BPI data. Per L32 the volume is recorded and the rule semantics are not tuned to shrink it. A later change to routing or priority cut-offs (not to what a rule fires on) is the lever, and is a Phase 5 or owner decision.
+
+### ADR-19 addendum: Opus review findings (19 Dec 2026, no blocker; follow-ups, not tuned in Phase 4)
+
+Verdict WARNING. Rule tables, thresholds, exception writer, determinism, untrusted-data rule and lead-time leakage were reviewed clean. Open items, in order:
+
+1. **Performance (HIGH, likely cause of the 11 to 15 minute tick):** `exceptions.py` writes one `INSERT … ON CONFLICT` per fired exception and `priority.py` one `UPDATE` per moved row, about 700,000 single-statement round trips for 345,296 exceptions. Fix: COPY into a temp table plus one set-based upsert guarded by `IS DISTINCT FROM`, one set-based priority update, per-stage timings in `ops.logic_run` counts. Not done: the Phase 4 gate does not depend on it.
+2. R3 pair search materializes its `inv` CTE so `invoice_supplier_posted_idx` is unused (`r3_dup_pairs.sql`); run `EXPLAIN ANALYZE` first. The fingerprint is computed twice per tick (`run.py`, `features.py`). The DQ1 duplicate-ID check is quadratic in sim invoices (harmless at 870 items).
+3. `canonical()` rounds every Decimal to 2 places, so the R3 trigram feature is stored as 0.83 instead of 4 places (§6.3). R3 evidence omits both invoice numbers (§3.4); possibly right under the untrusted-data rule, to be confirmed. R3 partner tie-break loses microseconds.
+4. Closed rows (RESOLVED, DISMISSED) keep the priority of their last active tick, so an export depends on tick order. Gate 4 passes because runs a, b and ref share one history.
+
+Security review (same day): the live ct_logic grants match G4.7. Gaps outside the code, for the owner: `.claude/settings.json` denies only the Read tool on the answer key, not shell access to it; the open-foundry fork has no gitleaks or `answer_key*` ignore; seed patterns in `.gitleaks.toml` match only `NAME=value`; ct_logic owns `ops.inbox_po` and can write supplier lineage columns (`_ont_hash`, `_load_id`, `_loaded_at`) in addition to `risk_score`. The trainer repo now ignores `answer_key*.json` and `runs/`.
