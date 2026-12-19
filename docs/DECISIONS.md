@@ -18,7 +18,9 @@ gets an entry below. An accepted ADR is changed only by a new ADR that supersede
 | ADR-14 | Phase 1 review fixes: versions, audited permission writes, REST paging, safe reads, redaction | Accepted; item A closed by ADR-15, B and C need the owner | 8 Dec 2026 |
 | ADR-15 | The application logs in as `ct_app`, not as the superuser owner | Accepted; item 1 amended by ADR-16 | 8 Dec 2026 |
 | ADR-16 | Phase 2: open-foundry patches, pack, bridge and the Gate 2 wording | Accepted; known limits and open questions listed | 13 Dec 2026 |
+| ADR-17 | Phase 3: build decisions | Accepted (Gate 3 passed 19 Dec 2026) | 13 Dec 2026 |
 | ADR-18 | D13 fallback applied: the ERPNext sample is 500 purchase orders, not 1,500 | Accepted | 18 Dec 2026 |
+| ADR-19 | Logic layer: rules L1–L33, measured Gate 4 results, lead-time ship decision | Accepted; follow-ups listed in the entry | 19 Dec 2026 |
 
 Build order (not an ADR, recorded for traceability): P2P first. Phases 0–7, then Phase 8
 (knowledge layer), then Phase 9. Decided 2 Dec 2026.
@@ -652,7 +654,7 @@ can hold newer action values until Phase 5. A pack schema change needs the versi
 
 ## ADR-17 — Phase 3: build decisions
 
-**Status:** In progress (Phase 3 is not yet gated). Owner answers are dated 13 Dec 2026.
+**Status:** Accepted (Gate 3 passed 19 Dec 2026, 50 of 50). Owner answers are dated 13 Dec 2026.
 
 1. **Three-way match tolerance is ±1** (owner, resolves the ADR-16 question). DESIGN.md §6 said
    2% or €50; ONTOLOGY_P2P says ±1 for rounding, and the owner chose the latter.
@@ -715,3 +717,129 @@ section 10). This ADR records that it was applied, on 18 Dec 2026.
 **Consequences.** G3.10 is checked at 500 orders, not 1,500. A 1,500-order load needs roughly half
 a day of machine time.
 
+## ADR-19 — Logic layer: rules L1–L33, measured Gate 4 results, lead-time ship decision
+
+**Status:** Accepted, 19 Dec 2026, for the Phase 4 build (task 4.23). Follow-ups are in item 9.
+The plan is `docs/phases/PHASE_4_PLAN.md`. Its section 2 holds the full reasoning; the reasons
+below are short. Numbering: the plan calls this "ADR-18", but ADR-18 is the Phase 3 sample-size
+entry, so this is ADR-19. The plan text is not edited here.
+
+Basis labels: **measured** = a value from the full dev data run (251,734 items) or a test run;
+**computed** = arithmetic on measured values; **inferred** = a reading that was not checked per case.
+
+1. **Decisions L1–L33** (plan section 2, one line each):
+
+| # | Decision | Reason |
+| --- | --- | --- |
+| L1 | Tolerance T = €1.00 absolute, from `packs/p2p/settings.json` (env `CT_MATCH_TOLERANCE_EUR` overrides). Fires iff abs(gap) > T; integer cents in the engine | Owner decision O1; ontology document ±1; cents make the boundary exact |
+| L2 | Rule semantics are PHASE_3_SPEC_PROJECTION §4.1, plus the clock rules of §3.1 | The answer key is built from §4.1; same result on all 50 public cases (§8.4) |
+| L3 | An event is visible iff `occurred_at <= as_of`; a document iff its own time is `<= as_of`. Cancelled invoices are ignored at every clock | §4.1 ignores cancelled invoices everywhere; min-based facts then need only `<= as_of` |
+| L4 | Every timestamp comparison is strict; equal timestamps never fire a compliance rule (they are DQ1 TIED) | One rule everywhere; the planter makes ties only in P-DQ-3 |
+| L5 | Later documents: R2 counts "no visible GR" as after the clearing; R1 (BPI) needs a visible invoice and GR; R4, R5, R7 need the PO-create time visible; R6 counts a not-yet-visible GR or invoice as later | Matches the planter's `knowable_at`; without the R1 rule, invoice-before-receipt items fire early |
+| L6 | R1 receipt side = Σ GR value when every visible GR has one, else the item's net value. Sim: an invoice with no visible GR fires `MISSING_GOODS` | Ontology rule 3; reproduces the loader's 67 HOLD orders (G4.5) |
+| L7 | R3 number match: equal after trim and lower-case; or equal digit strings after removing non-digits and leading zeros; or similarity >= 0.8 | P-R3-3 needs leading zeros stripped; CR1 aligns the trainer's `rules.py` |
+| L8 | R3 pairs on the same `supplier_id`, and on the same non-NULL `legal_entity_id` across suppliers when `resolve_entities` is true (default). Gate 4 runs both | DESIGN §10: P-X-1 is planted to be missed until suppliers resolve through their LEI |
+| L9 | Object stays `ont.exception`; evidence, priority, clock history and action go to `ops.exception_detail`; transitions to append-only `ops.exception_event`. Key `exc.<rule>.<subject>`; the 83 loader DQ1 rows are adopted | No pack change (ADR-6); one open exception per rule per object (DESIGN §4) |
+| L10 | Lifecycle: first fire → OPEN; still firing keeps status and updates values; no longer firing → RESOLVED by the engine; firing again → OPEN, counted as reopened. DISMISSED and user-RESOLVED are never changed by the engine | DESIGN §6 open and close as the clock moves; human labels must survive |
+| L11 | Subject: R1, R2, R4, R6, R7 and DQ1 on events → `po_item`; R3, R8 and DQ1 on reused IDs → `invoice` (the later one); R5 → `purchase_order` (the later one) | The object a person acts on; matches the planter's targets |
+| L12 | Packages: `zen-engine` 2.1.x and `lightgbm` 4.x in `ct_logic`; `pm4py` 2.7.x in `ct_conformance` only. No dataset downloaded | CLAUDE.md pins Zen and pm4py; DESIGN names LightGBM |
+| L13 | Zen evaluates one JSON per rule (first hit, unary cells, precomputed inputs). `ct_logic.reference` is a Python twin; CI runs fixtures through both; Gate 4 compares full exports | DESIGN §6 (one JSON per call); the twin catches drift and is the fallback for L12 |
+| L14 | `logic/rules/manifest.json` gives each rule a version and file SHA-256; `rule_version = "<RULE>-<version>+<sha256[:8]>"`; a test fails when a file changes without a manifest update | Any flag can be replayed and explained; no unversioned edit |
+| L15 | Thresholds in `settings.json` (shared with the planter); severity in the Zen tables; priority, risk and model settings in `logic/config/logic.json`; activity names in `logic/config/activities.json` | Each number in one place; decision tables stay the editable rule surface (DESIGN §8) |
+| L16 | Severity bands (full table in plan §2): R1 gap and R6 impact HIGH >= €1,000, MEDIUM >= €100; R2 HIGH >= €10,000, MEDIUM >= €1,000; R4 and R8 HIGH >= 30 days, MEDIUM >= 7; R5 by excess; R7 by status; DQ1 LOW | DESIGN §6 severity drivers; round numbers a reviewer can check |
+| L17 | Priority = value at risk × severity weight (HIGH 3, MEDIUM 2, LOW 1) × rule weight (DQ1 0.1) × 0.5^(age in days / 30); age runs from the evidence time to `least(as_of, data end)`. Inbox sums per PO | DESIGN §6 formula; the data end keeps the `end` clock from decaying every score to 0 |
+| L18 | One `ops.clock` row (FROZEN or STEPPING; `end` = 9999-12-31). Each run fully recomputes features at its `as_of`, with no incremental state | Determinism (G4.3); the clock can be frozen, advanced or rewound |
+| L19 | `feat.item_facts` caches clock-independent first times; rebuilt when a content fingerprint of the `ont` tables changes | First times are minima; planting changes content but not `_load_id` |
+| L20 | Each snapshot carries `feature_classes` (from `ont.property`) and `relies_on_synthetic`; `feat.property` catalogs every new column (class `derived`) | "Provenance on every field"; the Phase 7 assistant must label synthetic facts |
+| L21 | Recommended action stored, never executed: R1 and R3 → HoldInvoice; R2, R4, R6 → OpenSupplierQuery; R5 → ApprovePurchaseOrder; R7, R8, DQ1 → none | Ontology rule 3 maps R1 to HoldInvoice; Phase 5 executes through `actions/` (ADR-7) |
+| L22 | R5 split: two APPROVED POs with the same supplier and creator, order dates within 7 days, each within its own approver's limit, sum above the greater limit. One exception on the later PO; over-limit wins on the same PO | §4.1 says "the approver's limit" (singular); `greatest` avoids flagging a split one approver could sign whole |
+| L23 | R7 on the sim log: the requisitions linked to the PO; OK iff one is APPROVED and created at or before c; else REJECTED, AFTER_PO or NOT_APPROVED; none visible → NONE | §4.1's "existing counts as approved" is stated for BPI only; ontology rule 1 asks for an approved requisition |
+| L24 | `po_item.material_id` NULL is not a service item | §4.1 excludes only `Service`; unknown is not evidence of a service |
+| L25 | Declare checks D1–D7 write `feat.conformance_violation` for the PO page; they are not exceptions | R2 and R4 already raise the flags; a second exception would double the inbox |
+| L26 | Supplier risk: 13 weighted factors summing to 100; rates smoothed with prior strength k = 100; score 0–100 (2 dp); bands GREEN < 30, AMBER < 60, RED; snapshot per `as_of` | DESIGN §6; k = 100 stops a one-order supplier from topping the scorecard (§8.3 test) |
+| L27 | Lead time: train on items created 2018-01-01 to 2018-07-01; embargo = ceil(train P90) days; test from max(2018-09-01, 2018-07-01 + embargo); LightGBM quantile, single thread, fixed seed. Ships only if pinball loss beats the supplier-median baseline at P50 and P90 | DESIGN §6 validation protocol; deterministic; no model ships without a gain |
+| L28 | pm4py lab in `ct_conformance.lab` only: token replay of top variants against four reference nets; alignments with a 10 s limit; report to `data/work/conformance/`; in no gate | AGPL kept out of the logic path (ADR-5); labs are teaching material |
+| L29 | New role `ct_logic` (NOLOGIN; `ct_app` gets it `WITH INHERIT FALSE, SET TRUE`): SELECT on `ont`; INSERT/UPDATE on `ont.exception`; UPDATE of the four supplier columns; full rights on its `feat` tables; no DELETE on `ont`; nothing on `trainer` | ADR-11 and ADR-15 pattern; the planted answer stays invisible to the engine |
+| L30 | Migration `0011_logic.sql` (0008–0010 belong to Phase 3) | Ordered apply by `make db-migrate` |
+| L31 | Gate 4 scoring: the learner exports `data/work/logic/exceptions-<as_of>.jsonl`; the trainer repo's scorer reads it with the key and prints counts only; matching by the items and POs each case touches | The key never enters this repo; `ct_logic` never reads `trainer` |
+| L32 | No rule change to meet the inbox target (< 200 open PO groups per analyst; 5 analysts in `logic.json`). Volume is reported; only priority weights and the inbox filter may be tuned | §4.1 is binding; volume is a presentation problem (DESIGN §6) |
+| L33 | Nothing costs money: no AWS, no paid service, all work local | Lead constraint; D14 of Phase 3 |
+
+2. **Measured numbers** (full dev data, 251,734 items; first full run unless stated).
+
+| Measure | Result | Basis |
+| --- | --- | --- |
+| Full end-of-data tick (all rules, risk, declare, export) | 642 s, 677 s, 751 s; first run 891 s (14 m 51 s) | measured. Plan budget under 10 min; stop rule over 20 min |
+| Likely cost | the per-candidate Python decide loop, over about 330,000 candidates | inferred; not profiled. Decision: accept for now, optimize only if needed |
+| Lead-time training | 34 s (budget 5 min) | measured |
+| Other §10 budgets (`item_facts` rebuild, R3 pairs, Python RSS, pm4py per flow) | not recorded in this ADR | to be added from the run record |
+
+3. **Fires per rule** (first full run). Per 1,000 items is computed from the counts (count / 251.734).
+
+| Rule | Fires | Per 1,000 items | Note |
+| --- | --- | --- | --- |
+| R1 | 7,052 | 28.0 | |
+| R2 | 988 | 3.9 | |
+| R3 | 7 | 0.03 | |
+| R4 | 3,384 | 13.4 | |
+| R5 | 13,044 | 51.8 | 13,041 of them SPLIT |
+| R6 | 4 | 0.02 | |
+| R7 | 205,458 | 816 | unplanted real-data volume |
+| R8 | 95,703 | 380 | unplanted real-data volume |
+| DQ1 | 19,655 | 78.1 | 19,572 opened; 83 adopted from the loader |
+
+Declare checks (feature only, not exceptions): D2 = 659, D7 = 246, D6 = 2, all others 0. Supplier
+risk: 2,025 suppliers scored. All measured. These volumes are real (unplanted) BPI data effects; they
+are reported, not tuned (L32).
+
+4. **Determinism (G4.3).** Runs a and b and the independent reference engine export byte-identical
+   files (same SHA-256, prefix `5eac4355`; the full digest is to be copied from the run output). The repeat run
+   opened, updated, resolved and reopened 0 exceptions in every rule. Measured.
+
+5. **Zen versus twin, recall and false positives.** Zen and the Python twin give identical exports
+   (item 4). Planted recall, trainer scorer, counts only, measured:
+   - Entity resolution on: 30 of 30 planted cases hit (R1–R8, DQ and X all 3 of 3).
+   - Entity resolution off: 29 of 30. The one miss is P-X-1, the expected entity-resolution miss.
+   - Controls: 1 false positive of 20, C-R5-1. It is listed in the trainer's `MISS_LOG.md` with its
+     cause. The cause, unplanted real-data R5 SPLIT volume, is **inferred** from the reason mix; it
+     was not confirmed per case, because only the scorer may read the answer key.
+
+6. **Inbox volume (G4.10).** Open PO groups per analyst at the end are **not recorded in this ADR**.
+   Read them from `data/work/logic/report-<as_of>.json` and add them here. The target is under 200
+   per analyst (L32). No semantic tuning is applied either way.
+
+7. **Lead-time ship decision (L27).** Shipped = true. Measured pinball loss: P50 3.0480 against a
+   supplier-median baseline of 3.1192; P90 2.1315 against 2.2804. Both beat the baseline, so the
+   model ships. The gains are computed at about 2.3 % (P50) and 6.5 % (P90). 6,603 predictions were
+   written. Under G4.11, predictions are written only when shipped.
+
+8. **Risk factor weights** (`logic/config/logic.json`, risk version 1; sum 100; measured from the file):
+   lead_ratio 10, late_share 15, mismatch 12, duplicate 12, debit_memo 6, price_change 7,
+   cancellation 6, payment_block 6, after_the_fact 6, lei_status 6, parent_foreign 5, repex 5,
+   chain 4. Prior strength 100 (lead prior 10). Bands: AMBER from 30, RED from 60.
+
+   Found live: 4,159 items have no material type. R2 crashed on them. The fix is L24 (a NULL type is
+   not a service), which follows the spec's coalesce.
+
+9. **Open follow-ups.**
+   - The full tick is over the 10-minute budget (642 to 751 s, and 891 s on the first run). It is
+     under the 20-minute stop rule. The likely cost is the decide loop; not profiled. Optimize only if
+     needed.
+   - R7 (205,458) and R8 (95,703) fires are large. They come from unplanted BPI data effects and are
+     reported, not tuned (L32).
+   - Per-case root cause of C-R5-1 is not confirmed (item 5). It needs a check inside the scorer.
+   - Plan section 9.1 says MAE for the lead-time report. Section 3.13 and the code use pinball loss,
+     and pinball is the one that counts (item 7). The plan text should be corrected.
+   - The `gate4` make target needs a check of the `tests/smoke/logic` fixture path.
+   - Open PO groups per analyst (item 6) must be recorded.
+   - Other §10 budget figures (item 2) must be recorded.
+
+**Consequences.** Phase 4 writes only to `ont.exception`, the four supplier columns, `feat` and `ops`.
+It has no HTTP client, so no write reaches ERPNext. Recommended actions are stored and executed in
+Phase 5 through `actions/` (ADR-7). Unit tests: 1,906 passed, coverage 85.09 % (floor 85). Gate 4
+suite (`tests/gate4`): 70 passed.
+
+
+### ADR-19 addendum: inbox volume (G4.10, measured 19 Dec 2026)
+
+The end-of-data report (`data/work/logic/report-end.json`) shows 5 analysts and **13,541 open PO groups per analyst against the target of 200**, so the inbox is over target. The top contributors by volume are R7 (205,458 fires, no approved requisition), R8 (95,703, paid after the due date), R5 (13,044, of which 13,041 are SPLIT) and DQ1 (19,655). These come from real, unplanted BPI data. Per L32 the volume is recorded and the rule semantics are not tuned to shrink it. A later change to routing or priority cut-offs (not to what a rule fires on) is the lever, and is a Phase 5 or owner decision.

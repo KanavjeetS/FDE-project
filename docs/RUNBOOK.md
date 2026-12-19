@@ -418,3 +418,110 @@ Known follow-ups:
 - `packs/p2p/provenance.yaml` now lists `process_event.price_before_eur` and
   `process_event.price_after_eur`, which `packs/p2p/schema/process-event.odl` does not declare.
 - The 1,500-PO load needs roughly half a day of machine time.
+
+## Phase 4: logic (task 4.23)
+
+Measured values and procedure for Phase 4, on the full dev data (251,734 items). Every figure is
+measured unless marked "computed" (arithmetic on measured values) or "inferred". The decisions and
+their reasons are in ADR-19 in `DECISIONS.md`.
+
+### Commands
+
+Run from the repo root. The Make targets are in the `Makefile` (logic section).
+
+| Step | Command | Note |
+| --- | --- | --- |
+| One run at the clock | `make logic` | exports to `data/work/logic/` |
+| Clock | `make logic-clock CMD="show"` (or `"set end"`, `"advance 7d"`, `"freeze"`, `"step 7d"`) | `ops.clock` |
+| Replay over time | `make logic-replay FROM=2018-02-15T00:00:00Z TO=end STEP=30d` | |
+| Report | `make logic-report` | `data/work/logic/report-<as_of>.json` (fires per 1,000 items, inbox per analyst) |
+| Lead-time model | `make leadtime` | ships only if it beats the baseline; output in `data/work/models/` |
+| Gate 4 | `make gate4` | needs the Gate 3 planting on the dev database. Then score by hand in the trainer repo (`score.py` on `gate4-a.jsonl` and `gate4-noer.jsonl`) |
+
+`make gate4` runs four exports: `gate4-noer.jsonl` (entity resolution off), `gate4-a.jsonl`,
+`gate4-b.jsonl` and `gate4-ref.jsonl` (reference engine), then `pytest -q tests/gate4`.
+
+### Full end-of-data tick
+
+| Run | Time | Basis |
+| --- | --- | --- |
+| First run | 891 s (14 m 51 s) | measured |
+| Later runs | 751 s, 677 s, 642 s | measured |
+
+Budget: under 10 minutes. Stop rule: over 20 minutes. The tick is over budget and under the stop rule.
+The likely cost is the per-candidate Python decide loop over about 330,000 candidates (inferred; not
+profiled). Decision: accept for now, and optimize only if needed (ADR-19).
+
+Not recorded in this section: the `item_facts` rebuild time, the R3 pairs time and the Python RSS
+(plan section 10 budgets). They must be added from the run record before the phase is closed.
+
+### Results on the full data
+
+Fires per rule (first full run; per 1,000 items is computed from the counts):
+
+| Rule | Fires | Per 1,000 items (computed) |
+| --- | --- | --- |
+| R1 | 7,052 | 28.0 |
+| R2 | 988 | 3.9 |
+| R3 | 7 | 0.03 |
+| R4 | 3,384 | 13.4 |
+| R5 | 13,044 (13,041 SPLIT) | 51.8 |
+| R6 | 4 | 0.02 |
+| R7 | 205,458 | 816 |
+| R8 | 95,703 | 380 |
+| DQ1 | 19,655 (19,572 opened; 83 adopted from the loader) | 78.1 |
+
+- Declare checks (feature only): D2 = 659, D7 = 246, D6 = 2, others 0.
+- Supplier risk: 2,025 suppliers scored.
+- R7 and R8 volumes are driven by unplanted BPI data. They are reported, not tuned (ADR-19 L32).
+- Determinism: two runs and the reference-engine run export byte-identical files. The repeat run
+  opened, updated, resolved and reopened 0 exceptions in every rule.
+
+### Tests
+
+- `tests/gate4`: 70 passed.
+- Unit tests: 1,906 passed, coverage 85.09 % (floor 85).
+
+### Planted recall and false positives
+
+Counts from the trainer scorer only; the key is not in this repo.
+
+- Entity resolution on: 30 of 30 planted cases hit (R1–R8, DQ and X all 3 of 3).
+- Entity resolution off: 29 of 30. The one miss is P-X-1, the expected entity-resolution miss.
+- Controls: 1 false positive of 20 (C-R5-1). It is listed in the trainer's `MISS_LOG.md`. Its cause
+  (unplanted real-data R5 SPLIT volume) is inferred from the reason mix, not confirmed per case.
+
+### Lead-time model
+
+Measured: shipped = true. Pinball loss at P50 is 3.0480 against a baseline of 3.1192; at P90 it is
+2.1315 against 2.2804 (both beat the baseline). 6,603 predictions were written. Training took 34 s
+(budget 5 min).
+
+### Inbox volume
+
+Open PO groups per analyst at the end are not recorded in this section. Read them from
+`data/work/logic/report-<as_of>.json`. The target is under 200 per analyst (G4.10).
+
+### Found live
+
+- 4,159 items have no material type. R2 crashed on them. The fix is that a NULL item type is not a
+  service (ADR-19 L24), as the spec's coalesce requires.
+
+### Phase 4 close-out
+
+Verified (measured): Gate 4 suite 70 passed; unit tests 1,906 passed at 85.09 % coverage; planted
+recall 30 of 30 with entity resolution on; the determinism runs match.
+
+Deliberately different from the plan:
+
+- The ADR is numbered ADR-19, not ADR-18 as the plan says (ADR-18 is the Phase 3 sample-size entry).
+- The tolerance is €1.00 absolute (owner decision O1). The ontology document says ±1 (ADR-17 item 1).
+
+Known follow-ups (also in ADR-19 item 9):
+
+- The full tick is over the 10-minute budget.
+- The R7 (205,458) and R8 (95,703) volumes are large; they are unplanted-data driven.
+- The root cause of C-R5-1 is not confirmed per case.
+- Plan section 9.1 says MAE; section 3.13 and the code use pinball loss (pinball is used).
+- The `gate4` target needs a check of the `tests/smoke/logic` fixture path.
+- Open PO groups per analyst and the other §10 budget figures are to be recorded (see above).

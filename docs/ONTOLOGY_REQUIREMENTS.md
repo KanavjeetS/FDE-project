@@ -51,10 +51,10 @@ OpenSupplierQuery.
 
 | Document rule | Our rule | Status |
 |---|---|---|
-| 1. An order needs an approved requisition | R7 (new) | Enum in Phase 2; logic in Phase 4 |
-| 2. Three-way match, ±1 for rounding | R1 | **Open:** the kit says tolerance "2% or €50" (DESIGN.md §6); owner to choose |
-| 3. Missing goods or differing amounts put the invoice on HOLD | R1 result + HoldInvoice | Phase 4 |
-| 4. Pay before due_date | R8 (new) | Enum in Phase 2; logic in Phase 4 |
+| 1. An order needs an approved requisition | R7 (new) | Enum in Phase 2; logic done in Phase 4 (ADR-19 L23) |
+| 2. Three-way match, ±1 for rounding | R1 | **Decided:** the owner chose ±1 (ADR-17 item 1). Phase 4 uses €1.00 absolute from `packs/p2p/settings.json` (ADR-19 L1). The kit's "2% or €50" (DESIGN.md §6) is superseded |
+| 3. Missing goods or differing amounts put the invoice on HOLD | R1 result + HoldInvoice | Logic done in Phase 4 (R1 fires `MISSING_GOODS` or `GAP`). HoldInvoice is stored as the recommended action, not executed; execution is Phase 5 (ADR-19 L21) |
+| 4. Pay before due_date | R8 (new) | Enum in Phase 2; logic done in Phase 4 (ADR-19); planted cases 3 of 3 |
 
 ## 5. Exercises: answers the model must reproduce
 
@@ -86,4 +86,5 @@ output: 870 orders, 803 OK, 67 HOLD; PO3411 is OK and its supplier is Supplier14
 
 ## 7. Open items
 
-- Three-way match tolerance (rule 2).
+- ~~Three-way match tolerance (rule 2).~~ Closed: ±1, owner decision (ADR-17 item 1); implemented as
+  €1.00 absolute (ADR-19 L1).
