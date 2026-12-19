@@ -9,6 +9,7 @@ site holds no projected purchase order. Nothing is written to ERPNext.
 from __future__ import annotations
 
 import json
+from collections import Counter
 from decimal import Decimal
 from typing import Any
 
@@ -22,10 +23,11 @@ from gate3_support import (
     bench_value,
     one,
     projection_running,
+    rows,
     sample_lines,
 )
 
-from ct_loader.project import CONTAINER_INPUT
+from ct_loader.project import CONTAINER_INPUT, KINDS
 
 CENT = Decimal("0.01")
 
@@ -116,22 +118,34 @@ def test_g3_10_external_id_has_one_row_per_projected_document(
     erp: dict[str, Any], owner: Conn
 ) -> None:
     """G3.10 passes when: "`ont.external_id` has one row per projected document" (rows of system
-    erpnext equal the lines of data/work/erp-out/<load>/mapping.jsonl and the projected documents
-    that the ingest stage names: purchase orders, receipts and invoices)."""
+    erpnext equal the lines of data/work/erp-out/<load>/mapping.jsonl per doctype, for every doctype
+    the ingest stage maps: ct_loader.project KINDS, i.e. purchase orders, receipts, invoices and
+    payment entries)."""
     mappings = sorted(WORK.glob("erp-out/*/mapping.jsonl"), key=lambda p: p.stat().st_mtime)
     if not mappings:
         pytest.skip(
             "no mapping.jsonl under data/work/erp-out: the projection has not run to the end"
         )
-    kinds = {"Purchase Order", "Purchase Receipt", "Purchase Invoice"}
+    kinds = {doctype for doctype, _table in KINDS.values()}
     lines = [
         json.loads(x) for x in mappings[-1].read_text(encoding="utf-8").splitlines() if x.strip()
     ]
-    wanted = sum(1 for line in lines if line["doctype"] in kinds)
-    count = one(owner, "SELECT count(*) FROM ont.external_id WHERE system = 'erpnext'")
-    if count == 0:
+    wanted = Counter(line["doctype"] for line in lines if line["doctype"] in kinds)
+    counts = {
+        str(doctype): int(n)
+        for doctype, n in rows(
+            owner,
+            "SELECT external_type, count(*) FROM ont.external_id WHERE system = 'erpnext' "
+            "GROUP BY 1",
+        )
+    }
+    if sum(counts.values()) == 0:
         pytest.skip("the ingest stage has not run: ont.external_id has no erpnext rows")
-    assert count == wanted, f"external_id has {count} rows; the mapping names {wanted} documents"
+    assert counts == dict(wanted), (
+        f"external_id per doctype {dict(sorted(counts.items()))} "
+        f"({sum(counts.values())} rows) != mapping {dict(sorted(wanted.items()))} "
+        f"({sum(wanted.values())} documents)"
+    )
 
 
 def test_g3_11_rerun_would_create_nothing(erp: dict[str, Any]) -> None:

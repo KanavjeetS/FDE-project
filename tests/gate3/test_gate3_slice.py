@@ -75,7 +75,9 @@ def test_g3_9_reconciliation_clean(foundry_values: dict[str, str]) -> None:
 
 
 def test_g3_9_no_fixture_rows_left(foundry_values: dict[str, str]) -> None:
-    """G3.9 passes when: "0 fixture rows left" (no open-foundry row with srcSystem = 'fixture')."""
+    """G3.9 passes when: "0 fixture rows left" (no live open-foundry object row with srcSystem =
+    'fixture'). Live means `_deleted_at IS NULL`: the bulk route soft-deletes, so removed fixture rows
+    stay flagged deleted for audit; the `*_history` tables are version snapshots, not object rows."""
     checked = 0
     with _of_connect(foundry_values) as conn:
         tables = [
@@ -83,7 +85,8 @@ def test_g3_9_no_fixture_rows_left(foundry_values: dict[str, str]) -> None:
             for r in rows(
                 conn,
                 "SELECT table_name FROM information_schema.columns WHERE table_schema = 'public' "
-                "AND column_name IN ('src_system', '_src_system') ORDER BY 1",
+                "AND column_name IN ('src_system', '_src_system') "
+                "AND right(table_name, 8) <> '_history' ORDER BY 1",
             )
         ]
         for table in tables:
@@ -96,19 +99,22 @@ def test_g3_9_no_fixture_rows_left(foundry_values: dict[str, str]) -> None:
                 )
             )
             query = (
-                f'SELECT count(*) FROM public."{table}" WHERE _tenant_id = %s '  # noqa: S608
-                f'AND "{column}" = %s'
+                "SELECT count(*) FILTER (WHERE _deleted_at IS NULL), "  # noqa: S608
+                "count(*) FILTER (WHERE _deleted_at IS NOT NULL), count(*) "
+                f'FROM public."{table}" WHERE _tenant_id = %s AND "{column}" = %s'
             )
-            assert one(conn, query, (TENANT, "fixture")) == 0, f"fixture rows in {table}"
+            live_rows, flagged, total = rows(conn, query, (TENANT, "fixture"))[0]
+            assert int(live_rows) == 0, f"live fixture rows in {table}: {live_rows}"
+            assert int(flagged) == int(total), f"fixture rows in {table} not flagged deleted"
             checked += 1
     if checked == 0:
         pytest.skip("no open-foundry table exposes a source-system column")
 
 
 def test_g3_9_slice_is_the_sample(foundry_values: dict[str, str]) -> None:
-    """G3.9 passes when: open-foundry holds "exactly the slice (sample POs ...)": the sample POs
-    (SAMPLE_SIZE, 500 under D13 / ADR-18, data/work/sample.jsonl) are the purchase orders of the
-    slice, and every bridged purchase order and item in open-foundry is one of them."""
+    """G3.9 passes when: open-foundry holds "exactly the slice (sample POs ...)": the live sample
+    POs (SAMPLE_SIZE, 500 under D13 / ADR-18, data/work/sample.jsonl) are the live purchase orders,
+    and every live item is on one of them (soft-deleted rows, `_deleted_at` set, are not counted)."""
     sha = SAMPLE.with_name("sample.sha256")
     if not SAMPLE.is_file() or not sha.is_file():
         pytest.skip("data/work/sample.jsonl or its sha256 sidecar is missing: run make sample")
@@ -119,13 +125,30 @@ def test_g3_9_slice_is_the_sample(foundry_values: dict[str, str]) -> None:
         live = {
             str(r[0])
             for r in rows(
-                conn, "SELECT _id FROM public.purchase_order WHERE _tenant_id = %s", (TENANT,)
+                conn,
+                "SELECT _id FROM public.purchase_order WHERE _tenant_id = %s "
+                "AND _deleted_at IS NULL",
+                (TENANT,),
             )
         }
-        items = rows(
-            conn,
-            "SELECT count(*) FROM public.po_item AS i WHERE i._tenant_id = %s",
-            (TENANT,),
+        items = int(
+            one(
+                conn,
+                "SELECT count(*) FROM public.po_item AS i WHERE i._tenant_id = %s "
+                "AND i._deleted_at IS NULL",
+                (TENANT,),
+            )
         )
-    assert live == wanted, f"open-foundry holds {len(live)} POs; the slice has {len(wanted)}"
-    assert int(items[0][0]) > 0
+        on_slice = int(
+            one(
+                conn,
+                "SELECT count(*) FROM public.po_item AS i WHERE i._tenant_id = %s "
+                "AND i._deleted_at IS NULL AND EXISTS (SELECT 1 FROM public.has_item AS h "
+                "WHERE h._tenant_id = i._tenant_id AND h._deleted_at IS NULL "
+                "AND h._from_id = i._id AND h._to_id = ANY(%s))",
+                (TENANT, sorted(wanted)),
+            )
+        )
+    assert live == wanted, f"open-foundry holds {len(live)} live POs; the slice has {len(wanted)}"
+    assert items > 0
+    assert on_slice == items, f"{items - on_slice} live items are not on a slice purchase order"
