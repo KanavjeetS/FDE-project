@@ -80,6 +80,15 @@ def test_a_service_item_is_flagged(ctx: RunContext) -> None:
     assert cand.inputs["is_service"] is True
 
 
+def test_an_item_without_material_is_not_a_service(ctx: RunContext) -> None:
+    # item_facts.item_type is NULL when the PO item has no material (PLAN 3.3:
+    # is_service = coalesce(item_type = 'Service', false)); the row must not fail.
+    cand = SPEC.to_candidate(_row(item_type=None), ctx)
+    assert cand.inputs["is_service"] is False
+    decision = ReferenceEngine().decide("R2", cand.inputs)
+    assert (decision.severity, decision.reason) == ("MEDIUM", "PAID_BEFORE_GR")
+
+
 def test_value_is_the_query_value_in_cents(ctx: RunContext) -> None:
     # The query has already fallen back to the net value when no invoice is visible.
     cand = SPEC.to_candidate(_row(value_eur=Decimal("999.10")), ctx)

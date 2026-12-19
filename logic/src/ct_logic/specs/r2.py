@@ -45,7 +45,7 @@ class _R2:
             inputs={
                 "clear_visible": clear_visible,
                 "flow_type": as_text(row["flow_type"]),
-                "is_service": as_text(row["item_type"]) == "Service",
+                "is_service": opt_text(row["item_type"]) == "Service",
                 "clear_before_gr": clear_before_gr,
                 "value_cents": cents(value),
             },
