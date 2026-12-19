@@ -301,3 +301,120 @@ tokens. Run: `make foundry-reset CONFIRM=yes && make gate2`.
 Evidence, 13 Dec 2026 (local laptop, fork `v0.4.1-ct.2`): **56 of 56 passed** in 25 s on an empty
 tenant, including the load of 10,301 objects and 17,288 links within the 60 s limit, a second load
 that changed nothing, and a clean reconciliation.
+
+## Phase 3: data rebuild, projection and Gate 3 (task 3.24)
+
+Measured values and procedure for Phase 3. Laptop with 12 GB RAM, WSL (Ubuntu-24.04), Docker with its
+data on D:. A figure marked "projected" was not run end to end; every other figure was measured.
+
+### Full data rebuild
+
+Run in this order from the repo root:
+
+1. `make land stage sim build-ont synth plant sample` (the data pipeline). `synth` took 692 s on the
+   251,734-item BPI set.
+2. Fixture removal, then the bridge (see "Fixture removal" and "Bridge" below).
+3. `make project` (the projection into ERPNext).
+
+### ERPNext image without a full build
+
+A full `make build-erp` froze WSL on this 12 GB machine. Instead, layer the current `erpnext/ct_hooks`
+onto the existing `ct-erpnext:v16.61.0` image with this two-line Dockerfile:
+
+```dockerfile
+FROM ct-erpnext:v16.61.0
+COPY --chown=frappe:0 ct_hooks/ /home/frappe/frappe-bench/apps/ct_hooks/ct_hooks/
+```
+
+Build it as a layer on the existing image (`docker build -t ct-erpnext:v16.61.0 -f <that Dockerfile> erpnext/ct_hooks`), then run `make up-erp`. If a full build is ever needed, use
+few parallel jobs and watch memory.
+
+### Sample and projection
+
+- `python -m ct_loader.sample --size 500` gives 500 POs and 1,524 items. All 204 forced planted POs
+  are inside. This is the D13 fallback (ADR-18).
+- Measured, 500-PO sample: 4,216 documents (500 POs, 1,406 receipts, 1,308 invoices, 1,002 payments)
+  in 1,800 s, 2.34 docs/s, 0 errors. The first 500 documents ran at 1.66 docs/s.
+- Projected, 1,500 POs: about 0.3 new documents/s, about 5.7 s per Purchase Invoice on large
+  multi-line orders, 13,453 documents, about 12 h at that rate. This is under the 1 document/s stop rule.
+- Profile: the time goes to ERPNext validation, mapping and submit. No missing index was found.
+
+Projection rules found live:
+
+- In ERPNext v16, Purchase Invoice Item links to its PO row by `po_detail`; Purchase Receipt Item links
+  by `purchase_order_item`.
+- ERPNext's mapping drops a PO row that is already fully billed or received. BPI bills and receives the
+  same row more than once, so the projection rebuilds the row from the PO item (commit 047656e).
+
+### Site create, drop and snapshots
+
+| Step | Measured | Note |
+| --- | --- | --- |
+| Site create (`new_site.sh` with erpnext and ct_hooks) | several minutes | slow on this machine |
+| `bench drop-site` of a loaded site | about 4 min | MariaDB `DROP DATABASE` |
+| Masters stage | 854 masters in 36 s | |
+| Snapshot `clean-base` | under 10 s | |
+| Snapshot `golden` | under 3 min | |
+
+### Fixture removal
+
+`CONFIRM=yes make remove-fixture` needs the open-foundry `postgresql` compose service running, because
+the backup includes a pg_dump. The measured run removed 1,000 POs, 2,000 receipts, 2,000 invoices,
+1,200 payments, 3,300 items and 5,000 external ids. The backup goes to `data/work/backups/fixture-<time>/`
+with a `SHA256SUMS` file.
+
+Keep only the newest `fixture-*` directory for each real run. Older ones from failed attempts hold CSVs
+only.
+
+### Bridge
+
+Stop ERPNext first (RAM), then `make up-foundry`.
+
+| Run | Command | Measured |
+| --- | --- | --- |
+| First (needed once) | `make bridge BRIDGE_ARGS="--allow-mass-delete"` | 42 s; 10,301 objects soft-deleted (the fixture); reconcile clean |
+| Second | `make bridge` | 0 changes, 15 s (budget 60 s) |
+
+On the first run, one delete batch hit open-foundry's `CASCADE_LIMIT_EXCEEDED` at 10,000 links and was
+split in two. The bridge now splits such batches automatically.
+
+Soft-deleted rows stay in open-foundry's tables, flagged `_deleted_at`. Gate 3 counts live rows only.
+Exit codes are listed in the open-foundry section above.
+
+### reset-learner
+
+`make reset-learner SITE=learner1.localhost` creates the site and restores it from the latest golden
+snapshot, rotating keys. Measured: 329 s (limit 10 min).
+
+The golden snapshot has no `encryption_key` in `site_config` until an encrypted value is stored, so
+`fingerprint` reports `none` until then.
+
+### Gate 3
+
+`CT_GATE3_RESET=1 make gate3` gives 50 passed in about 4.6 min. Without `CT_GATE3_RESET` the reset test
+is skipped.
+
+### Cautions
+
+- Never copy a site's `*site_config_backup.json` into `data/work/backups`. It holds the DB password, and
+  G3.13 fails on it.
+- Disk: D: had 29 GB free before the 500 load. Stop when free space falls below 15 GB.
+
+### Phase 3 close-out
+
+Verified:
+
+- Gate 3: `CT_GATE3_RESET=1 make gate3`, 50 passed.
+- Measured: second bridge run with 0 changes (15 s); reset-learner in 329 s; 500-PO sample load with
+  0 errors.
+
+Deliberately different from the plan:
+
+- The sample is 500 POs (ADR-18, D13 fallback). The 1,500-PO figures in this section are projections,
+  not runs.
+
+Known follow-ups:
+
+- `packs/p2p/provenance.yaml` now lists `process_event.price_before_eur` and
+  `process_event.price_after_eur`, which `packs/p2p/schema/process-event.odl` does not declare.
+- The 1,500-PO load needs roughly half a day of machine time.
