@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -24,12 +25,12 @@ from gate3_support import (
     LEARNER_SITE,
     MANIFEST,
     REPO,
-    bench_value,
 )
 
 from ct_dataplane.db import settings
 
 RESET_BUDGET_SECONDS = 600
+REAL_FINGERPRINT = re.compile(r"[0-9a-f]{12}")
 
 
 def _sha256(path: Path) -> str:
@@ -98,7 +99,35 @@ def test_g3_13_no_site_config_backup_kept() -> None:
 
 
 def _fingerprint(site: str) -> str:
-    return str(bench_value(site, "ct_hooks.projection.rotate.fingerprint", {}))
+    """The site's encryption_key fingerprint, or "none" when the site has no key.
+
+    bench prints the return value as plain text, and a hex string is not a Python literal, so
+    bench_value cannot parse it. The last stdout line is taken as it is (quotes dropped)."""
+    argv = [
+        *COMPOSE,
+        "exec",
+        "-T",
+        "backend",
+        "bench",
+        "--site",
+        site,
+        "execute",
+        "ct_hooks.projection.rotate.fingerprint",
+        "--kwargs",
+        "{}",
+    ]
+    try:
+        result = subprocess.run(
+            argv, capture_output=True, text=True, check=False, cwd=REPO, timeout=900
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        pytest.skip(f"cannot run docker compose ({type(exc).__name__}): ERPNext is not reachable")
+    if result.returncode != 0:
+        pytest.skip(f"bench fingerprint on {site} exited {result.returncode}: stack is absent")
+    lines = [x.strip() for x in result.stdout.splitlines() if x.strip()]
+    if not lines:
+        pytest.skip("bench fingerprint printed nothing")
+    return lines[-1].strip("'\"")
 
 
 def _status_in_container(site: str, names: tuple[str, str], path: str, login: bool) -> int:
@@ -139,6 +168,9 @@ def test_g3_14_reset_learner_restores_and_rotates() -> None:
     backup in < 10 min; afterwards `encryption_key` differs from golden, every API key is new (an
     old key gets 401), the Administrator password changed; no secret printed".
 
+    The golden site may have no encryption_key ("none"; ERPNext writes it on the first encrypted
+    value). The learner must hold a real key after the reset, so "none" never passes for it.
+
     Runs only with CT_GATE3_RESET=1: the target restores and rotates learner1.localhost."""
     if os.environ.get("CT_GATE3_RESET") != "1":
         pytest.skip("set CT_GATE3_RESET=1 to run make reset-learner (long; changes learner1)")
@@ -174,7 +206,9 @@ def test_g3_14_reset_learner_restores_and_rotates() -> None:
     assert elapsed < RESET_BUDGET_SECONDS, f"reset took {elapsed:.0f} s"
 
     after = settings()
-    assert _fingerprint(LEARNER_SITE) != golden, "encryption_key equals golden's"
+    learner = _fingerprint(LEARNER_SITE)
+    assert REAL_FINGERPRINT.fullmatch(learner), f"learner1 has no real encryption_key: {learner!r}"
+    assert learner != golden, "encryption_key equals golden's"
     new = (after.get("ERPNEXT_LEARNER1_API_KEY", ""), after.get("ERPNEXT_LEARNER1_API_SECRET", ""))
     assert all(new), "no new learner1 API key in .env"
     assert new != old

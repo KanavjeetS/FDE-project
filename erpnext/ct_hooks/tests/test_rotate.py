@@ -31,6 +31,7 @@ from ct_hooks.projection.rotate import (  # noqa: E402
     FrappeGateway,
     RotateError,
     fingerprint,
+    fingerprint_of,
     new_encryption_key,
     run,
 )
@@ -263,10 +264,29 @@ def test_the_fingerprint_changes_when_the_key_is_rotated(site: FakeSite, out: Pa
     assert all(char in string.hexdigits for char in after)
 
 
-def test_fingerprint_refuses_a_site_without_an_encryption_key(site: FakeSite) -> None:
+def test_fingerprint_of_a_site_without_an_encryption_key_is_none(site: FakeSite) -> None:
     site.key = None
-    with pytest.raises(RotateError, match="encryption_key"):
-        fingerprint(gateway=site)
+    assert fingerprint(gateway=site) == "none"
+
+
+def test_none_can_never_be_a_real_fingerprint() -> None:
+    real = fingerprint_of(new_encryption_key())
+    assert len(real) == 12
+    assert all(char in string.hexdigits for char in real)
+    assert real != "none"
+
+
+def test_a_site_without_an_encryption_key_rotates_to_a_real_fingerprint(
+    site: FakeSite, out: Path
+) -> None:
+    # The golden site has no key until ERPNext first stores an encrypted value (G3.14).
+    site.key = None
+    assert fingerprint(gateway=site) == "none"
+    result = run(str(out), gateway=site)
+    after = fingerprint(gateway=site)
+    assert after != "none"
+    assert len(after) == 12
+    assert after == result["key_fingerprint"]
 
 
 def test_a_site_without_the_service_user_is_refused_before_anything_changes(

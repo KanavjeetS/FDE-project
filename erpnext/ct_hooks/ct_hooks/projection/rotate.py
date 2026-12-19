@@ -10,7 +10,8 @@ and for every User that had an api_key. The new values go to out_path (mode 0600
 else. The return value, the logs and the error messages hold counts, names and fingerprints only.
 
 fingerprint() returns the first 12 hex digits of sha256(encryption_key), so two sites can be shown
-to hold different keys without either key being shown.
+to hold different keys without either key being shown. A site with no encryption_key (ERPNext writes
+it only when the first encrypted value is stored, so a golden site may have none) returns "none".
 """
 
 from __future__ import annotations
@@ -119,12 +120,19 @@ def rotate(gateway: Gateway, out_path: str | Path) -> dict[str, Any]:
     }
 
 
+NO_KEY_FINGERPRINT: Final[str] = "none"
+
+
 def fingerprint(gateway: Gateway | None = None) -> str:
-    """Fingerprint of the current encryption_key; the live test calls it through bench."""
+    """Fingerprint of the current encryption_key, or "none" when the site has no key.
+
+    "none" is not 12 hex digits, so it never equals a real fingerprint. The live test calls it
+    through bench.
+    """
     active: Gateway = gateway if gateway is not None else FrappeGateway()
     key = active.current_key()
     if not key:
-        raise RotateError("the site has no encryption_key")
+        return NO_KEY_FINGERPRINT
     return fingerprint_of(key)
 
 
