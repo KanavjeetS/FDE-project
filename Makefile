@@ -353,6 +353,15 @@ bench: env py-install ## Knowledge-layer before/after benchmark: build/kl-bench/
 gate8: env py-install ## Gate 8 acceptance: tests/gate8 on the live stack (Phase 8)
 	set -a; . ./.env 2>/dev/null; set +a; uv run pytest -q --tb=short tests/gate8
 
+.PHONY: seed-on-hold
+APPLY ?=
+seed-on-hold: env py-install ## Seed five on-hold invoices on learner1 through the action path; dry run, APPLY=yes holds them (Phase 8)
+	set -a; . ./.env 2>/dev/null; set +a; uv run python scripts/seed_on_hold.py $(if $(filter yes,$(APPLY)),--apply,)
+
+.PHONY: reconcile-holds
+reconcile-holds: env py-install ## Backfill ont.invoice.on_hold from the action history; dry run, APPLY=yes writes; EXCLUDE=ERP_NAME leaves one (ADR-25)
+	set -a; . ./.env 2>/dev/null; set +a; uv run python -m ct_actions.reconcile_holds $(if $(filter yes,$(APPLY)),--apply,) $(foreach name,$(EXCLUDE),--exclude $(name))
+
 # ─── hardening and course pack (Phase 9; PHASE_9_PLAN task 9.9) ───────────────
 # No target here spends money on its own: tf-apply refuses without APPROVE_SPEND=yes, and every
 # AWS-touching script is a Track B step the owner approves (docs/phases/PHASE_9_PLAN.md section 5).

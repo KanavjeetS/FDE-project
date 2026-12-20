@@ -702,6 +702,15 @@ profile) is needed only for the MCP server and the cross-user tests that use rea
 Safety notes:
 
 - `kl-ingest` writes only `raw.*` and `kl.*`, never `ont`. It purges cache rows of a changed scope.
+- A location the ACL sidecar (`acl.jsonl`) does not name is dead-lettered ("no ACL for this
+  location in acl.jsonl") and purged from `kl` with its old ACL (fail closed). After
+  `make kl-corpus` regenerates the corpus, `seed_s3` uploads the new `s3/` objects but does not
+  delete the old ones, so the bucket keeps objects of the previous corpus: on 20 Dec 2026 that was
+  1,345 `s3` dead letters per run. They are expected and harmless now; before the fix, `kl` kept
+  those 1,345 locations under their old ACL, which the Gate 8 bench counted as a leak (1 of 91 in
+  B3, B4, B8: Q54, ct-ap-clerk, an old `s3/finance/DOC-002291.md` that `group:finance` could read,
+  whose id the new corpus gives to a legal-only contract). `tests/gate8/test_gate8_ingest.py`
+  checks that every `kl` location carries exactly its sidecar ACL.
 - The MCP server binds to localhost and refuses a request without a valid token (401, logged in
   `kl.query_log` as denied). Keep it on localhost.
 - `KL_RERANK` is off by default; set `KL_RERANK=1` only after downloading the reranker.
@@ -712,12 +721,72 @@ Safety notes:
 
 | Item | Result | Basis |
 | --- | --- | --- |
-| Ingest on the generated corpus | 6,002 locations to 5,890 chunks | measured |
+| Ingest on the generated corpus | 6,002 locations, 5,665 documents, 5,868 chunks (20 Dec 2026, after 1,345 stale-ACL locations were purged) | measured |
 | Rerun of ingest | 0 chunks embedded | measured |
 | XLSX table (`po_summary.xlsx`) | not ingested | measured gap |
 | Rerank | off | by configuration |
 | Benchmark B0 to B8 and latency budget | see evidence (`build/kl-bench/report.md` once `make bench` has run) | not recorded here |
 | Cross-user attempts, router SQL, audit log, coverage | see evidence (`make gate8`) | not recorded here |
+
+### Seeded on-hold data (dev only)
+
+The dev ontology had no invoice on hold, so the on-hold questions could not test anything. The
+owner approved seeding five holds on learner1 (20 Dec 2026). `make seed-on-hold` does it.
+
+- Dry run (default, changes nothing): `make seed-on-hold`
+- Hold them: `make seed-on-hold APPLY=yes`
+
+The script (`scripts/seed_on_hold.py`) picks up to five submitted, outstanding, not-held purchase
+invoices of learner1, each at most 10,000 EUR, one per supplier. It prefers suppliers that the
+question file names, then takes the rest in supplier-code order. The exclusions are the Gate 5
+target (`ACC-PINV-2026-00765`) and the Gate 6 target in `data/work/gate6/target.json`. Each hold is
+requested as `hold_invoice` for `mia.manager` (AP_MANAGER) with the reason
+"Dev seed: on-hold test data (owner-approved 20 Dec 2026)". The script runs the action service
+pre-check, then the request, then the outbox worker, with the same learner1 transport as Gate 5. It
+then checks ERPNext (`on_hold` = 1, the comment) and the `ont.action` row (EXECUTED) and its audit
+record. Nothing writes ERPNext or the `ont` tables directly.
+
+Re-running is idempotent: a supplier whose invoice a previous seed still holds is skipped. The
+chosen invoices and their action ids are written to `data/work/seed_on_hold.json`.
+
+Undo, through the action path only: for each recorded `action_id`, undo the hold. This is
+`POST /actions/undo` on the action service (`make actions-api`, bearer `ACTIONS_TOKEN`) with body
+`{"action_id": "<id>", "actor": "mia.manager"}`. The undo is a `release_invoice` that restores the
+saved comment, which the Gate 5 suite checks the same way. A release of a seeded invoice needs no
+second approver, since each is at most 10,000 EUR.
+
+Holds reach `ont` (ADR-25). A hold executed through the action service sets `ont.invoice.on_hold`
+and `hold_comment` (the action's reason) in the same transaction as the action state and audit; a
+release clears `on_hold` and keeps the comment, as ERPNext does. A lock or other transient database
+error rolls that settle back and the worker settles the row again on its next claim. Apply the
+grant with `make db-migrate` (0017). For holds made before that, or to bring `ont` into
+step with the action history, run the backfill:
+
+- Dry run (default, writes nothing, prints counts): `make reconcile-holds`
+- Write it: `make reconcile-holds APPLY=yes`
+- Leave one ERPNext invoice as it is: `make reconcile-holds APPLY=yes EXCLUDE=ACC-PINV-2026-00098`
+
+The backfill takes the latest EXECUTED `hold_invoice` or `release_invoice` per invoice, by the time
+its settlement was audited. It runs as the owner login and prints counts only. Check with
+`SELECT count(*) FILTER (WHERE on_hold) FROM ont.invoice;`. `kl.v_invoice` is scoped by the
+`ct.principals` setting, not by row security: as the owner it returns 0 rows, so query `ont.invoice`
+or set `ct.principals` to a role such as `role:analyst`.
+
+Measured on the dev database (20 Dec 2026): 0 held before, 5 after, with ACC-PINV-2026-00098
+excluded. Its latest executed action is a Gate 5 hold, but ERPNext reports it not held, so the
+owner decides. Live check of the write-back (same day): ACC-PINV-2026-00130 held and then undone
+through the action path; `ont.invoice` followed both (true with the reason as comment, then false
+with the comment kept), and the audit payload recorded `ont_invoice_hold` `updated` each time. A
+later dry run: 13 invoices with history, 11 in step, 0 to change, 2 where ERPNext disagrees
+(ACC-PINV-2026-00018 and -00098).
+
+Note: `make reconcile-holds` uses `ERPNEXT_URL` and `ERPNEXT_SERVICE_API_KEY`/`_SECRET` from `.env`.
+On this dev stack that pair is empty (the learner1 key is `ERPNEXT_LEARNER1_*`, reached through the
+backend container as Gate 5 does), so the target stops with "ERPNext credentials are required"
+until those are set.
+
+Known gap: a hold made directly in ERPNext by a person is not read back into `ont`. Follow-up: an
+ERPNext-to-`ont` hold refresh in the loader. Until then, run the backfill after such a change.
 
 ## Phase 9: proof, deployment, course pack (Gate 9)
 

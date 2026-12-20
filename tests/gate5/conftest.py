@@ -19,17 +19,24 @@ from ct_actions.db import connect_owner
 from ct_actions.seed import seed_authority
 from gate5.gate5_support import (
     AUTHORITY,
+    OVER_TEN_K,
     RUN,
     SITE,
+    Cleanup,
     Live,
     container_id,
     credentials_of,
+    drain,
     erp_client,
     erp_http,
     org_of,
     read_doc,
+    release_held,
+    request,
     rows,
+    run_tag,
     settings_for,
+    state_of,
 )
 
 # Invoices of learner1 that the suite may hold: submitted, unpaid, not returns, not on hold.
@@ -41,6 +48,8 @@ CANDIDATE_FILTERS: list[Any] = [
 ]
 CANDIDATE_FIELDS: list[str] = ["name", "grand_total", "outstanding_amount", "supplier"]
 MANAGER_FOR_CLEANUP: str = "mia.manager"
+# The second AP manager a release above 10,000 EUR needs (the dev authority table).
+SECOND_MANAGER_FOR_CLEANUP: str = "mo.manager2"
 
 
 def _organisation(owner: psycopg.Connection[tuple[object, ...]], configured: str) -> str:
@@ -140,19 +149,91 @@ class Invoices:
             self.held.append(name)
 
     def release_all(self) -> None:
-        """Release every invoice this run held (test-only cleanup; ERPNext's own method)."""
-        for name in self.held:
-            doc = read_doc(self.live.http, "Purchase Invoice", name)
-            if doc is not None and int(doc.get("on_hold") or 0) == 1:
-                self.live.erp.run_doc_method(
-                    "Purchase Invoice",
-                    name,
-                    "unblock_invoice",
-                    {},
-                    on_behalf_of=MANAGER_FOR_CLEANUP,
-                    action_id=f"act.ct.gate5-cleanup-{RUN}",
-                )
-        self.held.clear()
+        """Release every invoice this run held, through the action path (release_invoice), so
+        ERPNext and ont.invoice change together. When the action path does not release an invoice,
+        ERPNext is unblocked directly and ont.invoice is cleared to match (test-only cleanup).
+        Raises when an invoice is still out of step, naming it, so drift is never left silently."""
+        cleanup = Cleanup(
+            erp_held=self._erp_held,
+            release_action=self._release_action,
+            unblock=self._unblock,
+            ont_held=self._ont_held,
+            clear_ont=self._clear_ont,
+        )
+        names, self.held = list(self.held), []
+        drift = release_held(names, cleanup)
+        if drift:
+            raise AssertionError(f"gate5 cleanup left ERPNext and ont.invoice out of step: {drift}")
+
+    def _erp_held(self, name: str) -> bool:
+        doc = read_doc(self.live.http, "Purchase Invoice", name)
+        return doc is not None and int(doc.get("on_hold") or 0) == 1
+
+    def _grand_total(self, name: str) -> float:
+        for row in self.candidates:
+            if str(row["name"]) == name:
+                return float(row["grand_total"] or 0)
+        doc = read_doc(self.live.http, "Purchase Invoice", name)
+        return float((doc or {}).get("grand_total") or 0)
+
+    def _release_action(self, name: str) -> bool:
+        """release_invoice as the AP manager (and the second one above 10,000 EUR): EXECUTED?"""
+        second = SECOND_MANAGER_FOR_CLEANUP if self._grand_total(name) > OVER_TEN_K else None
+        conn = self.live.conn()
+        try:
+            outcome = request(
+                self.live,
+                conn,
+                "release_invoice",
+                requester=MANAGER_FOR_CLEANUP,
+                approver=MANAGER_FOR_CLEANUP,
+                target=name,
+                reason=run_tag("gate5 cleanup release"),
+                params={"second_approver": second},
+            )
+            if outcome.state != "ACCEPTED":
+                return False
+            drain(self.live, conn, outcome.action_id)
+            return state_of(conn, outcome.action_id)[0] == "EXECUTED"
+        except Exception:  # the fallback below releases it; the cleanup must go on
+            return False
+        finally:
+            conn.close()
+
+    def _unblock(self, name: str) -> None:
+        self.live.erp.run_doc_method(
+            "Purchase Invoice",
+            name,
+            "unblock_invoice",
+            {},
+            on_behalf_of=MANAGER_FOR_CLEANUP,
+            action_id=f"act.ct.gate5-cleanup-{RUN}",
+        )
+
+    def _ont_held(self, name: str) -> bool | None:
+        owner = connect_owner(self.live.settings)
+        try:
+            row = owner.execute(
+                "SELECT on_hold FROM ont.invoice WHERE erp_name = %s AND org_id = %s",
+                (name, self.live.org_id),
+            ).fetchone()
+            owner.rollback()
+        finally:
+            owner.close()
+        return None if row is None else bool(row[0])
+
+    def _clear_ont(self, name: str) -> None:
+        """ont.invoice.on_hold = false, as the owner login: only after ERPNext shows the invoice
+        released, so ont matches ERPNext (unblock_invoice leaves the hold comment; so does this)."""
+        owner = connect_owner(self.live.settings)
+        try:
+            owner.execute(
+                "UPDATE ont.invoice SET on_hold = false WHERE erp_name = %s AND org_id = %s",
+                (name, self.live.org_id),
+            )
+            owner.commit()
+        finally:
+            owner.close()
 
 
 @pytest.fixture(scope="session")

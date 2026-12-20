@@ -161,7 +161,25 @@ def test_acl_connector_dead_letters_a_location_missing_from_the_sidecar(tmp_path
     items = list(wrapped.read_incremental(None))
     assert len(items) == 1 and isinstance(items[0], RecordError)
     assert "no ACL" in items[0].error
-    assert wrapped.dead_keys == {("local_files", "files/txt/DOC-1.md")}
+    # A location the sidecar no longer names has lost its ACL: it is recorded apart from the read
+    # failures, so the pipeline purges it (fail closed) instead of keeping its old ACL.
+    assert wrapped.no_acl_keys == {("local_files", "files/txt/DOC-1.md")}
+    assert wrapped.dead_keys == set()
+
+
+def test_run_pass_reports_locations_without_an_acl_apart_from_dead_records(
+    tmp_path: Path,
+) -> None:
+    _corpus(tmp_path)
+    acl = {key: value for key, value in ACL.items() if key != ("local_files", "files/txt/DOC-1.md")}
+    result = run_pass(
+        _connectors(tmp_path, acl),
+        load_id="kl-test",
+        sink=_Sink(),
+        dead_letters=InMemoryDeadLetters(),
+    )
+    assert result.no_acl_keys == frozenset({("local_files", "files/txt/DOC-1.md")})
+    assert result.dead_keys == frozenset()
 
 
 class _Exploding:

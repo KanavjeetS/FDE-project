@@ -210,6 +210,22 @@ def test_build_observed_keeps_dead_and_unparsed_locations_out_of_the_purge() -> 
     assert ("documents", "docs/BAD.pdf") in observed.keep
 
 
+def test_build_observed_revokes_a_location_the_acl_sidecar_no_longer_names() -> None:
+    # A bucket object left from an earlier corpus has no row in acl.jsonl. It is dead-lettered,
+    # and it must not be kept: kl would go on serving it under the ACL it had before.
+    stale = ("s3", "enterprise/s3/finance/DOC-002291.md")
+    result = PassResult(
+        envelopes=(),
+        summaries={"s3": RunSummary(new=0, duplicate=0, dead_lettered=1, cursor=None)},
+        failed_systems=frozenset(),
+        dead_keys=frozenset(),
+        no_acl_keys=frozenset({stale}),
+    )
+    observed = pl.build_observed(result, Path("/unused"))
+    assert stale not in observed.keep
+    assert observed.revoked == frozenset({stale})
+
+
 # Plan ----------------------------------------------------------------------------------------
 
 
@@ -322,6 +338,55 @@ def test_plan_keeps_locations_of_a_failed_system_and_dead_records() -> None:
     assert plan.deletes == ()
     assert plan.orphans == ()
     assert plan.changed is False
+
+
+def test_plan_purges_a_location_whose_acl_is_gone_with_its_old_acl_and_document() -> None:
+    # Regression (Gate 8 bench leak 1/91 in B3, B4, B8): a regenerated corpus dropped
+    # s3/finance/DOC-002291.md from acl.jsonl, the bucket still held the object, and kl kept the
+    # location with its old ACL (group:finance), so ct-ap-clerk was served a document no ACL source
+    # grants any more. A location with no ACL is purged, even when its system's read failed.
+    digest = "9" * 64
+    stale = ("s3", "enterprise/s3/finance/DOC-002291.md")
+    existing = pl.Existing(
+        documents={digest: (True, None)},
+        locations={stale: (digest, frozenset({"group:finance", "role:ap_manager"}))},
+    )
+    for purge in (frozenset({"s3"}), frozenset()):
+        observed = pl.Observed(
+            contents={},
+            locations={},
+            purge_systems=purge,
+            keep=frozenset(),
+            revoked=frozenset({stale}),
+        )
+        plan = pl.plan_changes(observed, existing)
+        assert plan.deletes == (stale,)
+        assert plan.orphans == (digest,)
+
+
+def test_plan_revoking_one_copy_drops_its_principals_from_the_shared_chunks() -> None:
+    digest = "8" * 64
+    kept = ("documents", "docs/DOC-1.md")
+    stale = ("s3", "enterprise/s3/finance/DOC-1.md")
+    existing = pl.Existing(
+        documents={digest: (True, None)},
+        locations={
+            kept: (digest, frozenset({"group:legal"})),
+            stale: (digest, frozenset({"group:finance"})),
+        },
+    )
+    observed = pl.Observed(
+        contents={digest: _content(digest, LONG)},
+        locations={kept: (digest, frozenset({"group:legal"}))},
+        purge_systems=frozenset({"documents"}),
+        keep=frozenset(),
+        revoked=frozenset({stale}),
+    )
+    plan = pl.plan_changes(observed, existing)
+    assert plan.deletes == (stale,)
+    assert plan.union[digest] == ("group:legal",)
+    assert digest in plan.union_changes
+    assert plan.orphans == ()
 
 
 def test_plan_replaces_a_document_whose_content_changed() -> None:

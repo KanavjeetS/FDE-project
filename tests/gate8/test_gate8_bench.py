@@ -107,9 +107,13 @@ def test_no_row_returns_a_document_to_a_user_who_may_not_read_it() -> None:
 
 
 def test_the_latency_pass_covers_200_question_user_runs_with_no_failed_request() -> None:
-    latency = _document()["latency_budget"]
+    document = _document()
+    latency = document["latency_budget"]
 
-    assert latency["pairs_per_pass"] == 200
+    # Every question-user pair of the run (55 questions x 4 users = 220 since the on-hold questions
+    # Q41..Q45 were added), and never fewer than the 200 the gate asks for.
+    assert latency["pairs_per_pass"] == document["method"]["pairs_per_row"]
+    assert latency["pairs_per_pass"] >= 200
     assert latency["failed_requests"] == 0
 
 

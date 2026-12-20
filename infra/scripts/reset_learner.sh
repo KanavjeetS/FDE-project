@@ -62,8 +62,11 @@ if [ -n "${CT_RESET_LOCK_TEST_ENV:-}" ]; then
   exit 0
 fi
 
-# 1. Disk guard.
-free_gb="$(df -BG --output=avail "$ROOT/data/work" | tail -n1 | tr -dc '0-9')"
+# 1. Disk guard. On a fresh clone data/work does not exist yet: measure its nearest existing
+# parent, which is on the same disk.
+guard_dir="$ROOT/data/work"
+while [ ! -d "$guard_dir" ]; do guard_dir="$(dirname "$guard_dir")"; done
+free_gb="$(df -BG --output=avail "$guard_dir" | tail -n1 | tr -dc '0-9')"
 if [ "$free_gb" -lt "$MIN_FREE_GB" ]; then
   echo "reset_learner: only ${free_gb} GB free under data/work (need ${MIN_FREE_GB})" >&2
   exit 3

@@ -1,8 +1,9 @@
-"""The 50 corpus questions with expected answers (PHASE_8_PLAN D1, task 8.2).
+"""The 55 corpus questions with expected answers (PHASE_8_PLAN D1, task 8.2).
 
 Categories and sizes: unstructured 20 (text facts), lookup 10 (ontology ids in documents),
-structured 10 (SQL totals, expected value from the snapshot), graph 5 (documents linked to a
-supplier), permission 5 (legal contracts: only ct-analyst may see the answer).
+structured 15 (SQL totals, expected value from the snapshot: 5 open value, 5 open PO value and 5
+on-hold value for the seeded suppliers), graph 5 (documents linked to a supplier), permission 5
+(legal contracts: only ct-analyst may see the answer).
 
 Each row: {id, question, kind, expected_doc_ids, expected_value, expected_fact, users}. The first
 five keys are the JSONL schema of PHASE_8_PLAN section 5. expected_fact is the text answer for the
@@ -36,6 +37,15 @@ UNSTRUCTURED_PLAN: Final = (
 LOOKUP_COUNT: Final = 10
 STRUCTURED_OPEN_COUNT: Final = 5
 STRUCTURED_PO_COUNT: Final = 5
+# The on-hold questions name the five suppliers whose invoices scripts/seed_on_hold.py holds on
+# learner1 (data/work/seed_on_hold.json). Each answer is the invoices_on_hold metric total.
+SEEDED_HOLD_VENDORS: Final = (
+    "vendorID_0103",
+    "vendorID_0104",
+    "vendorID_0105",
+    "vendorID_0106",
+    "vendorID_0107",
+)
 GRAPH_COUNT: Final = 5
 PERMISSION_COUNT: Final = 5
 GRAPH_MIN_DOCS: Final = 3
@@ -97,8 +107,13 @@ def build_questions(
     doc_acl: Mapping[str, frozenset[str]],
     users: Mapping[str, UserAccess],
     rng: random.Random,
+    hold_vendors: Sequence[str] = SEEDED_HOLD_VENDORS,
 ) -> list[dict[str, Any]]:
-    """The 50 questions, numbered Q01 to Q50 in category order. Deterministic for a given rng."""
+    """The questions, numbered Q01 to Q55 in category order. Deterministic for a given rng.
+
+    `hold_vendors` names the suppliers of the on-hold questions: the seeded five by default. The
+    corpus tests pass five suppliers that hold invoices in their synthetic snapshot.
+    """
     text_docs = [doc for doc in docs if doc.source in TEXT_SOURCES]
     used: set[str] = set()
     questions: list[dict[str, Any]] = []
@@ -200,6 +215,25 @@ def build_questions(
             ontology_access(),
         )
 
+    # Answered by the invoices_on_hold metric (router.py: "invoice" with "on hold"), which sums
+    # amount_eur of the held invoices of one supplier over kl.v_invoice (migration 0016).
+    for vendor_code in hold_vendors:
+        supplier_ids = sorted(s.id for s in snapshot.suppliers if s.vendor_code == vendor_code)
+        if len(supplier_ids) != 1:
+            raise CorpusError(f"{vendor_code} must name exactly one supplier in the snapshot")
+        held = [i for i in snapshot.invoices if i.supplier_id == supplier_ids[0] and i.on_hold]
+        if not held:
+            raise CorpusError(f"{vendor_code} has no invoice on hold in the snapshot")
+        total = sum((i.amount for i in held), Decimal("0"))
+        ask(
+            "structured",
+            f"What is the total value in EUR of invoices on hold for {vendor_code}?",
+            [],
+            f"{total:.2f}",
+            f"on_hold_invoices={len(held)}",
+            ontology_access(),
+        )
+
     by_supplier: dict[str, list[str]] = {}
     for doc in text_docs:
         if doc.supplier is not None:
@@ -231,6 +265,7 @@ def build_questions(
         + LOOKUP_COUNT
         + STRUCTURED_OPEN_COUNT
         + STRUCTURED_PO_COUNT
+        + len(hold_vendors)
         + GRAPH_COUNT
         + PERMISSION_COUNT
     )

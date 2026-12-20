@@ -26,6 +26,7 @@ gets an entry below. An accepted ADR is changed only by a new ADR that supersede
 | ADR-22 | AI assistant: Claude behind a client protocol, offline replay, validation before any human sees a draft | Accepted; live eval NOT RUN (no credential provided by owner) | 19 Dec 2026 |
 | ADR-23 | Knowledge layer: local embeddings, Postgres hybrid search, scope-hash row security, MCP server | Accepted; Gate 8 on a generated corpus; known gaps listed | 19 Dec 2026 |
 | ADR-24 | Deployment: Terraform written and validated, not deployed; local reduced-scale load test | Accepted; Track B (AWS) NOT RUN by owner decision | 19 Dec 2026 |
+| ADR-25 | Holds reach `ont`: the action service mirrors `on_hold` and `hold_comment`, and a backfill from the action history | Accepted (option a: column grant on the two hold columns); known gaps listed in the entry | 20 Dec 2026 |
 
 Build order (not an ADR, recorded for traceability): P2P first. Phases 0–7, then Phase 8
 (knowledge layer), then Phase 9. Decided 2 Dec 2026.
@@ -1246,3 +1247,77 @@ load test; the AWS restore repeat; a real GitHub Actions run.
 
 **Consequences.** The project can be deployed with a few commands once the owner approves spend, but
 nothing about AWS behaviour has been observed.
+
+---
+
+## ADR-25 — Holds reach `ont`: the action service mirrors `on_hold` and `hold_comment`, and a backfill from the action history
+
+**Status:** Accepted, 20 Dec 2026. Follow-up listed in item 5.
+
+**Context.** ADR-6 makes `ont` the system of record and ADR-7 makes `actions/` the only writer to
+ERPNext. A hold executed through the action service reached ERPNext and the action state, but
+`ont.invoice.on_hold` stayed false, so the on-hold questions (ADR-23) could only answer 0.
+
+**Decision.**
+
+1. **Write-back in the same transaction, as ERPNext writes it.** When a `hold_invoice` or
+   `release_invoice` action reaches EXECUTED, the worker writes `ont.invoice` in the same
+   transaction as the action state and its audit record (`actions/src/ct_actions/hold_mirror.py`,
+   called only from `worker._settle`). A hold sets `on_hold = true` and `hold_comment` = the
+   action's reason, as ERPNext `block_invoice(hold_comment)` does (pre-check `NO_REASON` refuses a
+   hold without a reason). A release sets `on_hold = false` and leaves `hold_comment` as it is, as
+   ERPNext `unblock_invoice()` does. An undo is a compensating action of the other kind, so it goes
+   through the same write.
+2. **Column-level grant only (owner decision, option a, 20 Dec 2026).** Migration
+   `0017_action_hold_writeback.sql` grants `ct_actions` `UPDATE (on_hold, hold_comment)` on
+   `ont.invoice` and nothing wider. `SELECT` on `ont.invoice` already exists (0012), which covers
+   `erp_name` and `org_id`.
+3. **A miss or an integrity refusal never fails the action; anything else is retried.** No matching
+   row (scoped by erp_name and the action's org) is recorded as `no_match`. A write the table's
+   integrity rules refuse (SQLSTATE class 23: check, not-null, foreign key) runs in a savepoint and
+   is recorded as `refused` with its SQLSTATE and constraint. Both go in the audit payload under
+   `ont_invoice_hold`. Any other database error (lock timeout, deadlock, serialization failure, a
+   missing privilege, a lost connection) is raised: the settle transaction rolls back (no EXECUTED,
+   no audit row), the outbox row stays pending under its lease, and the next claim confirms the
+   ERPNext effect by lookup and settles it, mirror included (`test_hold_mirror_live.py`).
+4. **Backfill from history, never from guesses.** `python -m ct_actions.reconcile_holds` (Makefile
+   `reconcile-holds`) takes the latest EXECUTED hold or release per invoice, ordered by the time its
+   settlement was audited. It is a dry run by default, `APPLY=yes` writes, and `EXCLUDE=ERP_NAME`
+   leaves one invoice as it is. It runs as the owner login, as the authority seed does, and keeps a
+   comment an invoice already has. It prints counts only.
+
+**Measured (dev database, 20 Dec 2026).** `ont.invoice.on_hold` true count: 0 before, 5 after
+`make reconcile-holds APPLY=yes EXCLUDE=ACC-PINV-2026-00098`. The five are ACC-PINV-2026-00224,
+-00787, -00861, -01085 and -01119, and they sum to 13,744.00 EUR, which matches the ERPNext grand
+totals in `data/work/seed_on_hold.json`. The Gate 5 and Gate 6 targets (-00765, -00766) are false.
+The latest executed action for ACC-PINV-2026-00098 is a Gate 5 G5.9 hold, but ERPNext reports it
+not held (`on_hold` = 0), so it was left out. Its history and ERPNext disagree, and the owner needs to
+decide. `kl.v_invoice` is scoped by the `ct.principals` setting, not by row security: as the owner
+it returns 0, and as role:analyst it returns 5. Nothing in `kl` is materialised.
+
+**Live check of the write-back (learner1, 20 Dec 2026, after `make db-migrate`).** One non-gate
+invoice, ACC-PINV-2026-00130, was held through the real action path (pre-check, request, outbox
+worker, learner1 service key) for `mia.manager` with the reason "Dev seed: ADR-25 live check". The
+action reached EXECUTED, ERPNext showed `on_hold` = 1 with that comment, `ont.invoice` showed
+`on_hold` = true and `hold_comment` = the reason, and the audit payload recorded
+`ont_invoice_hold` = `{"status": "updated", "on_hold": true}`. It was then undone through the action
+path: the release reached EXECUTED, the hold became UNDONE, ERPNext showed `on_hold` = 0 (comment
+kept), `ont.invoice` showed `on_hold` = false (comment kept), and the audit recorded
+`{"status": "updated", "on_hold": false}`. The five seeded holds were left in place. The backfill
+dry run afterwards: 13 invoices with history, 11 in step, 0 to change, 2 where ERPNext disagrees
+with the latest action (ACC-PINV-2026-00018 and -00098, Gate 5 holds released in ERPNext directly),
+0 unknown.
+
+**Known gaps (not fixed here).**
+
+- The Gate 5 teardown (`tests/gate5/conftest.py`, `Invoices.release_all`) releases its holds with
+  ERPNext `unblock_invoice` directly, outside the action path. Now that a service hold reaches
+  `ont`, each Gate 5 run leaves its held invoices on hold in `ont` while ERPNext shows them
+  released (after the 20 Dec 2026 run: ACC-PINV-2026-00018 and -00098, so `ont` shows 7 held, 5 of
+  them the seed). The backfill does not catch it: the latest action is the hold and `ont` agrees
+  with it. Follow-up for the owner: release through the action path in that teardown (a
+  `release_invoice` request, with a second approver above 10,000 EUR), or read holds back from
+  ERPNext (below).
+- The mirror does not recompute `ont.invoice._ont_hash`, and `ct_actions` may not write it.
+- Holds made directly in ERPNext by a person are not read back into `ont`. Follow-up: an
+  ERPNext-to-`ont` hold refresh in the loader.

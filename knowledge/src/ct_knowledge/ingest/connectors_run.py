@@ -7,7 +7,8 @@ mock Graph delta feed under sharepoint/delta/) and S3 (the bucket objects under 
 A Phase 1 connector takes one ACL per instance. The corpus gives every location its own principals
 in acl.jsonl, so LocationAclConnector gives each envelope the sidecar ACL for its location and the
 source URI the sidecar uses (for example files/txt/... or docs/...). A location the sidecar does not
-name is dead-lettered, never stored with an empty or guessed ACL (rule 6).
+name is dead-lettered, never stored with an empty or guessed ACL (rule 6), and the pipeline purges
+any copy kl still holds of it, so an ACL removed from the sidecar is never kept at its old value.
 
 Every run reads the whole corpus again (no saved cursor). Otherwise a changed ACL on an unchanged
 file would never reach raw.location_acl. Unchanged content is a duplicate for raw.accept_version,
@@ -78,7 +79,8 @@ class LocationAclConnector:
         self._inner = inner
         self._acl = acl
         self._prefix = prefix
-        self.dead_keys: set[AclKey] = set()
+        self.dead_keys: set[AclKey] = set()  # read failures: kept in kl until a clean read
+        self.no_acl_keys: set[AclKey] = set()  # read, but the sidecar names no ACL: purged
         self.failed = False
 
     def discover(self) -> Iterable[str]:
@@ -100,7 +102,9 @@ class LocationAclConnector:
         uri = self._prefix + item.envelope.source_uri
         principals = self._acl.get((self.name, uri))
         if principals is None:
-            self.dead_keys.add((self.name, uri))
+            # Fail closed: the location exists but no ACL source grants it any more. It is
+            # dead-lettered here and purged from kl, never kept under the ACL it had before.
+            self.no_acl_keys.add((self.name, uri))
             return RecordError(
                 source_uri=uri,
                 error="no ACL for this location in acl.jsonl; the ACL cannot be kept",
@@ -182,13 +186,15 @@ def build_connectors(
 
 @dataclass(frozen=True)
 class PassResult:
-    """What one full read produced: every envelope, the run summaries, the failed sources, and the
-    locations that were dead-lettered (never purged)."""
+    """What one full read produced: every envelope, the run summaries, the failed sources, the
+    locations whose read failed (dead-lettered, never purged) and the locations read with no ACL in
+    the sidecar (dead-lettered and purged: their old ACL is not kept)."""
 
     envelopes: tuple[Envelope, ...]
     summaries: dict[str, RunSummary] = field(default_factory=dict)
     failed_systems: frozenset[str] = frozenset()
     dead_keys: frozenset[AclKey] = frozenset()
+    no_acl_keys: frozenset[AclKey] = frozenset()
 
 
 class _Recording:
@@ -215,6 +221,7 @@ def run_pass(
     summaries: dict[str, RunSummary] = {}
     failed: set[str] = set()
     dead: set[AclKey] = set()
+    no_acl: set[AclKey] = set()
     recording = _Recording(sink, seen)
     for connector in connectors:
         summaries[connector.name] = run_incremental(
@@ -229,6 +236,7 @@ def run_pass(
             rng=random.Random(0),  # noqa: S311 - seeded retry jitter, not security
         )
         dead |= connector.dead_keys
+        no_acl |= connector.no_acl_keys
         if connector.failed:
             failed.add(connector.name)
     return PassResult(
@@ -236,4 +244,5 @@ def run_pass(
         summaries=summaries,
         failed_systems=frozenset(failed),
         dead_keys=frozenset(dead),
+        no_acl_keys=frozenset(no_acl),
     )

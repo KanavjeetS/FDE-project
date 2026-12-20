@@ -11,7 +11,7 @@ read-only, samples suppliers with a seeded RNG, and writes data/raw/enterprise/:
   tables/supplier_scorecard.csv, tables/invoice_holds.csv, tables/po_summary.xlsx
   db/changes.jsonl                    postgres_cdc events for table supplier_note (row id = <loc>)
   acl.jsonl                           one row per location: source_system, source_uri, principals
-  questions.jsonl                     50 questions (see corpus/questions.py)
+  questions.jsonl                     55 questions (see corpus/questions.py)
 
 source_uri is what the Phase 1 connector reports: sharepoint/<item id>, paths relative to
 data/raw/enterprise for local files and tables, the S3 object key, and supplier_note/<row id>.
@@ -906,11 +906,15 @@ def build_corpus(
     n_docs: int = DEFAULT_DOCS,
     seed: int = SEED,
     users: Mapping[str, UserAccess],
+    hold_vendors: Sequence[str] | None = None,
 ) -> dict[str, Any]:
-    """Write the corpus into `out` (replacing its generated folders) and return a summary."""
+    """Write the corpus into `out` (replacing its generated folders) and return a summary.
+
+    `hold_vendors` overrides the suppliers of the on-hold questions (default: the seeded five).
+    """
     if not snapshot.suppliers:
         raise CorpusError("the snapshot has no suppliers: nothing to cite")
-    from ct_knowledge.corpus.questions import build_questions
+    from ct_knowledge.corpus.questions import SEEDED_HOLD_VENDORS, build_questions
 
     rng = random.Random(seed)  # noqa: S311 (seeded synthetic data, not security)
     quotas = plan_quotas(n_docs)
@@ -926,7 +930,8 @@ def build_corpus(
     for loc in locations:
         doc_acl.setdefault(loc.doc_id, set()).update(loc.principals)
     frozen_acl = {doc_id: frozenset(principals) for doc_id, principals in doc_acl.items()}
-    questions = build_questions(docs, snapshot, frozen_acl, users, rng)
+    vendors = SEEDED_HOLD_VENDORS if hold_vendors is None else tuple(hold_vendors)
+    questions = build_questions(docs, snapshot, frozen_acl, users, rng, vendors)
     _clear(out)
     out.mkdir(parents=True, exist_ok=True)
     table_acl = _tables(snapshot, out)

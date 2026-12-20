@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from scratch import ENV_FILE, require_env_file
 
 REPO = Path(__file__).resolve().parents[2]
 MIGRATIONS = REPO / "infra/postgres/migrations"
@@ -88,6 +89,11 @@ GRANTS_ADDED_LATER = {
         "ops.clock UPDATE",
     ],
     # 0015_assistant.sql and 0016_kl.sql grant nothing to ct_actions (checked by grep).
+    # 0017_action_hold_writeback.sql: the hold mirror, the two hold columns only (ADR-25).
+    "0017_action_hold_writeback.sql": [
+        "ont.invoice(hold_comment) UPDATE",
+        "ont.invoice(on_hold) UPDATE",
+    ],
 }
 
 EXPECTED_GRANTS = sorted(
@@ -213,7 +219,7 @@ def psql(script: str, db: str = SCRATCH) -> subprocess.CompletedProcess[str]:
             "docker",
             "compose",
             "--env-file",
-            ".env",
+            str(ENV_FILE),
             "-f",
             "infra/docker-compose.yml",
             "--profile",
@@ -295,7 +301,9 @@ def lit(text: str) -> str:
 
 @pytest.fixture(scope="module")
 def scratch() -> Iterator[str]:
-    """Build ct_actions_scratch from the init script and all migrations, drop it afterwards."""
+    """Build ct_actions_scratch from the init script and all migrations, drop it afterwards.
+    Skipped, with the reason, when the env file docker compose needs is absent (a fresh clone)."""
+    require_env_file()
     drop = f"DROP DATABASE IF EXISTS {SCRATCH} WITH (FORCE);\n"
     done = psql(drop, db="postgres")
     assert done.returncode == 0, done.stderr

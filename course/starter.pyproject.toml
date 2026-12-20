@@ -54,6 +54,11 @@ extend-exclude = [
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "S", "RUF"]
 
+[tool.ruff.lint.isort]
+# Named, not inferred: the starter drops some modules (e.g. ct_actions/api.py) for learners to
+# write, and ruff would then sort their imports as third-party and fail the starter's lint.
+known-first-party = ["ct_actions", "ct_assistant", "ct_conformance", "ct_dataplane", "ct_knowledge", "ct_loader", "ct_logic", "ct_webapi"]
+
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["S101", "S311"]  # S311: tests use seeded random.Random for determinism, not security
 # Infra tests run the repo's own bash scripts with fixed argv, and use fake PG_PASSWORD fixtures.

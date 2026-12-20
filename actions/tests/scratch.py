@@ -16,6 +16,8 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Final
 
+import pytest
+
 from ct_actions.config import Settings
 
 REPO = Path(__file__).resolve().parents[2]
@@ -29,6 +31,19 @@ ENABLED: Final = os.environ.get("CT_ACTIONS_SCRATCH") == "1"
 SKIP_REASON: Final = (
     "live test: set CT_ACTIONS_SCRATCH=1 and the PG_* values in the environment, stack up"
 )
+# The env file docker compose reads for the postgres container (its owner login). CT_ENV_FILE
+# overrides the path; a fresh clone has none, and then every live check here is skipped.
+ENV_FILE: Final = Path(os.environ.get("CT_ENV_FILE") or REPO / ".env")
+NO_ENV_REASON: Final = (
+    f"live test: no env file at {ENV_FILE} (a fresh clone has none): copy .env.example to .env, "
+    "fill it and bring the stack up (make up), or point CT_ENV_FILE at one"
+)
+
+
+def require_env_file() -> None:
+    """Skip the calling test or fixture when the env file docker compose needs is absent."""
+    if not ENV_FILE.is_file():
+        pytest.skip(NO_ENV_REASON)
 
 
 def psql(script: str, db: str = SCRATCH) -> subprocess.CompletedProcess[str]:
@@ -42,7 +57,7 @@ def psql(script: str, db: str = SCRATCH) -> subprocess.CompletedProcess[str]:
             "docker",
             "compose",
             "--env-file",
-            ".env",
+            str(ENV_FILE),
             "-f",
             "infra/docker-compose.yml",
             "--profile",
@@ -65,7 +80,9 @@ def psql(script: str, db: str = SCRATCH) -> subprocess.CompletedProcess[str]:
 
 
 def build_scratch() -> None:
-    """Drop, create and migrate ct_actions_scratch. Raises AssertionError with psql's stderr."""
+    """Drop, create and migrate ct_actions_scratch. Raises AssertionError with psql's stderr.
+    Skips the caller when the env file is absent."""
+    require_env_file()
     done = psql(f"DROP DATABASE IF EXISTS {SCRATCH} WITH (FORCE);\n", db="postgres")
     assert done.returncode == 0, done.stderr
     done = psql(f"CREATE DATABASE {SCRATCH};\n", db="postgres")

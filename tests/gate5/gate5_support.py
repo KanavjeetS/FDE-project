@@ -308,6 +308,41 @@ def documents_with_action(http: httpx.Client, doctype: str, action_id: str) -> l
     return rows(http, doctype, [["ct_action_id", "=", action_id]], ["name", "docstatus"])
 
 
+# --- the teardown: release every hold through the action path, keep ont.invoice in step ---------
+
+
+@dataclass(frozen=True)
+class Cleanup:
+    """The reads and writes the teardown needs, injected so the order can be unit tested."""
+
+    erp_held: Callable[[str], bool]  # ERPNext on_hold of the invoice
+    release_action: Callable[[str], bool]  # release_invoice through the action path: EXECUTED?
+    unblock: Callable[[str], None]  # ERPNext unblock_invoice, outside the action path
+    ont_held: Callable[[str], bool | None]  # ont.invoice.on_hold, None when ont has no row
+    clear_ont: Callable[[str], None]  # ont.invoice.on_hold = false (the owner login)
+
+
+def release_held(names: Sequence[str], cleanup: Cleanup) -> list[str]:
+    """Release each invoice a test held, and return the names still out of step afterwards.
+
+    The release goes through the action path, which writes ERPNext and ont.invoice together. Only
+    when that does not release the invoice is ERPNext unblocked directly, and then ont.invoice is
+    cleared to match, so ont never reports a hold that ERPNext no longer has. An invoice ERPNext
+    shows released while ont still shows it held (the drift an older teardown left) is cleared too.
+    """
+    drift: list[str] = []
+    for name in names:
+        if cleanup.erp_held(name) and not cleanup.release_action(name):
+            cleanup.unblock(name)
+        erp_held = cleanup.erp_held(name)
+        if not erp_held and cleanup.ont_held(name):
+            cleanup.clear_ont(name)
+        ont_held = cleanup.ont_held(name)
+        if erp_held or (ont_held is not None and ont_held != erp_held):
+            drift.append(name)
+    return drift
+
+
 # --- the service in-process -----------------------------------------------------------------------
 
 

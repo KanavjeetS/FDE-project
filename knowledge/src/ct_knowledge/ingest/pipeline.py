@@ -8,7 +8,8 @@ One run:
 2. Works out what changed in kl, as ct_kl_ingest: plan_changes is a pure function of what the
    connectors saw and what kl already holds. New content hashes are parsed, chunked and embedded;
    nothing else is. A location's ACL is the union over its document's locations and is written to
-   every chunk (ACL union to chunks). A location that is gone from its source is purged, and a
+   every chunk (ACL union to chunks). A location that is gone from its source is purged, so is a
+   location the ACL sidecar no longer names (fail closed: its old ACL is never kept), and a
    document with no location left is removed with its chunks.
 3. Applies the plan in one transaction and bumps kl.data_version once when anything changed. Cache
    rows of older versions are deleted in the same transaction (D9).
@@ -72,13 +73,16 @@ class Content:
 @dataclass(frozen=True)
 class Observed:
     """What the connectors saw in this run. purge_systems are the systems whose full read finished.
-    keep holds the locations never purged: dead-lettered, or with content kl could not read."""
+    keep holds the locations never purged: their read failed, or kl could not read their content.
+    revoked holds the locations read with no ACL in the sidecar: always purged (fail closed), so kl
+    never serves them under the ACL they had before."""
 
     contents: Mapping[str, Content]
     locations: Mapping[AclKey, tuple[str, frozenset[str]]]
     purge_systems: frozenset[str]
     keep: frozenset[AclKey]
     skipped: int = 0
+    revoked: frozenset[AclKey] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -241,8 +245,9 @@ def build_observed(result: PassResult, root: Path) -> Observed:
         contents=contents,
         locations=locations,
         purge_systems=purge,
-        keep=frozenset(keep),
+        keep=frozenset(keep - result.no_acl_keys),
         skipped=skipped,
+        revoked=result.no_acl_keys,
     )
 
 
@@ -299,8 +304,10 @@ def plan_changes(observed: Observed, existing: Existing) -> Plan:
             key
             for key in existing.locations
             if key not in observed.locations
-            and key[0] in observed.purge_systems
-            and key not in observed.keep
+            and (
+                key in observed.revoked
+                or (key[0] in observed.purge_systems and key not in observed.keep)
+            )
         )
     )
     final: dict[AclKey, tuple[str, frozenset[str]]] = {

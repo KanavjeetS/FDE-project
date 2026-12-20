@@ -76,6 +76,50 @@ def test_a_rerun_of_the_unchanged_corpus_keeps_the_data_version(kl_values: dict[
     assert report["data_version_before"] == report["data_version_after"]
 
 
+def test_every_indexed_location_carries_exactly_the_acl_the_sidecar_gives_it(
+    owner_conn: Any,
+) -> None:
+    """Regression for the Gate 8 bench leak (1 of 91 in B3, B4, B8): no stale ACL in kl.
+
+    After make kl-corpus regenerated the corpus, 1345 bucket objects of the old corpus had no row
+    in acl.jsonl. They were dead-lettered, but kl kept their locations and chunks under the old ACL,
+    so a user that ACL named (ct-ap-clerk, group:finance) got back a document no ACL source grants
+    any more. Every location kl holds must be named by the sidecar, with the same principals.
+    """
+    sidecar = REPO_ROOT / "data" / "raw" / "enterprise" / "acl.jsonl"
+    if not sidecar.is_file():
+        pytest.skip("data/raw/enterprise/acl.jsonl is absent: run make kl-corpus")
+    acl: dict[tuple[str, str], frozenset[str]] = {}
+    for line in sidecar.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            row = json.loads(line)
+            acl[(str(row["source_system"]), str(row["source_uri"]))] = frozenset(row["principals"])
+    indexed = rows(owner_conn, "SELECT source_system, source_uri, principals FROM kl.doc_location")
+    unnamed = [(s, u) for s, u, _ in indexed if (str(s), str(u)) not in acl]
+    differ = [
+        (s, u)
+        for s, u, p in indexed
+        if (str(s), str(u)) in acl and frozenset(p) != acl[(str(s), str(u))]
+    ]
+    assert not unnamed, f"{len(unnamed)} kl locations have no ACL in the sidecar: {unnamed[:3]}"
+    assert not differ, f"{len(differ)} kl locations carry an ACL the sidecar does not: {differ[:3]}"
+
+
+def test_every_chunk_acl_is_the_union_of_its_locations(owner_conn: Any) -> None:
+    """The chunk principals RLS filters on equal the union of the document's live locations."""
+    mismatched = one(
+        owner_conn,
+        "SELECT count(*) FROM ("
+        " SELECT c.content_hash FROM kl.chunk AS c"
+        " LEFT JOIN LATERAL ("
+        "  SELECT array_agg(DISTINCT p ORDER BY p) AS acl FROM kl.doc_location AS l,"
+        "  unnest(l.principals) AS p WHERE l.content_hash = c.content_hash) AS u ON true"
+        " WHERE u.acl IS NULL OR NOT (c.principals @> u.acl AND u.acl @> c.principals)"
+        ") AS bad",
+    )
+    assert int(mismatched) == 0, f"{mismatched} chunks carry an ACL their locations do not"
+
+
 def test_the_data_version_is_a_bumped_counter_on_the_dev_database(owner_conn: Any) -> None:
     version = one(owner_conn, "SELECT version FROM kl.data_version WHERE id = 1")
 

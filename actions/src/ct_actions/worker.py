@@ -30,6 +30,7 @@ from ct_actions.catalogue import REGISTRY
 from ct_actions.config import Settings
 from ct_actions.db import connect_actions
 from ct_actions.erp import ErpClient
+from ct_actions.hold_mirror import HELD_AFTER, mirror_error, mirror_hold
 from ct_actions.outbox import OutboxRow, claim_next, finish, reschedule
 from ct_actions.ports import (
     ActionContext,
@@ -165,8 +166,12 @@ def audit_for(
     step: str,
     ai_assisted: bool,
     exception_id: str | None,
+    mirror: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """The audit payload of one settlement (kind names the write, the lookup or the failure)."""
+    """The audit payload of one settlement (kind names the write, the lookup or the failure).
+
+    `mirror` is the ont.invoice.on_hold result of a hold or release (hold_mirror.mirror_hold). It is
+    kept under its own key, so a row with no matching invoice is still recorded (ADR-25)."""
     kind = {"sent": "erpnext_write", "done": "confirmed_by_lookup", "failed": "failure"}.get(
         settlement.kind, "failure"
     )
@@ -189,6 +194,8 @@ def audit_for(
     )
     if settlement.secondary_failed is not None:
         payload["secondary_failed"] = settlement.secondary_failed
+    if mirror is not None:
+        payload["ont_invoice_hold"] = dict(mirror)
     return payload
 
 
@@ -221,7 +228,40 @@ def _handle(
     except Exception as exc:
         log.error("outbox %s raised %s for action %s", row.id, type(exc).__name__, ctx.action_id)
         settlement = unexpected_settlement(claims)
-    _settle(conn, row, ctx, settlement, stamp, ai_assisted, exception_id)
+    try:
+        _settle(conn, row, ctx, settlement, stamp, ai_assisted, exception_id)
+    except psycopg.Error as exc:
+        if not _gives_up_mirror(ctx, settlement, claims):
+            raise  # the row stays pending under its lease; the next claim settles it again
+        # The last claim: a hold or release whose ERPNext effect is done must not stay ACCEPTED
+        # with no audit record because ont.invoice cannot be written. Settle it without the
+        # mirror and record the error; an error outside the mirror is raised again here.
+        log.error(
+            "outbox %s settled without the ont.invoice hold after %s claims: %s",
+            row.id,
+            claims,
+            type(exc).__name__,
+        )
+        _settle(
+            conn,
+            row,
+            ctx,
+            settlement,
+            stamp,
+            ai_assisted,
+            exception_id,
+            mirror_failure=exc,
+        )
+
+
+def _gives_up_mirror(ctx: ActionContext, settlement: Settlement, claims: int) -> bool:
+    """Whether a failed settle is retried without the ont.invoice write: only for a written hold or
+    release, and only once the attempts are used up (MAX_ATTEMPTS claims)."""
+    return (
+        settlement.kind in ("sent", "done")
+        and ctx.action_type in HELD_AFTER
+        and claims >= MAX_ATTEMPTS
+    )
 
 
 def _settle(
@@ -232,6 +272,8 @@ def _settle(
     stamp: datetime,
     ai_assisted: bool,
     exception_id: str | None,
+    *,
+    mirror_failure: psycopg.Error | None = None,
 ) -> None:
     if settlement.kind == "later":
         if settlement.retry_after_s is None:
@@ -248,6 +290,15 @@ def _settle(
             State.ACCEPTED,
             State.EXECUTED if written else State.FAILED,
         )
+        # ADR-25: a hold or release that reached EXECUTED also sets ont.invoice.on_hold, in this
+        # transaction, so the state, the mirror and the audit record commit together.
+        # `mirror_failure` is set only on the last claim, after the write failed on every one.
+        if not written:
+            mirror = None
+        elif mirror_failure is not None:
+            mirror = mirror_error(ctx, mirror_failure)
+        else:
+            mirror = mirror_hold(conn, ctx)
         append(
             conn,
             ctx.action_id,
@@ -257,6 +308,7 @@ def _settle(
                 step=row.step,
                 ai_assisted=ai_assisted,
                 exception_id=exception_id,
+                mirror=mirror,
             ),
             now=stamp,
         )

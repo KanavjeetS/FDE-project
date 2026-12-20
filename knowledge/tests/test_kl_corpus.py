@@ -1,4 +1,4 @@
-"""Task 8.2: the seeded synthetic corpus and its 50 questions (PHASE_8_PLAN D1).
+"""Task 8.2: the seeded synthetic corpus and its 55 questions (PHASE_8_PLAN D1).
 
 Offline: the ontology snapshot is built in memory, so no database is needed. Every test writes its
 corpus into a pytest temporary directory.
@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 
 from ct_knowledge.auth import load_users
-from ct_knowledge.corpus import generate
+from ct_knowledge.corpus import generate, questions
 from ct_knowledge.corpus.generate import (
     DEFAULT_DOCS,
     InvoiceRow,
@@ -31,6 +31,15 @@ from ct_knowledge.corpus.generate import (
 )
 
 N_DOCS = 400
+# Five suppliers of the synthetic snapshot that hold invoices (index % 3 == 0 in _snapshot), so the
+# on-hold questions have a real answer to check. The production default names the seeded five.
+HOLD_VENDORS = (
+    "vendorID_0000",
+    "vendorID_0003",
+    "vendorID_0006",
+    "vendorID_0009",
+    "vendorID_0012",
+)
 BINARY_MAGIC = {"pdf": b"%PDF-1.4", "png": b"\x89PNG\r\n\x1a\n"}
 
 
@@ -91,7 +100,9 @@ def corpus(
     tmp_path_factory: pytest.TempPathFactory, snapshot: Snapshot
 ) -> tuple[Path, dict[str, Any]]:
     out = tmp_path_factory.mktemp("enterprise")
-    summary = build_corpus(out, snapshot, n_docs=N_DOCS, seed=7, users=load_users())
+    summary = build_corpus(
+        out, snapshot, n_docs=N_DOCS, seed=7, users=load_users(), hold_vendors=HOLD_VENDORS
+    )
     return out, summary
 
 
@@ -239,8 +250,12 @@ def test_hard_negatives_have_their_own_document_id(corpus: tuple[Path, dict[str,
 def test_build_is_deterministic(snapshot: Snapshot, tmp_path: Path) -> None:
     first = tmp_path / "a"
     second = tmp_path / "b"
-    build_corpus(first, snapshot, n_docs=N_DOCS, seed=7, users=load_users())
-    build_corpus(second, snapshot, n_docs=N_DOCS, seed=7, users=load_users())
+    build_corpus(
+        first, snapshot, n_docs=N_DOCS, seed=7, users=load_users(), hold_vendors=HOLD_VENDORS
+    )
+    build_corpus(
+        second, snapshot, n_docs=N_DOCS, seed=7, users=load_users(), hold_vendors=HOLD_VENDORS
+    )
     for name in ("acl.jsonl", "questions.jsonl", "db/changes.jsonl"):
         assert (first / name).read_bytes() == (second / name).read_bytes(), name
     for path in sorted(first.glob("sharepoint/tree/*/*.md")):
@@ -251,32 +266,38 @@ def test_build_is_deterministic(snapshot: Snapshot, tmp_path: Path) -> None:
 def test_building_twice_in_one_directory_replaces_the_old_files(
     snapshot: Snapshot, tmp_path: Path
 ) -> None:
-    build_corpus(tmp_path, snapshot, n_docs=N_DOCS, seed=7, users=load_users())
+    build_corpus(
+        tmp_path, snapshot, n_docs=N_DOCS, seed=7, users=load_users(), hold_vendors=HOLD_VENDORS
+    )
     stale = tmp_path / "sharepoint/tree/legal/DOC-STALE.md"
     stale.parent.mkdir(parents=True, exist_ok=True)
     stale.write_text("old", encoding="utf-8")
-    build_corpus(tmp_path, snapshot, n_docs=N_DOCS, seed=7, users=load_users())
+    build_corpus(
+        tmp_path, snapshot, n_docs=N_DOCS, seed=7, users=load_users(), hold_vendors=HOLD_VENDORS
+    )
     assert not stale.exists()
 
 
 # Questions -----------------------------------------------------------------------------------
 
 
-def test_fifty_questions_in_the_planned_categories(corpus: tuple[Path, dict[str, Any]]) -> None:
+def test_fifty_five_questions_in_the_planned_categories(
+    corpus: tuple[Path, dict[str, Any]],
+) -> None:
     root, _ = corpus
     questions = _questions(root)
-    assert len(questions) == 50
+    assert len(questions) == 55
     counts: dict[str, int] = {}
     for question in questions:
         counts[question["kind"]] = counts.get(question["kind"], 0) + 1
     assert counts == {
         "unstructured": 20,
         "lookup": 10,
-        "structured": 10,
+        "structured": 15,
         "graph": 5,
         "permission": 5,
     }
-    assert len({question["id"] for question in questions}) == 50
+    assert len({question["id"] for question in questions}) == 55
 
 
 def test_question_rows_have_the_jsonl_schema(corpus: tuple[Path, dict[str, Any]]) -> None:
@@ -306,7 +327,15 @@ def test_structured_values_equal_direct_sums_of_the_snapshot(
     structured = [q for q in _questions(root) if q["kind"] == "structured"]
     assert structured
     for question in structured:
-        if "open invoice value" in question["question"]:
+        if "invoices on hold" in question["question"]:
+            vendor = next(code for code in HOLD_VENDORS if code in question["question"])
+            held = [
+                i.amount for i in snapshot.invoices if i.supplier_id.endswith(vendor) and i.on_hold
+            ]
+            assert held, "the question needs held invoices in the snapshot"
+            assert Decimal(question["expected_value"]) == sum(held, Decimal("0"))
+            assert question["expected_fact"] == f"on_hold_invoices={len(held)}"
+        elif "open invoice value" in question["question"]:
             vendor = next(
                 code
                 for code in (s.vendor_code for s in snapshot.suppliers)
@@ -351,14 +380,18 @@ def test_questions_are_deterministic_across_builds(
     corpus: tuple[Path, dict[str, Any]], snapshot: Snapshot, tmp_path: Path
 ) -> None:
     root, _ = corpus
-    build_corpus(tmp_path, snapshot, n_docs=N_DOCS, seed=7, users=load_users())
+    build_corpus(
+        tmp_path, snapshot, n_docs=N_DOCS, seed=7, users=load_users(), hold_vendors=HOLD_VENDORS
+    )
     assert (root / "questions.jsonl").read_bytes() == (tmp_path / "questions.jsonl").read_bytes()
 
 
 def test_build_refuses_a_snapshot_without_suppliers(tmp_path: Path) -> None:
     empty = Snapshot(suppliers=(), purchase_orders=(), invoices=())
     with pytest.raises(ValueError, match="no suppliers"):
-        build_corpus(tmp_path, empty, n_docs=N_DOCS, seed=7, users=load_users())
+        build_corpus(
+            tmp_path, empty, n_docs=N_DOCS, seed=7, users=load_users(), hold_vendors=HOLD_VENDORS
+        )
 
 
 # Reading the ontology (read-only) -------------------------------------------------------------
@@ -446,6 +479,8 @@ def test_main_writes_the_corpus_from_the_database(
 
     monkeypatch.setattr(generate, "_connect", lambda: _Conn())
     monkeypatch.setattr(generate, "read_snapshot", lambda conn, **kwargs: snapshot)
+    # The seeded five are not in the synthetic snapshot; the default names them, so swap them.
+    monkeypatch.setattr(questions, "SEEDED_HOLD_VENDORS", HOLD_VENDORS)
     code = generate.main(["--out", str(tmp_path), "--docs", str(N_DOCS)])
     assert code == 0
     assert (tmp_path / "questions.jsonl").is_file()
@@ -455,3 +490,23 @@ def test_snapshot_fixture_is_consistent(snapshot: Snapshot) -> None:
     assert len(snapshot.suppliers) == 40
     assert all(isinstance(i.amount, Decimal) for i in snapshot.invoices)
     assert sum(1 for i in snapshot.invoices if i.on_hold) > 0
+
+
+# The generated dataset on disk (make kl-corpus writes it) must be the current question set, so the
+# eval and the benchmark read the on-hold questions too. It is not tracked in git, so this reads the
+# local copy; it skips when the corpus has not been generated yet.
+
+COMMITTED_ROOT = Path(__file__).resolve().parents[2] / "data" / "raw" / "enterprise"
+
+
+def test_the_generated_dataset_on_disk_has_the_current_55_questions() -> None:
+    path = COMMITTED_ROOT / "questions.jsonl"
+    if not path.is_file():
+        pytest.skip("the corpus is not generated here (make kl-corpus)")
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    assert len(rows) == 55, "run make kl-corpus: the on-disk questions are the old set"
+    assert len({row["id"] for row in rows}) == 55
+    on_hold = [row for row in rows if "invoices on hold" in row["question"]]
+    assert len(on_hold) == len(questions.SEEDED_HOLD_VENDORS) == 5
+    for vendor in questions.SEEDED_HOLD_VENDORS:
+        assert any(vendor in row["question"] for row in on_hold), vendor
