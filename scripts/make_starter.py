@@ -149,8 +149,13 @@ def stub_content(rel: str) -> str:
     if name.endswith(".py") and name.startswith("test_"):
         return _STUB_TEST
     if name.endswith(".py"):
+        # The typed module __getattr__ lets kept code that imports from this module type-check
+        # (mypy) without naming anything the learner has to design; importing still fails loudly.
         return (
             '"""TODO(learner): learner-built module. Replace this stub."""\n\n'
+            "from typing import Any\n\n\n"
+            "def __getattr__(name: str) -> Any:\n"
+            '    raise NotImplementedError(f"TODO(learner): implement {name}")\n\n\n'
             'raise NotImplementedError("TODO(learner): implement this module")\n'
         )
     if name.endswith(".json"):

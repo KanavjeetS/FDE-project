@@ -209,7 +209,7 @@ git commit -m "Learner starter"
 
 Then clone the published repository fresh and check `git submodule status` before you hand it out.
 
-Migrations 0010 to 0016 are not in the starter. Each one reads the learner's own ontology tables
+Migrations 0010 to 0017 are not in the starter. Each one reads the learner's own ontology tables
 (`ont.*`) by name, so it fails on a database that has not built them. Release them to a team after
 its ontology milestone (week 2 in [course/MILESTONES.md](course/MILESTONES.md)) by copying them
 into that team's repository, from the reference repository root:

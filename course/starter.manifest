@@ -154,6 +154,7 @@ keep actions/tests/
 drop actions/tests/test_migration_0012.py
 drop actions/tests/test_migration_0013.py
 drop actions/tests/test_migration_0014.py
+drop actions/tests/test_migration_0017.py
 # api.py imports ops_actions and precheck, which are not in the course repo (untracked work in
 # progress), and it serves the Phase 5 HTTP ingress the learner does not build. Withheld with its test.
 drop actions/src/ct_actions/api.py
@@ -235,6 +236,7 @@ redact infra/postgres/migrations/0007_stg_bpi.sql ^REVOKE INSERT, UPDATE ON ont\
 #   0014 workbench triage: ont.exception, ont.action (requires 0012)
 #   0015 assistant: ont.exception (requires 0011)
 #   0016 knowledge layer: ont.supplier, ont.purchase_order, ont.invoice views and grants
+#   0017 action hold mirror: UPDATE (on_hold, hold_comment) on ont.invoice (ADR-25)
 # Those migrations become shippable once the learner's own ontology migrations (week 2) exist; that
 # change is the lead's decision and is recorded in the course notes.
 

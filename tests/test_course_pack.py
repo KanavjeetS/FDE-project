@@ -7,6 +7,7 @@ group runs the checks against the real repository files.
 from __future__ import annotations
 
 import importlib.util
+import runpy
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -867,6 +868,29 @@ def test_main_reports_failures_and_exit_status(tmp_path: Path) -> None:
 )
 def test_stub_content_matches_file_type(rel: str, marker: str) -> None:
     assert marker in starter.stub_content(rel)
+
+
+def test_a_python_stub_lets_kept_modules_type_check_their_imports(tmp_path: Path) -> None:
+    # Kept code imports names from stubbed modules (synth/* from build_ont.types, the worker from
+    # the catalogue). A typed module __getattr__ declares them to mypy without giving them away,
+    # and the module still fails loudly when imported.
+    pkg = tmp_path / "pkg"
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text("", encoding="utf-8")
+    (pkg / "stubbed.py").write_text(starter.stub_content("pkg/stubbed.py"), encoding="utf-8")
+    (pkg / "user.py").write_text(
+        "from pkg.stubbed import TYPE_NAME\n\nVALUE = TYPE_NAME\n", encoding="utf-8"
+    )
+    result = subprocess.run(
+        [sys.executable, "-m", "mypy", "--strict", "pkg"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    with pytest.raises(NotImplementedError):
+        runpy.run_path(str(pkg / "stubbed.py"))
 
 
 @pytest.mark.parametrize("path", ["/etc/passwd", "a/../b", ""])

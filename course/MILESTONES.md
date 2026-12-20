@@ -105,7 +105,7 @@ uv run pytest -q tests/smoke/test_sync_live.py
   ontology within 5 minutes.
 - Your reconciliation reports matching counts, or lists each difference with its reason.
 
-**Trainer release:** migrations 0010 to 0016 are not in your starter. They read your ontology
+**Trainer release:** migrations 0010 to 0017 are not in your starter. They read your ontology
 tables, so your trainer releases them to your team after the week 2 ontology milestone, and
 applies them with `make db-migrate`. Until then the database has no workbench, assistant or
 knowledge-layer tables.

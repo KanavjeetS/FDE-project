@@ -13,6 +13,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 LIVE_MODULES = (
@@ -25,6 +27,10 @@ LIVE_MODULES = (
 
 
 def test_live_modules_skip_with_a_reason_when_the_env_file_is_absent(tmp_path: Path) -> None:
+    # The learner starter drops some of these modules (the 0012 grants are learner-built).
+    present = [HERE / name for name in LIVE_MODULES if (HERE / name).is_file()]
+    if not present:
+        pytest.skip("none of the live modules is in this checkout")
     env = {
         **os.environ,
         "CT_ENV_FILE": str(tmp_path / "absent.env"),
@@ -40,7 +46,7 @@ def test_live_modules_skip_with_a_reason_when_the_env_file_is_absent(tmp_path: P
             "-p",
             "no:cacheprovider",
             "-rs",
-            *(str(HERE / name) for name in LIVE_MODULES),
+            *(str(path) for path in present),
         ],
         cwd=REPO,
         env=env,
@@ -51,7 +57,12 @@ def test_live_modules_skip_with_a_reason_when_the_env_file_is_absent(tmp_path: P
         check=False,
     )
     tail = done.stdout[-1500:]
-    assert done.returncode == 0, tail
+    migrations = any(path.name.startswith("test_migration_") for path in present)
+    # Exit 5 (nothing collected) is a module-level skip; it is accepted only in the starter case.
+    assert done.returncode == 0 or (not migrations and done.returncode == 5), tail
     assert " error" not in tail, tail
     assert "skipped" in tail, tail
-    assert "no env file at" in done.stdout, tail
+    # In the learner starter the migration modules are withheld and the remaining live module is
+    # skipped as a learner TODO before its env fixture runs; elsewhere the env skip must show.
+    if migrations:
+        assert "no env file at" in done.stdout, tail
