@@ -670,6 +670,7 @@ class LedgerConn:
         self.first = first
         self.inserted: list[tuple[Any, ...]] = []
         self.statements: list[str] = []
+        self.locks: list[int] = []
 
     @contextmanager
     def transaction(self) -> Iterator[None]:
@@ -678,6 +679,7 @@ class LedgerConn:
     def execute(self, sql: str, params: tuple[Any, ...] = ()) -> FakeRows:
         self.statements.append(sql)
         if "pg_advisory_xact_lock" in sql:
+            self.locks.append(params[0])
             return FakeRows([])
         if sql.startswith(ops_actions.STORED_SQL):
             return FakeRows([self.stored] if self.stored is not None else [])
@@ -735,6 +737,16 @@ def test_a_key_reused_with_another_body_is_a_conflict_and_writes_nothing(
         ops_actions.triage(conn, TRIAGE_REQ, org_id=ORG_ID, idempotency=IDEM)
     assert writes["triage"] == []
     assert conn.inserted == []
+
+
+def test_the_key_takes_the_same_lock_as_the_webhook_path_for_the_same_id(
+    writes: dict[str, list[Any]],
+) -> None:
+    # the webhook ledger (api.settle_submission) and this path write the same ops.webhook_request
+    # key, so they must serialise on the same advisory lock (review finding 6)
+    conn = LedgerConn()
+    ops_actions.triage(conn, TRIAGE_REQ, org_id=ORG_ID, idempotency=IDEM)
+    assert conn.locks == [api._lock_key(KEY)]
 
 
 def test_a_triage_without_a_key_is_written_as_before(writes: dict[str, list[Any]]) -> None:

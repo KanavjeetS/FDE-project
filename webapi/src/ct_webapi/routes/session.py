@@ -13,7 +13,6 @@ from ct_webapi import auth
 from ct_webapi.auth import SessionUser
 from ct_webapi.config import Settings
 from ct_webapi.deps import (
-    client_key,
     current_user,
     get_conn,
     get_settings,
@@ -73,8 +72,9 @@ def sign_in(
     conn: Annotated[Any, Depends(get_conn)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict[str, Any]:
-    # there is no session yet: the bucket is per client address (review finding 4)
-    spend_token(request, "session", client_key(request))
+    # there is no session yet, and every browser shares one address: the bucket is per person
+    # named in the request (review finding 4; per address it was one bucket for everyone)
+    spend_token(request, "session", body.user_code)
     row = conn.execute(PERSON_SQL, (body.user_code,)).fetchone()
     if row is None:
         raise ApiError(401, "UNKNOWN_PERSON")
@@ -99,9 +99,12 @@ def read_session(
 
 @router.delete("/session", status_code=204)
 def sign_out(
+    request: Request,
     response: Response,
     user: Annotated[SessionUser, Depends(require_csrf)],
 ) -> Response:
+    # a copied cookie and any open event stream of this session end here, not at the 8 h expiry
+    request.app.state.revoked.revoke(user.csrf, now=int(time.time()))
     response.delete_cookie(auth.SESSION_COOKIE, path="/")
     response.status_code = 204
     return response

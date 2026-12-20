@@ -6,7 +6,7 @@ import time
 from collections.abc import Iterator
 from typing import Annotated, Any
 
-from fastapi import Depends, Request
+from fastapi import Depends, FastAPI, Request
 
 from ct_webapi import auth
 from ct_webapi.auth import SessionUser
@@ -31,13 +31,22 @@ def get_conn(request: Request) -> Iterator[Any]:
 
 def current_user(request: Request) -> SessionUser:
     """The signed-in user from the cookie, or 401 UNAUTHENTICATED."""
-    token = request.cookies.get(auth.SESSION_COOKIE)
-    if not token:
-        raise ApiError(401, "UNAUTHENTICATED")
-    settings: Settings = request.app.state.settings
-    user = auth.read_token(settings.session_secret, token, now=int(time.time()))
+    user = live_user(request.app, request.cookies.get(auth.SESSION_COOKIE))
     if user is None:
         raise ApiError(401, "UNAUTHENTICATED")
+    return user
+
+
+def live_user(app: FastAPI, token: str | None) -> SessionUser | None:
+    """The user of a valid, unexpired token whose session was not signed out, else None. Used by
+    the requests and by each look of an open event stream."""
+    if not token:
+        return None
+    settings: Settings = app.state.settings
+    now = int(time.time())
+    user = auth.read_token(settings.session_secret, token, now=now)
+    if user is None or app.state.revoked.is_revoked(user.csrf, now=now):
+        return None
     return user
 
 
@@ -61,12 +70,9 @@ def require_manager(
 
 
 def spend_token(request: Request, bucket: str, key: str) -> None:
-    """One token from the named bucket of the app (ct_webapi.limits), or 429 RATE_LIMITED."""
+    """One token from the named bucket of the app (ct_webapi.limits), or 429 RATE_LIMITED. The key
+    is the person, never the client address: every browser reaches the BFF from 127.0.0.1, and a
+    session's CSRF token is new at each sign-in, so neither would limit anyone."""
     buckets: dict[str, TokenBucket] = request.app.state.buckets
     if not buckets[bucket].take(key):
         raise ApiError(429, "RATE_LIMITED")
-
-
-def client_key(request: Request) -> str:
-    """Where a request comes from, for the buckets that run before any session exists."""
-    return request.client.host if request.client is not None else "unknown"

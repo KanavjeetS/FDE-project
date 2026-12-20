@@ -239,7 +239,9 @@ def _settled_once(
     """Run `write` once per key. The key's lock is held to the end of the caller's transaction,
     so two retries cannot both write. The first answer is recorded in the ledger in that
     transaction."""
-    conn.execute("SELECT pg_advisory_xact_lock(%s)", (_lock_key(f"idem:{key.key}"),))
+    # the webhook path (api.settle_submission) locks the same id the same way: one lock per key,
+    # so a webhook and a triage with one key cannot both miss the row and both insert it
+    conn.execute("SELECT pg_advisory_xact_lock(%s)", (_lock_key(key.key),))
     stored = conn.execute(STORED_SQL, (key.key,)).fetchone()
     if stored is not None:
         if not hmac.compare_digest(str(stored[0]), key.digest):

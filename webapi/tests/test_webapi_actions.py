@@ -491,3 +491,68 @@ def test_an_approval_is_read_by_its_approver_only() -> None:
     assert client.get("/api/actions/wb-abc").status_code == 200
     login(client, settings, user_code="ben.buyer", roles=("BUYER",))
     assert client.get("/api/actions/wb-abc").status_code == 404
+
+
+# --- the browser's Idempotency-Key reaches the service, namespaced by person (review finding 5) ---
+
+
+def _clock_keys(service: Service) -> list[str]:
+    return [headers["Idempotency-Key"] for path, _, headers in service.calls if path == "/clock"]
+
+
+def test_a_retry_with_the_same_client_key_reaches_the_service_under_one_key() -> None:
+    # a double-click or a retry after a 502 must not move the clock twice
+    service = Service()
+    client, csrf, _ = _client(service)
+    headers = {"X-CT-CSRF": csrf, "Idempotency-Key": "client-key-0001"}
+    body = {"op": "advance", "value": 30}
+    assert client.post("/api/admin/clock", json=body, headers=headers).status_code == 200
+    assert client.post("/api/admin/clock", json=body, headers=headers).status_code == 200
+    keys = _clock_keys(service)
+    assert len(keys) == 2
+    assert keys[0] == keys[1]
+    assert keys[0].startswith("wb-")
+
+
+def test_without_a_client_key_each_request_still_gets_its_own_key() -> None:
+    service = Service()
+    client, csrf, _ = _client(service)
+    body = {"op": "advance", "value": 30}
+    client.post("/api/admin/clock", json=body, headers={"X-CT-CSRF": csrf})
+    client.post("/api/admin/clock", json=body, headers={"X-CT-CSRF": csrf})
+    keys = _clock_keys(service)
+    assert len(keys) == 2 and keys[0] != keys[1]
+
+
+def test_the_same_client_key_from_another_person_is_a_different_service_key() -> None:
+    # a key guessed or copied by one person must not reach another person's answer
+    service = Service()
+    client, csrf, _ = _client(service)
+    same_key = "client-key-0002"
+    client.post(
+        "/api/admin/clock",
+        json={"op": "freeze"},
+        headers={"X-CT-CSRF": csrf, "Idempotency-Key": same_key},
+    )
+    other_csrf = login(client, make_settings(), user_code="ana.clerk", roles=("AP_CLERK",))
+    client.post(
+        "/api/triage",
+        json={"exception_id": EXC, "op": "dismiss"},
+        headers={"X-CT-CSRF": other_csrf, "Idempotency-Key": same_key},
+    )
+    first_person = _clock_keys(service)[0]
+    second_person = next(h["Idempotency-Key"] for path, _, h in service.calls if path == "/triage")
+    assert first_person != second_person
+
+
+def test_a_malformed_client_key_is_422_and_nothing_is_sent() -> None:
+    service = Service()
+    client, csrf, _ = _client(service)
+    response = client.post(
+        "/api/admin/clock",
+        json={"op": "freeze"},
+        headers={"X-CT-CSRF": csrf, "Idempotency-Key": "not a key!"},
+    )
+    assert response.status_code == 422
+    assert response.json() == {"reason_code": "INVALID_REQUEST", "field": "Idempotency-Key"}
+    assert _clock_keys(service) == []

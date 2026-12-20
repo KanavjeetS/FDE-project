@@ -72,6 +72,7 @@ paths = [
   '''^tests/test_course_pack\.py$''',
   '''^knowledge/tests/test_kl_audit\.py$''',
   '''^webapi/tests/test_webapi_session\.py$''',
+  '''^tests/gate8/test_gate8_secret_scan\.py$''',
 ]
 regexes = [
   '''AKIAABCDEFGHIJKLMNOP''',
@@ -81,4 +82,6 @@ regexes = [
   '''"# CT_SYNTH_SEED=abcdefgh1234",''',
   '''JWT = "eyJhbGciOiJSUzI1NiJ9\.eyJzdWIiOiJjdC1idXllciJ9\.''',
   '''eyJ1IjoibWlhLm1hbmFnZXIifQ\.forged''',
+  '''pw-planted-7731''',
+  '''sk-ant-planted-99887766''',
 ]

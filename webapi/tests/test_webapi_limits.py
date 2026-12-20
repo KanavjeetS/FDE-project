@@ -151,3 +151,33 @@ def test_the_eleventh_sign_in_in_a_burst_is_429() -> None:
     ]
     assert statuses[:10] == [200] * 10
     assert statuses[10] == 429
+
+
+# --- the buckets are keyed on the person, not on the client address or the session (review) ---
+
+
+def test_a_burst_of_sign_ins_for_one_person_does_not_lock_out_another() -> None:
+    # every browser reaches the BFF from 127.0.0.1, so a per-address key is one global bucket
+    client, _csrf = _client()
+    for _ in range(11):
+        client.post("/api/session", json={"user_code": "mia.manager"})
+    refused = client.post("/api/session", json={"user_code": "mia.manager"})
+    assert refused.status_code == 429
+    other = client.post("/api/session", json={"user_code": "ana.clerk"})
+    assert other.status_code == 200
+
+
+def test_signing_in_again_does_not_reset_the_pre_check_burst() -> None:
+    # dev sign-in takes no password and mints a new CSRF token: the burst must follow the person
+    client, csrf = _client()
+    for _ in range(10):
+        ok = client.post(
+            "/api/actions/precheck", json=_precheck_body(), headers={"X-CT-CSRF": csrf}
+        )
+        assert ok.status_code == 200
+    fresh = client.post("/api/session", json={"user_code": "mia.manager"}).json()["csrf"]
+    refused = client.post(
+        "/api/actions/precheck", json=_precheck_body(), headers={"X-CT-CSRF": fresh}
+    )
+    assert refused.status_code == 429
+    assert refused.json() == {"reason_code": "RATE_LIMITED"}

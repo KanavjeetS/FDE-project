@@ -192,3 +192,15 @@ def test_the_cookie_gets_the_secure_flag_only_when_it_is_configured() -> None:
 def _cookie_flags(response: Any) -> list[str]:
     header = response.headers["set-cookie"]
     return [part.strip().lower() for part in header.split(";")]
+
+
+def test_a_cookie_copied_before_sign_out_is_refused_after_it() -> None:
+    # sign-out must end the session on the server too, not only delete the browser's cookie
+    client, _ = _client()
+    csrf = _sign_in(client)["csrf"]
+    copied = client.cookies.get(auth.SESSION_COOKIE)
+    assert copied is not None
+    assert client.delete("/api/session", headers={"X-CT-CSRF": csrf}).status_code == 204
+    client.cookies.set(auth.SESSION_COOKIE, copied)
+    assert client.get("/api/session").status_code == 401
+    assert client.get("/api/events").status_code == 401

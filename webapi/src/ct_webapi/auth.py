@@ -17,6 +17,7 @@ import hmac
 import json
 import re
 import secrets
+import threading
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Any, Final
@@ -39,6 +40,31 @@ class SessionUser:
 def new_csrf() -> str:
     """A random CSRF token (256 bits, URL-safe)."""
     return secrets.token_urlsafe(32)
+
+
+class Revocations:
+    """The sessions signed out in this process. A token is stateless and stays valid until its
+    expiry, so sign-out records the session's CSRF token here; a copied cookie is then refused and
+    an open event stream ends at its next look. An entry is kept for SESSION_SECONDS, the longest
+    a session can live, and then dropped."""
+
+    def __init__(self) -> None:
+        self._until: dict[str, int] = {}
+        self._lock = threading.Lock()
+
+    def revoke(self, csrf: str, *, now: int) -> None:
+        with self._lock:
+            self._prune(now)
+            self._until[csrf] = now + SESSION_SECONDS
+
+    def is_revoked(self, csrf: str, *, now: int) -> bool:
+        with self._lock:
+            until = self._until.get(csrf)
+            return until is not None and until > now
+
+    def _prune(self, now: int) -> None:
+        for csrf in [key for key, until in self._until.items() if until <= now]:
+            del self._until[csrf]
 
 
 def issue_token(secret: bytes, user: SessionUser, *, now: int) -> str:

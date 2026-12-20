@@ -18,13 +18,13 @@ import re
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Final, Protocol
 
 import anyio
 from mcp.server.mcpserver import MCPServer
 
-from ct_knowledge import metrics, router
+from ct_knowledge import metrics, router, timing
 from ct_knowledge.answer import (
     Answer,
     Evidence,
@@ -120,10 +120,6 @@ class AnswerCache(Protocol):
     def put(self, scope: Scope, question: str, answer: Answer) -> None: ...
 
 
-def _ms(started: float) -> float:
-    return round((time.perf_counter() - started) * 1000, 3)
-
-
 def _clean_query(text: str) -> str:
     flat = " ".join(text.split())
     if not flat:
@@ -214,21 +210,24 @@ class KnowledgeService:
 
     def ask(self, scope: Scope, question: str) -> Answer:
         text = _clean_query(question)
-        if self._cache is not None:
-            hit = self._cache.get(scope, text)
-            if hit is not None:
-                return hit.with_cache("exact")
-        timings: dict[str, float] = {}
-        started = time.perf_counter()
-        route = router.route(text)
-        timings["route"] = _ms(started)
-        started = time.perf_counter()
-        evidence = self._gather(scope, route, text)
-        timings["retrieve"] = _ms(started)
-        answer = build(route.kind, text, evidence, llm=self._llm, timings_ms=timings)
-        if self._cache is not None:
-            self._cache.put(scope, text, answer)
-        return answer
+        # Each figure below is this request's own: a cache hit reports its cache read, a cold answer
+        # reports its cache read and write (one "cache" stage) plus route, retrieve and answer.
+        with timing.recording() as stages:
+            if self._cache is not None:
+                with timing.stage("cache"):
+                    hit = self._cache.get(scope, text)
+                if hit is not None:
+                    return replace(hit.with_cache("exact"), timings_ms=dict(stages))
+            with timing.stage("route"):
+                route = router.route(text)
+            with timing.stage("retrieve"):
+                evidence = self._gather(scope, route, text)
+            with timing.stage("answer"):
+                built = build(route.kind, text, evidence, llm=self._llm)
+            if self._cache is not None:
+                with timing.stage("cache"):
+                    self._cache.put(scope, text, built)
+        return replace(built, timings_ms=dict(stages))
 
     def _gather(self, scope: Scope, route: router.Route, text: str) -> list[Evidence]:
         if route.kind == "composite":
@@ -494,7 +493,9 @@ class KlGate:
             return
         started = self._clock()
         method = str(scope.get("method", "GET"))
+        checked = self._clock()
         identity, reason = self._authenticate(_headers(scope))
+        token_ms = round((self._clock() - checked) * 1000, 3)
         if identity is None:
             await self._reject(send, started, method, reason or "invalid_token")
             return
@@ -515,7 +516,7 @@ class KlGate:
             if extra:
                 await self._refuse_arguments(send, started, method, identity, request, extra)
                 return
-        await self._run(identity, scope, body, receive, send, started, method, request)
+        await self._run(identity, scope, body, receive, send, started, method, request, token_ms)
 
     def _authenticate(self, headers: Mapping[str, str]) -> tuple[Identity | None, str | None]:
         header = headers.get("authorization")
@@ -540,13 +541,22 @@ class KlGate:
         started: float,
         method: str,
         request: _Request,
+        token_ms: float = 0.0,
     ) -> None:
         slot = AuditSlot()
         seen: dict[str, int | None] = {"status": None}
+        token_header = timing.format_server_timing({"token_check": token_ms}).encode("ascii")
 
         async def capture(message: dict[str, Any]) -> None:
             if message["type"] == "http.response.start":
                 seen["status"] = int(message["status"])
+                # The token check ran before the app, so its time goes out with the headers; the
+                # stages inside the answer travel in the answer itself (timings_ms).
+                headers = [
+                    *message.get("headers", []),
+                    (timing.SERVER_TIMING.encode("ascii"), token_header),
+                ]
+                message = {**message, "headers": headers}
             await send(message)
 
         identity_token = _IDENTITY.set(identity)

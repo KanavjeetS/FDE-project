@@ -16,7 +16,7 @@ from typing import Any, Final
 
 from ct_dataplane.db import REPO_ROOT, connect_app
 from ct_knowledge import cache as cache_store
-from ct_knowledge import graph, metrics
+from ct_knowledge import graph, metrics, timing
 from ct_knowledge.answer import Answer, GraphEvidence, MetricEvidence, ObjectEvidence, Passage
 from ct_knowledge.auth import Scope
 from ct_knowledge.db import scoped
@@ -89,8 +89,9 @@ class DbBackend:
         self._reranker = reranker
 
     def search(self, scope: Scope, query: str, k: int) -> list[Passage]:
-        vector = self._embedder.embed([query])[0]
-        with _reader(self._connect, scope) as cur:
+        with timing.stage("embed"):
+            vector = self._embedder.embed([query])[0]
+        with _reader(self._connect, scope) as cur, timing.stage("sql"):
             hits = hybrid.search(cur, query, vector, k=k, reranker=self._reranker)
             ordinals = _ordinals(cur, [hit.chunk_id for hit in hits])
         return [
@@ -105,7 +106,7 @@ class DbBackend:
         ]
 
     def lookup(self, scope: Scope, kind: str, key: str) -> ObjectEvidence:
-        with _reader(self._connect, scope) as cur:
+        with _reader(self._connect, scope) as cur, timing.stage("lookup"):
             cur.execute(OBJECT_SQL[kind], {"key": key})
             row = cur.fetchone()
             names = [column.name for column in cur.description or []]
@@ -117,7 +118,7 @@ class DbBackend:
 
     def metric(self, scope: Scope, name: str, params: Mapping[str, Any]) -> MetricEvidence:
         sql, values = metrics.build(name, params, self._catalog)
-        with _reader(self._connect, scope) as cur:
+        with _reader(self._connect, scope) as cur, timing.stage("sql"):
             cur.execute(sql, values)
             names = [column.name for column in cur.description or []]
             rows = tuple(dict(zip(names, row, strict=True)) for row in cur.fetchall())
@@ -131,7 +132,7 @@ class DbBackend:
     def neighbours(self, scope: Scope, kind: str, key: str, depth: int) -> GraphEvidence:
         if kind not in TRAVERSE_KINDS:
             raise ValueError("traverse takes a supplier, purchase_order or invoice")
-        with _reader(self._connect, scope) as cur:
+        with _reader(self._connect, scope) as cur, timing.stage("graph"):
             found = graph.traverse(cur, kind, key, depth=depth)
         nodes: list[dict[str, Any]] = [
             {"type": node_type, "key": node_key}

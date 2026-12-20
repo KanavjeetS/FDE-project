@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
+from ct_knowledge import timing
 from ct_knowledge.retrieve import bm25, fuse, rerank, vector
 from ct_knowledge.retrieve.hits import Hit
 
@@ -30,5 +31,6 @@ def search(
     semantic = vector.search(cur, vec, limit=pool, mode=vector_mode)
     collapsed = fuse.collapse(fuse.rrf([lexical, semantic], limit=pool))
     if reranker is not None:
-        collapsed = rerank.rerank(question, collapsed, reranker)
+        with timing.stage("rerank"):
+            collapsed = rerank.rerank(question, collapsed, reranker)
     return collapsed[:k]

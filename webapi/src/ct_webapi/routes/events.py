@@ -29,7 +29,7 @@ from starlette.background import BackgroundTask
 
 from ct_webapi import auth
 from ct_webapi.auth import SessionUser
-from ct_webapi.deps import current_user
+from ct_webapi.deps import current_user, live_user
 from ct_webapi.errors import ApiError
 from ct_webapi.fmt import iso
 
@@ -204,11 +204,12 @@ async def events(
     request: Request,
     user: Annotated[SessionUser, Depends(current_user)],
 ) -> StreamingResponse:
-    lease = STREAMS.acquire(user.csrf)
+    # the lease is per person: a fresh sign-in gives a new CSRF token, not two more slots
+    lease = STREAMS.acquire(user.user_code)
     if lease is None:
         raise ApiError(429, "TOO_MANY_STREAMS")
     pool = request.app.state.pool
-    settings = request.app.state.settings
+    app = request.app
     token = request.cookies.get(auth.SESSION_COOKIE, "")
 
     def read() -> Snapshot:
@@ -219,7 +220,8 @@ async def events(
         return await run_in_threadpool(read)
 
     def signed_in() -> bool:
-        return auth.read_token(settings.session_secret, token, now=int(time.time())) is not None
+        # also false once the session is signed out, so the stream ends at its next look
+        return live_user(app, token) is not None
 
     stream = event_stream(
         poll,

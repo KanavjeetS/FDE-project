@@ -31,8 +31,10 @@ _DECIMAL_COMMA_RE: Final = re.compile(r"(?<![\w.,])\d+,\d{1,2}(?![\w,])")
 _SUFFIX_RE: Final = re.compile(r"(?<![\w.])\d+(?:\.\d+)?\s?[kKmM](?!\w)")
 _PERCENT_RE: Final = re.compile(r"(?<![\w.])[-+]?\d+(?:\.\d+)?\s?%")
 # Every digit run, whatever letters or underscores touch it ("12000EUR", "EUR12000", "v12000").
-# A run that is not a plain number ("12_000", "1.2.3") is refused by extract, not skipped.
-_DIGITS_RE: Final = re.compile(r"[-+]?[0-9]+(?:[.,_][0-9]+)*")
+# \d matches every Unicode decimal digit (fullwidth, Arabic-Indic), so those runs are seen too.
+# A run that is not a plain ASCII number ("12_000", "1.2.3", a fullwidth run) is refused by
+# extract, because parse_decimal reads ASCII digits only; it is never skipped.
+_DIGITS_RE: Final = re.compile(r"[-+]?\d+(?:[.,_]\d+)*")
 # Rule ids of the logic and the data-quality checks: names, not amounts, so they are not scanned.
 _RULE_ID_RE: Final = re.compile(r"(?<![\w.])(?:R[1-8]|DQ1)(?!\w)")
 _PLAIN_NUMBER_RE: Final = re.compile(r"[-+]?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?")

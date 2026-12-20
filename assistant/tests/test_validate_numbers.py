@@ -208,3 +208,24 @@ def test_parse_decimal_refuses_underscores_and_stray_separators() -> None:
     assert parse_decimal("1,2") is None
     assert parse_decimal("1.2.3") is None
     assert parse_decimal("١٢") is None  # non-ASCII digits are not read as numbers
+
+
+NON_ASCII_DIGIT_TEXTS = [
+    "Pay \N{FULLWIDTH DIGIT ONE}\N{FULLWIDTH DIGIT TWO}\N{FULLWIDTH DIGIT ZERO}"
+    "\N{FULLWIDTH DIGIT ZERO}\N{FULLWIDTH DIGIT ZERO} EUR",  # fullwidth 12000
+    "Pay \N{ARABIC-INDIC DIGIT ONE}\N{ARABIC-INDIC DIGIT TWO}\N{ARABIC-INDIC DIGIT ZERO}"
+    "\N{ARABIC-INDIC DIGIT ZERO}\N{ARABIC-INDIC DIGIT ZERO} EUR",  # Arabic-Indic 12000
+]
+
+
+@pytest.mark.parametrize("text", NON_ASCII_DIGIT_TEXTS)
+def test_non_ascii_digit_runs_are_refused_not_dropped(text: str) -> None:
+    # fullwidth and Arabic-Indic digits are digit runs: extract must not drop them (D8)
+    assert [t.kind for t in extract(text)] == ["ambiguous_number"]
+    violations = check_text("diagnosis", text, _traced(cited=("12000.00",)))
+    assert [v.kind for v in violations] == ["AMBIGUOUS_NUMBER"]
+
+
+@pytest.mark.parametrize("text", NON_ASCII_DIGIT_TEXTS)
+def test_an_untraced_non_ascii_digit_run_is_still_a_violation(text: str) -> None:
+    assert [v.kind for v in check_text("diagnosis", text, _traced())] == ["AMBIGUOUS_NUMBER"]

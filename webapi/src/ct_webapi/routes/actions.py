@@ -7,6 +7,8 @@ Only the documented fields of the service's answer go back to the browser.
 
 from __future__ import annotations
 
+import hashlib
+import re
 import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Any, Final, Literal
@@ -51,6 +53,8 @@ FROM ops.webhook_request w LEFT JOIN ont.action a ON a.id = w.action_id
 WHERE w.of_action_id = %(of)s
 """
 TRIAGE_FIELDS: Final = ("status", "action_id", "state", "reason_code", "audit_id")
+# the browser's Idempotency-Key of a triage or clock write: one per user intent (review finding 5)
+CLIENT_KEY_PATTERN: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{7,127}")
 
 
 class ActionIn(BaseModel):
@@ -97,7 +101,8 @@ def precheck(
     conn: Annotated[Any, Depends(get_conn)],
     user: Annotated[SessionUser, Depends(require_csrf)],
 ) -> dict[str, Any]:
-    spend_token(request, "precheck", user.csrf)
+    # per person: a new sign-in gives a new CSRF token, which must not give a new burst
+    spend_token(request, "precheck", user.user_code)
     action = _known_action(body.action_type)
     _no_named_identity(body)
     webhook = _webhook_body(conn, action, body, user.user_code)
@@ -181,7 +186,7 @@ def triage(
         payload["until"] = iso(body.until)
     if body.note is not None:
         payload["note"] = body.note
-    status, answer = _call(request.app.state.actions.triage, payload, _new_of_action_id())
+    status, answer = _call(request.app.state.actions.triage, payload, _write_key(request, user))
     if status == 404:
         raise ApiError(404, "EXCEPTION_NOT_FOUND")
     return _passthrough(status, answer)
@@ -200,7 +205,7 @@ def clock(
     payload: dict[str, Any] = {"actor_id": user.user_code, "op": body.op}
     if body.value is not None:
         payload["value"] = body.value
-    status, answer = _call(request.app.state.actions.clock, payload, _new_of_action_id())
+    status, answer = _call(request.app.state.actions.clock, payload, _write_key(request, user))
     return _passthrough(status, answer)
 
 
@@ -227,9 +232,18 @@ def _may_read(user: SessionUser, requester: object, approver: object) -> bool:
     return isinstance(owner, str) and owner == user.user_code
 
 
-def _new_of_action_id() -> str:
-    """The Idempotency-Key of a triage or clock write: one per request, as for a webhook."""
-    return f"wb-{uuid.uuid4().hex}"
+def _write_key(request: Request, user: SessionUser) -> str:
+    """The Idempotency-Key of a triage or clock write. A key the browser sends is one user intent
+    (a double-click or a retry after a 502 sends the same one), so the service gives the first
+    answer to every repeat. It is namespaced by the person, so another person's key never matches
+    this one. Without a key, each request gets a fresh id, as before."""
+    supplied = request.headers.get("idempotency-key")
+    if supplied is None:
+        return f"wb-{uuid.uuid4().hex}"
+    if CLIENT_KEY_PATTERN.fullmatch(supplied) is None:
+        raise ApiError(422, "INVALID_REQUEST", field="Idempotency-Key")
+    digest = hashlib.sha256(f"{user.user_code}\n{supplied}".encode()).hexdigest()
+    return f"wb-{digest}"
 
 
 def _webhook_body(conn: Any, action: str, body: ActionIn, actor: str) -> dict[str, Any]:

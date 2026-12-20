@@ -15,6 +15,7 @@ from fastapi.exceptions import RequestValidationError
 
 from ct_webapi import __version__, db
 from ct_webapi.actions_client import ActionsClient
+from ct_webapi.auth import Revocations
 from ct_webapi.config import Settings
 from ct_webapi.errors import ApiError, api_error_handler, validation_handler
 from ct_webapi.limits import BURST, RATE_PER_S, BodyLimit, TokenBucket
@@ -64,6 +65,7 @@ def create_app(
     app.state.pool = owned_pool
     app.state.actions = client
     app.state.chain_cache = None
+    app.state.revoked = Revocations()
     app.state.buckets = {
         "precheck": TokenBucket(rate=RATE_PER_S, burst=BURST),
         "session": TokenBucket(rate=RATE_PER_S, burst=BURST),

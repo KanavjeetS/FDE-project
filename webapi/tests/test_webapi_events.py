@@ -276,3 +276,23 @@ def test_an_expired_session_gets_no_frames_at_all() -> None:
         )
     )
     assert frames == []
+
+
+def test_signing_in_again_does_not_buy_more_streams(monkeypatch: pytest.MonkeyPatch) -> None:
+    # the lease is per person: a new session (new CSRF) of the same person shares the two slots
+    monkeypatch.setattr(events, "MAX_POLLS", 1)
+    limiter = events.StreamLimiter(per_session=2, total=50)
+    monkeypatch.setattr(events, "STREAMS", limiter)
+    settings = make_settings()
+    conn = FakeConn({"SELECT (SELECT as_of FROM ops.clock": [[(T0, T0, "logic-x", T0, T1)]]})
+    client = TestClient(create_app(settings, pool=FakePool(conn)))
+    login(client, settings)
+    first = limiter.acquire("mia.manager")
+    second = limiter.acquire("mia.manager")
+    assert first is not None and second is not None
+    login(client, settings)  # the same person, a new CSRF token
+    response = client.get("/api/events")
+    assert response.status_code == 429
+    assert response.json() == {"reason_code": "TOO_MANY_STREAMS"}
+    first.release()
+    second.release()

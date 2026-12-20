@@ -13,11 +13,13 @@ from types import SimpleNamespace
 from typing import Any
 
 from ct_knowledge.answer import GraphEvidence, MetricEvidence, ObjectEvidence
+from ct_knowledge.auth import Scope
 from ct_knowledge.bench import ablation as ab
 from ct_knowledge.bench.common import Question
 from ct_knowledge.router import Route
 
 DOC_MAP = {"h1": "DOC-000001", "h2": "DOC-000002", "h3": "DOC-000003"}
+SCOPE = Scope(username="ct-buyer", principals=frozenset({"buyer"}))
 
 
 def _question(**overrides: Any) -> Question:
@@ -176,7 +178,7 @@ class _FakeEmbedder:
 
 
 def test_counting_embedder_counts_calls_not_texts_and_delegates_identity() -> None:
-    counting = ab.CountingEmbedder(_FakeEmbedder())  # type: ignore[arg-type]
+    counting = ab.CountingEmbedder(_FakeEmbedder())
 
     vectors = counting.embed(["a", "b", "c"])
     counting.embed(["d"])
@@ -264,8 +266,9 @@ def test_reranker_is_present_only_when_its_folder_is_in_the_model_dir(tmp_path: 
 
 
 class _FakeBackend:
-    def __init__(self) -> None:
+    def __init__(self, *, found: bool = False) -> None:
         self.lookups: list[tuple[str, str]] = []
+        self.found = found
 
     def metric(self, scope: Any, name: str, params: dict[str, Any]) -> MetricEvidence:
         return MetricEvidence(
@@ -280,7 +283,11 @@ class _FakeBackend:
 
     def lookup(self, scope: Any, kind: str, key: str) -> ObjectEvidence:
         self.lookups.append((kind, key))
-        return ObjectEvidence(kind=kind, key=key, found=False, fields={})
+        if not self.found:
+            return ObjectEvidence(kind=kind, key=key, found=False, fields={})
+        if kind == "document":
+            return ObjectEvidence(kind=kind, key=key, found=True, fields={"content_hash": "h2"})
+        return ObjectEvidence(kind=kind, key=key, found=True, fields={"id": key})
 
     def neighbours(self, scope: Any, kind: str, key: str, depth: int) -> GraphEvidence:
         return GraphEvidence(
@@ -303,16 +310,37 @@ def test_gather_answers_a_metric_route_with_its_summed_value() -> None:
         params={"metric": "open_invoice_value", "params": {"supplier_code": "vendorID_0457"}},
     )
 
-    outcome = ab._gather(_ctx(_FakeBackend()), None, route, "q", None, "hnsw")
+    outcome = ab._gather(_ctx(_FakeBackend()), SCOPE, route, "q", None, "hnsw")
 
     assert outcome == ab.Outcome(route="sql", value=Decimal("15.50"))
 
 
-def test_gather_looks_up_each_entity_of_a_lookup_route() -> None:
-    backend = _FakeBackend()
+def test_gather_lookup_route_returns_the_documents_linked_to_each_found_record() -> None:
+    backend = _FakeBackend(found=True)
     route = Route(kind="lookup", params={"entities": {"supplier": ["vendorID_0457"]}})
 
-    outcome = ab._gather(_ctx(backend), None, route, "q", None, "hnsw")
+    outcome = ab._gather(_ctx(backend), SCOPE, route, "q", None, "hnsw")
+
+    # The lookup is not discarded: the record's linked documents are the route's evidence, so a
+    # lookup question with expected documents can be hit or missed like any other row.
+    assert outcome == ab.Outcome(route="lookup", hashes=("h1",))
+    assert backend.lookups == [("supplier", "vendorID_0457")]
+
+
+def test_gather_lookup_of_a_document_id_returns_that_document() -> None:
+    backend = _FakeBackend(found=True)
+    route = Route(kind="lookup", params={"entities": {"document": ["h2"]}})
+
+    outcome = ab._gather(_ctx(backend), SCOPE, route, "q", None, "hnsw")
+
+    assert outcome == ab.Outcome(route="lookup", hashes=("h2",))
+
+
+def test_gather_lookup_of_a_missing_record_returns_no_documents() -> None:
+    backend = _FakeBackend(found=False)
+    route = Route(kind="lookup", params={"entities": {"supplier": ["vendorID_0457"]}})
+
+    outcome = ab._gather(_ctx(backend), SCOPE, route, "q", None, "hnsw")
 
     assert outcome == ab.Outcome(route="lookup")
     assert backend.lookups == [("supplier", "vendorID_0457")]
@@ -321,7 +349,7 @@ def test_gather_looks_up_each_entity_of_a_lookup_route() -> None:
 def test_gather_graph_route_returns_the_linked_documents_only() -> None:
     route = Route(kind="graph", params={"entities": {"supplier": ["vendorID_0457"]}})
 
-    outcome = ab._gather(_ctx(_FakeBackend()), None, route, "q", None, "hnsw")
+    outcome = ab._gather(_ctx(_FakeBackend()), SCOPE, route, "q", None, "hnsw")
 
     assert outcome == ab.Outcome(route="graph", hashes=("h1",))
 
@@ -329,7 +357,7 @@ def test_gather_graph_route_returns_the_linked_documents_only() -> None:
 def test_gather_graph_route_without_an_entity_is_empty() -> None:
     route = Route(kind="graph", params={"entities": {}})
 
-    outcome = ab._gather(_ctx(_FakeBackend()), None, route, "q", None, "hnsw")
+    outcome = ab._gather(_ctx(_FakeBackend()), SCOPE, route, "q", None, "hnsw")
 
     assert outcome == ab.Outcome(route="graph")
 
@@ -349,7 +377,7 @@ def test_gather_composite_merges_its_parts() -> None:
         ],
     )
 
-    outcome = ab._gather(_ctx(_FakeBackend()), None, route, "q", None, "hnsw")
+    outcome = ab._gather(_ctx(_FakeBackend()), SCOPE, route, "q", None, "hnsw")
 
     assert outcome.route == "composite"
     assert outcome.value == Decimal("15.50")

@@ -12,6 +12,7 @@ from typing import Any
 import kl_mcp_support as support
 import pytest
 
+from ct_knowledge import timing
 from ct_knowledge.audit import MemoryAuditSink
 from ct_knowledge.auth import JwksCache, load_users
 from ct_knowledge.mcp_server import MCP_PATH, KlGate, current_identity
@@ -353,3 +354,20 @@ async def test_the_jwks_cache_is_used_for_verification() -> None:
     await call(app, headers=bearer(token), body=RPC_CALL)
     await call(app, headers=bearer(token), body=RPC_CALL)
     assert len(calls) == 1
+
+
+@pytest.mark.anyio
+async def test_a_reply_carries_the_token_check_time_in_its_server_timing_header() -> None:
+    """G8.4: the token check is timed by the gate and sent as a Server-Timing entry, so the bench
+    can split it out of the client total."""
+    sink = MemoryAuditSink()
+    status, headers, _ = await call(
+        gate(RecordingApp(), sink),
+        headers=bearer(support.token_for("ct-buyer", ("buyer",))),
+        body=RPC_CALL,
+    )
+
+    assert status == 200
+    timings = timing.parse_server_timing(headers.get("server-timing"))
+    assert set(timings) == {"token_check"}
+    assert timings["token_check"] >= 0.0
