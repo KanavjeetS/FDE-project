@@ -1,5 +1,6 @@
 """Catalogue entries hold_invoice and release_invoice (DESIGN section 7, PHASE_5_PLAN A9)."""
 
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -107,6 +108,20 @@ def test_hold_execute_then_adds_the_control_tower_comment() -> None:
     )
     assert comment["doctype"] == "Purchase Invoice"
     assert comment["name"] == INVOICE
+
+
+REAL_ID = "act.ct.39d119eaa3b2446cba80b1714d653cfe"
+
+
+def test_the_comments_name_a_real_action_id_by_its_uuid_not_its_prefix() -> None:
+    # A real id starts "act.ct."; its first 8 characters would name almost nothing ("act.ct.3").
+    real = replace(
+        ctx(ActionType.HOLD_INVOICE, INVOICE, reason="duplicate check"), action_id=REAL_ID
+    )
+    erp = erp_with()
+    hold.SPEC.execute(erp, real)
+    assert erp.calls[1]["text"].startswith("Control Tower action 39d119ea by ")
+    assert release._comment(real, "released").startswith("Control Tower action 39d119ea by ")
 
 
 def test_hold_comment_says_n_a_when_there_is_no_scenario_date() -> None:

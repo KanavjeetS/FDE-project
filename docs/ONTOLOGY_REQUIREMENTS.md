@@ -115,7 +115,7 @@ is in a gate artifact and is not repeated here.
 | Permission-aware answers: a user sees only what their principals allow | 8 | Built; cross-user results see evidence | Row security on `kl.*` with a scope hash; MCP audience `ct-kl`. `ont.*` itself has no row security (ADR-23 item 6) |
 | Hybrid retrieval with BM25 | 8 | Built, not BM25 | Uses Postgres `ts_rank_cd`, not true BM25 (ADR-23 item 3). Reranker built, off |
 | Benchmark of the knowledge layer | 8 | Built; figures see evidence | `make bench` writes `build/kl-bench/report.md` |
-| Run the control tower for learners (course pack: starter repo, milestones, marking) | 9 | Built | `make course-pack` builds `build/starter/` without the answer key |
+| Run the control tower for learners (course pack: starter repo, milestones, marking) | 9 | Built | `make course-pack` builds `build/starter/` without the trainer-only scoring files |
 | Hidden-set check of the rules | 9 | Built; counts see evidence | `make proof-hidden` runs in a throwaway copy; no rule is tuned for it |
 | Deploy the control tower on AWS | 9 | Not built (written, not deployed) | Terraform for ap-south-1 is written, validated and planned offline. The owner chose not to deploy or spend, so staging and the 30-site AWS load test were **NOT RUN** (ADR-24) |
 | Load for a cohort of learners | 9 | Built at reduced scale | A local 5-site load test is the target; the 30-site test is not run. Figures see evidence |

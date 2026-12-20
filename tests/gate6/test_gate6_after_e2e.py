@@ -9,6 +9,8 @@ triaging user; and verify_chain() passes over the whole audit chain.
 
 from __future__ import annotations
 
+import html
+import re
 from typing import Any
 
 import httpx
@@ -26,6 +28,10 @@ def _action_of(conn: Connection, of_action_id: str) -> str:
     conn.rollback()
     assert row is not None, "a browser action id has no row in ops.webhook_request"
     return str(row[0])
+
+
+def _text(html_text: str) -> str:
+    return html.unescape(re.sub(r"<[^>]+>", "", html_text)).strip()
 
 
 def _state_of(conn: Connection, action_id: str) -> str | None:
@@ -55,11 +61,12 @@ def test_g6_2_erp_and_audit_agree(
     for label, action_id in (("hold", hold), ("release", release), ("triage", triage)):
         assert _state_of(owner, action_id) == "EXECUTED", f"the {label} action is not EXECUTED"
 
-    texts = [
-        str(comment.get("content", ""))
+    # ERPNext stores a Comment as HTML (<p>...</p>): compare the text, not the markup.
+    plain = [
+        _text(str(comment.get("content", "")))
         for comment in comments_of(erp, "Purchase Invoice", name)
-        if str(comment.get("content", "")).startswith(CT_COMMENT_PREFIX)
     ]
+    texts = [text for text in plain if text.startswith(CT_COMMENT_PREFIX)]
     assert len(texts) == 2, (
         f"expected two Control Tower comments on the invoice, found {len(texts)}"
     )

@@ -203,8 +203,9 @@ export function ExceptionDrawer({ exceptionId, onClose, onChanged }: ExceptionDr
       <div
         role="dialog"
         aria-modal="true"
+        // One name in both states (loading and loaded): aria-labelledby would override it with
+        // the generic "Exception details" heading and the dialog would change its name on load.
         aria-label={`Exception ${exceptionId}`}
-        aria-labelledby={titleId}
         tabIndex={-1}
         ref={dialogRef}
         className="drawer" data-testid="exception-drawer"

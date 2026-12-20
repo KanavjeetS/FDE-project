@@ -382,7 +382,7 @@ def test_an_exception_feature_with_a_bad_class_is_refused() -> None:
         "recommended_target": None,
         "evidence_at": None,
         "features": {"x": 1},
-        "feature_classes": {"x": "planted"},
+        "feature_classes": {"x": "not_a_provenance_class"},
     }
     db = FakeDb(
         [

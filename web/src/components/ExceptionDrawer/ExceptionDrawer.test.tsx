@@ -94,6 +94,17 @@ describe("ExceptionDrawer", () => {
     expect(document.activeElement).toBe(dialog);
   });
 
+  it("keeps the dialog's name once the exception has loaded", async () => {
+    stubApi(routes(SESSION));
+    renderDrawer();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open exception EX-1" }));
+    // The loaded body (triage buttons) is present, so this is the loaded dialog, not the loading one.
+    await screen.findByRole("button", { name: "Assign to me" });
+
+    expect(screen.getByRole("dialog", { name: "Exception EX-1" })).toBeTruthy();
+  });
+
   it("closes on Escape and returns focus to the element that opened it", async () => {
     stubApi(routes(SESSION));
     renderDrawer();

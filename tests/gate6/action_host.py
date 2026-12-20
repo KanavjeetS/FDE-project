@@ -24,7 +24,7 @@ import uvicorn
 from ct_actions.config import Settings
 from ct_actions.erp import ErpClient
 
-from .support import container_id, read_settings
+from .support import container_id, owner_connection, read_settings
 
 HOST: Final[str] = "127.0.0.1"
 # 8099 belongs to the Phase 0 mock-actions container, so the gate's service uses its own port.
@@ -48,13 +48,32 @@ def _first_org(raw: str) -> str:
     return ids[0]
 
 
+def _organisation(configured: str) -> str:
+    """The organisation the actions are written for, as Gate 5 picks it: the configured one when
+    the database holds it, else the one owning most purchase orders (ont.action has a foreign key
+    to ont.organization; the .env.example default org.ct.fixture is not in the dev data)."""
+    with owner_connection(read_settings()) as owner:
+        present = {str(row[0]) for row in owner.execute("SELECT id FROM ont.organization")}
+        if configured in present:
+            return configured
+        owning = owner.execute(
+            "SELECT org_id FROM ont.purchase_order GROUP BY org_id ORDER BY count(*) DESC LIMIT 1"
+        ).fetchone()
+    if owning is None:
+        raise SystemExit("the dev database holds no organisation for the actions")
+    log.warning(
+        "CT_ORG_IDS first entry %s is not in ont.organization; using %s", configured, owning[0]
+    )
+    return str(owning[0])
+
+
 def serve_api() -> int:
     from ct_actions.api import create_app
     from ct_actions.catalogue import REGISTRY
     from ct_actions.db import connect_actions
 
     cfg, erp = _learner1(container_id())
-    org_id = _first_org(read_settings().get("CT_ORG_IDS", ""))
+    org_id = _organisation(_first_org(read_settings().get("CT_ORG_IDS", "")))
     with erp:
         app = create_app(
             cfg,

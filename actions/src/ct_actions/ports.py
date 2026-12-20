@@ -57,6 +57,12 @@ class ActionContext:
     reason: str | None = None
     scenario_ts: str | None = None  # replay-clock date for the Comment and the audit payload
 
+    @property
+    def short_id(self) -> str:
+        """The id a person reads in an ERPNext Comment (DESIGN section 7: "action 7f3c"): the
+        first 8 characters after the namespace, so act.ct.39d119ea... reads 39d119ea."""
+        return self.action_id.rsplit(".", 1)[-1][:8]
+
 
 @dataclass(frozen=True)
 class PreCheck:

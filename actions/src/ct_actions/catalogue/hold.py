@@ -89,7 +89,7 @@ def _reason_code(data: Mapping[str, Any], reason: str | None) -> str:
 def _comment(ctx: ActionContext, text: str) -> str:
     scenario = ctx.scenario_ts or "n/a"
     return (
-        f"Control Tower action {ctx.action_id[:8]} by {ctx.on_behalf_of}: {text} "
+        f"Control Tower action {ctx.short_id} by {ctx.on_behalf_of}: {text} "
         f"(scenario date {scenario})"
     )
 
