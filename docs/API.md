@@ -197,3 +197,73 @@ cascaded, the number of each operation kind, and type names; no object or link i
 Tuples are minted only for created or revived links whose type is in
 `BULK_UPSERT_TUPLE_LINK_TYPES`; `p2p` sets none, because the bridge writes the
 `organization → object` tuples itself.
+
+## Workbench BFF (Phase 6, 19 Dec 2026)
+
+The browser-facing API is `ct_webapi`, run with `make webapi` on `http://127.0.0.1:${WEBAPI_PORT:-8090}`
+(Vite proxies `/api`). Its full contract (session and CSRF rules, error codes, every route and
+response field, the SSE events) is **`webapi/API_CONTRACT.md`**; this file does not repeat it. Decisions:
+ADR-21.
+
+Rules that matter to callers:
+
+- Sign-in is development sign-in (`WEBAPI_AUTH=dev`): `POST /api/session` sets the cookie `ct_session`
+  (HttpOnly, SameSite=Strict, 8 h). Every `POST` or `DELETE` needs `X-CT-CSRF` equal to the session's
+  `csrf` value.
+- The BFF is read-only in Postgres (role `ct_web`). It writes nothing itself. The acting user is
+  always the session user: the browser cannot send an `actor_id` or name an approver.
+- The browser never sees `ACTIONS_TOKEN`; the BFF adds it when it calls the action service.
+
+BFF routes that write, all proxied to the action service:
+
+| BFF route | Calls | Notes |
+| --- | --- | --- |
+| `POST /api/actions/precheck` | `POST {ACTIONS_URL}/actions/{Type}/precheck` | writes nothing; `{"ok", "reason_code", "message"}` |
+| `POST /api/actions` | `POST {ACTIONS_URL}/actions/{Type}` | `202 accepted` or `409 refused`; poll `GET /api/actions/{of_action_id}` |
+| `POST /api/triage` | `POST {ACTIONS_URL}/triage` | assign, snooze, dismiss |
+| `POST /api/admin/clock` | `POST {ACTIONS_URL}/clock` | freeze, advance; clock admins only |
+
+## Action service routes added in Phase 6
+
+These extend "Action service as shipped (Phase 5)" above. They are served by `ct_actions.api` with the
+same bearer, media-type and 64 KB limits as the webhook. Each write is an `ont.action` row with an
+audit row from the single audit writer (ADR-21).
+
+### `POST /triage`
+
+Body: `{"exception_id", "op": "assign|snooze|dismiss", "actor", "label"?, "until"?, "note"?}`.
+
+- `op` assign sets the exception to `ASSIGNED` and the owner to the actor; snooze sets `SNOOZED` until
+  an ISO-8601 UTC instant in the future; dismiss sets `DISMISSED` and needs `label` of
+  `WITHIN_TOLERANCE`, `KNOWN_SUPPLIER_PRACTICE` or `DATA_ERROR`.
+- Action types written: `TRIAGE_ASSIGN`, `TRIAGE_SNOOZE`, `TRIAGE_DISMISS`; state `EXECUTED` at once;
+  no outbox and no ERPNext call.
+- Permission: the actor needs one of `AP_CLERK`, `AP_MANAGER`, `BUYER`.
+- Answers: `200 {"status": "executed", "action_id", "state", "reason_code", "audit_id"}` or
+  `409 {"status": "refused", ..., "reason_code"}`.
+
+### `POST /clock`
+
+Body: `{"op": "freeze|advance", "value"?, "actor"}` (`value` is days, 1 to 3650, for `advance`).
+Writes `CLOCK_SET` and moves `ops.clock`. Only users listed in `CT_CLOCK_ADMINS` (default
+`mia.manager`) may call it. Same answer shape as `/triage`.
+
+### `POST /actions/{ActionType}/precheck`
+
+Same body as the webhook; `of_action_id` is optional. It runs the authority check and then the
+catalogue pre-check with a fresh ERPNext read, and writes nothing.
+
+`200 {"ok": true|false, "reason_code": "allowed" | <refusal code>, "message": "..."}`.
+`RaisePurchaseOrder`, `ApprovePurchaseOrder` and `OpenSupplierQuery` still fail closed, as in Phase 5
+(the ontology-key mapping is deferred), so their pre-check reports a refusal.
+
+## Assistant and knowledge-layer surfaces (Phases 7 and 8)
+
+- **Assistant** (`assistant/`): no HTTP server. It runs as `make assistant-run EXC=<id>` and as the
+  evaluation `make eval` / `make eval-offline`. Its read-only tool, model and validator interfaces are in
+  `assistant/INTERFACES.md`. It proposes an action; a person approves in `ct_assistant.review`, and
+  only then is the action-service webhook called (ADR-22).
+- **Knowledge-layer MCP server** (`knowledge/`): `make kl-mcp`, streamable HTTP on
+  `http://127.0.0.1:${KL_MCP_PORT:-8765}`. Every call needs `Authorization: Bearer <Keycloak token>`
+  (realm `openfoundry`, audience or `azp` `ct-kl`); no tool takes a user or principal argument. Module
+  interfaces are in `knowledge/INTERFACES.md`; decisions in ADR-23.

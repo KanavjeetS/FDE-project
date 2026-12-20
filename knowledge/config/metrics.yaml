@@ -1,0 +1,59 @@
+# Named, parameterised metrics (PHASE_8_PLAN D8). The server runs only these fixed SELECTs and never
+# generates SQL. Each sql is one SELECT over a kl.v_* security_invoker view. Placeholders are psycopg
+# named parameters %(name)s and must match the declared params exactly. A supplier_code parameter
+# matches the vendor code (vendorID_0042) or the ontology id (sup.bpi.vendorID_0042).
+# metrics.py refuses the file at load time if any rule above is broken.
+version: 1
+metrics:
+  invoices_on_hold:
+    description: Invoices on hold per supplier, with count and total amount in EUR (one supplier when a code is given).
+    params:
+      supplier_code: {type: supplier_code, required: false}
+    sql: >-
+      SELECT m.supplier_id, s.vendor_code, m.invoice_count, m.total_amount_eur, m.total_outstanding_eur
+      FROM kl.v_metric_invoices_on_hold AS m
+      JOIN kl.v_supplier AS s ON s.id = m.supplier_id
+      WHERE %(supplier_code)s::text IS NULL OR s.vendor_code = %(supplier_code)s OR s.id = %(supplier_code)s
+      ORDER BY m.total_amount_eur DESC
+      LIMIT 50
+  open_invoice_value:
+    description: Open invoice value in EUR per supplier (outstanding amount above zero, status not CANCELLED), with the open invoice count.
+    params:
+      supplier_code: {type: supplier_code, required: false}
+    sql: >-
+      SELECT i.supplier_id, s.vendor_code, count(*) AS open_invoice_count,
+             COALESCE(sum(i.outstanding_eur), 0) AS open_invoice_value_eur
+      FROM kl.v_invoice AS i
+      JOIN kl.v_supplier AS s ON s.id = i.supplier_id
+      WHERE i.outstanding_eur > 0 AND i.status <> 'CANCELLED'
+        AND (%(supplier_code)s::text IS NULL OR s.vendor_code = %(supplier_code)s OR s.id = %(supplier_code)s)
+      GROUP BY i.supplier_id, s.vendor_code
+      ORDER BY open_invoice_value_eur DESC
+      LIMIT 50
+  open_po_value:
+    description: Open purchase order value in EUR per supplier (status not CLOSED or CANCELLED), with the PO count.
+    params:
+      supplier_code: {type: supplier_code, required: false}
+    sql: >-
+      SELECT m.supplier_id, s.vendor_code, m.po_count, m.open_po_value_eur
+      FROM kl.v_metric_open_po_value AS m
+      JOIN kl.v_supplier AS s ON s.id = m.supplier_id
+      WHERE %(supplier_code)s::text IS NULL OR s.vendor_code = %(supplier_code)s OR s.id = %(supplier_code)s
+      ORDER BY m.open_po_value_eur DESC
+      LIMIT 50
+  invoices_by_status:
+    description: Invoice count and total amount in EUR by invoice status.
+    params: {}
+    sql: >-
+      SELECT m.status, m.invoice_count, m.total_amount_eur
+      FROM kl.v_metric_invoices_by_status AS m
+      ORDER BY m.invoice_count DESC
+      LIMIT 50
+  documents_by_source:
+    description: Number of indexed documents per source system.
+    params: {}
+    sql: >-
+      SELECT m.source_system, m.document_count
+      FROM kl.v_metric_documents_by_source AS m
+      ORDER BY m.document_count DESC
+      LIMIT 50

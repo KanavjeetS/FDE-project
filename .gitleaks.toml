@@ -46,3 +46,39 @@ description = ".env.example names the planting and synthetic seeds with empty va
 condition = "AND"
 paths = ['''^\.env\.example$''']
 regexes = ['''CT_(PLANT_SEED_(PUBLIC|HIDDEN)|SYNTH_SEED)\s*=\s*$''']
+
+# Phases 6-9: ontology object keys (sup.bpi.vendorID_0042, po.bpi.companyID_0000.4507001339,
+# exc.r1..., poi..., bare vendorID_NNNN) sit in fields named supplier_key/subject_key/key and trip
+# generic-api-key. They are public identifiers, not credentials. This entry applies to that rule
+# only and matches only the ontology key shape (checked 20 Dec 2026: none equals a .env value).
+[[allowlists]]
+id = "ontology-object-keys"
+description = "Ontology object keys in fields named *key (public identifiers)"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+regexes = [
+  '''^(sup|po|poi|exc|inv|gr|pay|act)\.[A-Za-z0-9_.-]+$''',
+  '''^vendorID_[0-9]+$''',
+]
+
+# Phases 6-9: deliberate fake values in tests that prove the secret scanners and the session
+# signature check work. Exact values only, in these files only (condition AND).
+[[allowlists]]
+id = "test-fixture-fakes"
+description = "Fake credentials used as scanner and forgery test inputs"
+condition = "AND"
+regexTarget = "line"
+paths = [
+  '''^tests/test_course_pack\.py$''',
+  '''^knowledge/tests/test_kl_audit\.py$''',
+  '''^webapi/tests/test_webapi_session\.py$''',
+]
+regexes = [
+  '''AKIAABCDEFGHIJKLMNOP''',
+  '''Zx9kQp2mWv7rTn4bYc8s''',
+  '''CT_PLANT_SEED_HIDDEN=918273645''',
+  '''"# CT_PLANT_SEED_PUBLIC =",''',
+  '''"# CT_SYNTH_SEED=abcdefgh1234",''',
+  '''JWT = "eyJhbGciOiJSUzI1NiJ9\.eyJzdWIiOiJjdC1idXllciJ9\.''',
+  '''eyJ1IjoibWlhLm1hbmFnZXIifQ\.forged''',
+]

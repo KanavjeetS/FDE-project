@@ -1,0 +1,35 @@
+#!/bin/bash
+# First boot only. No secrets here: the deploy script pulls /ct values from SSM at deploy time.
+set -euo pipefail
+exec > >(tee /var/log/ct-user-data.log) 2>&1
+
+dnf install -y docker amazon-cloudwatch-agent
+systemctl enable --now docker amazon-ssm-agent
+
+# Docker Compose plugin, pinned version, checksum verified.
+mkdir -p /usr/local/lib/docker/cli-plugins
+base="https://github.com/docker/compose/releases/download/${compose_version}"
+curl -fsSL "$base/docker-compose-linux-x86_64" -o /usr/local/lib/docker/cli-plugins/docker-compose
+curl -fsSL "$base/docker-compose-linux-x86_64.sha256" -o /tmp/compose.sha256
+(cd /usr/local/lib/docker/cli-plugins && echo "$(cut -d' ' -f1 /tmp/compose.sha256)  docker-compose" | sha256sum -c -)
+chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+
+mkdir -p /opt/ct/releases
+echo "${host_role}" > /opt/ct/HOST_ROLE
+echo "${profiles}" > /opt/ct/COMPOSE_PROFILES
+echo "${ssm_path}" > /opt/ct/SSM_PATH
+echo "${region}" > /opt/ct/REGION
+
+cat > /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json <<'CWJSON'
+{
+  "agent": { "metrics_collection_interval": 300 },
+  "metrics": {
+    "append_dimensions": { "InstanceId": "$${aws:InstanceId}" },
+    "metrics_collected": {
+      "mem":  { "measurement": ["mem_used_percent"] },
+      "disk": { "measurement": ["used_percent"], "resources": ["/"], "drop_device": true }
+    }
+  }
+}
+CWJSON
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json

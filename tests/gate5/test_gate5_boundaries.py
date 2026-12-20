@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import ast
 import logging
+import subprocess
 import tomllib
 from collections.abc import Iterator
 from pathlib import Path
@@ -43,6 +44,18 @@ def _python_files(root: Path) -> list[Path]:
     return sorted(p for p in root.rglob("*.py") if "__pycache__" not in p.parts)
 
 
+def _tracked_python_files() -> list[Path]:
+    """The Python files git tracks. Generated trees such as build/ are untracked and never count."""
+    listed = subprocess.run(
+        ["git", "ls-files"],  # noqa: S607 - fixed argv: git ls-files in the repo root
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return sorted(REPO / name for name in listed.splitlines() if name.endswith(".py"))
+
+
 def test_g5_9_the_logic_code_imports_no_http_client_or_erpnext_library() -> None:
     logic = REPO / "logic"
     files = _python_files(logic)
@@ -62,7 +75,7 @@ def test_g5_9_only_actions_and_the_ct_hooks_reach_the_erpnext_write_client() -> 
     Test code is not production code and is not scanned."""
     allowed = ((REPO / "actions").resolve(), (REPO / "erpnext" / "ct_hooks").resolve())
     outside: list[str] = []
-    for path in _python_files(REPO):
+    for path in _tracked_python_files():
         resolved = path.resolve()
         if any(resolved.is_relative_to(root) for root in allowed):
             continue

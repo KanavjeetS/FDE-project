@@ -1,0 +1,6 @@
+# Copy to staging.tfvars (gitignore it) and fill in. Never put secrets here.
+topology           = "single" # or "cohort"
+alert_email        = "you@example.com"
+monthly_budget_usd = 50
+admin_cidr         = "" # "x.x.x.x/32" to open 80/443 to your IP only; empty = SSM port forwarding only
+# github_oidc_provider_arn = "arn:aws:iam::<account>:oidc-provider/token.actions.githubusercontent.com"

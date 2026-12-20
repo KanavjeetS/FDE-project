@@ -110,6 +110,9 @@ REVOKE ALL ON ont.audit_record, ops.audit_payload, ont.action, ont.employee, ont
     ops.action_authority FROM ct_actions;
 REVOKE ALL (state, approver_id, _ont_hash, _loaded_at) ON ont.action FROM ct_actions;
 REVOKE ALL ON SEQUENCE ops.outbox_id_seq, ops.anchor_id_seq FROM ct_actions;
+-- 0003 grants ct_ingest USAGE on ALL sequences in ops each time the migrations replay, which would
+-- reach these later sequences; ct_ingest never writes the outbox or anchors, so take it back here.
+REVOKE ALL ON SEQUENCE ops.outbox_id_seq, ops.anchor_id_seq FROM ct_ingest;
 
 GRANT USAGE ON SCHEMA ont, ops TO ct_actions;
 GRANT SELECT ON ont.employee, ont.invoice, ont.purchase_order, ont.supplier, ont.exception TO ct_actions;

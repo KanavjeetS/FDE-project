@@ -42,38 +42,56 @@ EXPECTED_PERSONS = {
     "nora.norole": [],
 }
 
-# Every privilege ct_actions may hold (plan A2), as "object privilege" lines.
-EXPECTED_GRANTS = sorted(
-    [
-        "schema ont USAGE",
-        "schema ops USAGE",
-        "ont.action INSERT",
-        "ont.action SELECT",
-        "ont.action(_loaded_at) UPDATE",
-        "ont.action(_ont_hash) UPDATE",
-        "ont.action(approver_id) UPDATE",
-        "ont.action(state) UPDATE",
-        "ont.audit_record INSERT",
-        "ont.audit_record SELECT",
-        "ont.employee SELECT",
-        "ont.exception SELECT",
-        "ont.invoice SELECT",
-        "ont.purchase_order SELECT",
-        "ont.supplier SELECT",
-        "ops.action_authority SELECT",
-        "ops.anchor INSERT",
-        "ops.anchor SELECT",
-        "ops.anchor_id_seq USAGE",
-        # added by 0013 (the durable webhook ledger)
+# Every privilege ct_actions holds after 0012 (plan A2), as "object privilege" lines.
+GRANTS_0012 = [
+    "schema ont USAGE",
+    "schema ops USAGE",
+    "ont.action INSERT",
+    "ont.action SELECT",
+    "ont.action(_loaded_at) UPDATE",
+    "ont.action(_ont_hash) UPDATE",
+    "ont.action(approver_id) UPDATE",
+    "ont.action(state) UPDATE",
+    "ont.audit_record INSERT",
+    "ont.audit_record SELECT",
+    "ont.employee SELECT",
+    "ont.exception SELECT",
+    "ont.invoice SELECT",
+    "ont.purchase_order SELECT",
+    "ont.supplier SELECT",
+    "ops.action_authority SELECT",
+    "ops.anchor INSERT",
+    "ops.anchor SELECT",
+    "ops.anchor_id_seq USAGE",
+    "ops.audit_payload INSERT",
+    "ops.audit_payload SELECT",
+    "ops.outbox INSERT",
+    "ops.outbox SELECT",
+    "ops.outbox UPDATE",
+    "ops.outbox_id_seq USAGE",
+]
+
+# Grants that later migrations add to ct_actions. Each entry is documented with its source file.
+GRANTS_ADDED_LATER = {
+    # 0013_actions_hardening.sql, section 3: the durable webhook ledger (SELECT, INSERT only).
+    "0013_actions_hardening.sql": [
         "ops.webhook_request INSERT",
         "ops.webhook_request SELECT",
-        "ops.audit_payload INSERT",
-        "ops.audit_payload SELECT",
-        "ops.outbox INSERT",
-        "ops.outbox SELECT",
-        "ops.outbox UPDATE",
-        "ops.outbox_id_seq USAGE",
-    ]
+    ],
+    # 0014_workbench.sql, section 3: the triage row, the exception status column, the clock row.
+    "0014_workbench.sql": [
+        "ops.exception_triage INSERT",
+        "ops.exception_triage SELECT",
+        "ops.exception_triage UPDATE",
+        "ont.exception(status) UPDATE",
+        "ops.clock SELECT",
+        "ops.clock UPDATE",
+    ],
+    # 0015_assistant.sql and 0016_kl.sql grant nothing to ct_actions (checked by grep).
+}
+
+EXPECTED_GRANTS = sorted(
+    GRANTS_0012 + [grant for later in GRANTS_ADDED_LATER.values() for grant in later]
 )
 
 GRANT_LINES = r"""
@@ -260,6 +278,13 @@ def migration_text() -> str:
     return MIGRATION.read_text(encoding="utf-8")
 
 
+def all_migrations_text() -> str:
+    """Every migration in sorted name order, as `make db-migrate` replays them (cat *.sql)."""
+    return "".join(
+        path.read_text(encoding="utf-8") + "\n" for path in sorted(MIGRATIONS.glob("*.sql"))
+    )
+
+
 def load_authority() -> Any:
     return json.loads(AUTHORITY.read_text(encoding="utf-8"))
 
@@ -378,16 +403,7 @@ def test_trigger_refuses_for_the_owner(scratch: str, name: str) -> None:
 
 
 def test_second_application_changes_nothing(scratch: str) -> None:
-    script = (
-        "BEGIN;\n"
-        + FINGERPRINT
-        + migration_text()
-        + "\n"
-        + migration_text()
-        + "\n"
-        + FINGERPRINT
-        + "ROLLBACK;\n"
-    )
+    script = "BEGIN;\n" + FINGERPRINT + all_migrations_text() + "\n" + FINGERPRINT + "ROLLBACK;\n"
     lines = run_ok(script, scratch)
     assert len(lines) == 2, lines
     assert lines[0] == lines[1]

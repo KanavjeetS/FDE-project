@@ -15,6 +15,17 @@ row. A transaction-scoped advisory lock on the id serialises the check, the requ
 so two identical retries cannot both create an action. A retry is answered as a duplicate with the
 stored action id; a reused id with another body is ID_REUSED.
 
+Trust in the identity params (review finding 1): `actor_id`, `approver` and the person named in
+`params` (`second_approver_id`, `approver_id`, `draft_approved_by`) are trusted only because the
+caller holds the bearer. Only server-side callers (the BFF, the assistant, the tests) may send
+them; the BFF never forwards a browser value for these (it refuses the request, 422, and sends
+None itself). The service checks each named person against ops.action_authority, so a server-side
+caller can still name a person, but cannot make the check pass for one who lacks the authority.
+
+Triage and clock writes take an optional `Idempotency-Key` (the BFF sends `wb-<uuid4>`). The key
+and the canonical body's sha256 are stored in `ops.webhook_request`; a retry with the same body gets
+the first answer, the same key with another body is 409 ID_REUSED (ops_actions docstring).
+
 TODO (deferred, PHASE_5_PLAN C4): the supplier key (`target_key`) and the material key of a raise
 are not mapped to ERPNext names here. Until that mapping lands, RaisePurchaseOrder and
 OpenSupplierQuery fail closed: the pre-check refuses them with a fixed code.
@@ -33,6 +44,7 @@ import re
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any, Final
 
 import psycopg
@@ -41,7 +53,7 @@ from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
-from ct_actions import service
+from ct_actions import ops_actions, precheck, service
 from ct_actions.authority import ActionType
 from ct_actions.config import Settings, require_value
 from ct_actions.ports import ErpPort
@@ -61,6 +73,7 @@ JSON_MEDIA: Final = "application/json"
 ID_PATTERN: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,199}")
 UNDO_ID_PATTERN: Final = re.compile(r"act\.ct\.[A-Za-z0-9._@-]+")
 MAX_UNDO_ID_LENGTH: Final = 200
+_PRECHECK_ID: Final = "precheck"  # stands in for an absent of_action_id; never stored
 
 
 @dataclass(frozen=True)
@@ -280,6 +293,123 @@ def create_app(
             return _invalid(checked)
         return await run_in_threadpool(submit, checked)
 
+    def run_triage(
+        req: ops_actions.TriageRequest, idem: ops_actions.Idempotency | None
+    ) -> JSONResponse:
+        conn: Connection | None = None
+        try:
+            conn = conn_factory()
+            outcome = ops_actions.triage(conn, req, org_id=org, idempotency=idem)
+        except ops_actions.IdempotencyConflict:
+            return _refusal(409, "ID_REUSED")
+        except LookupError:
+            return _refusal(404, "EXCEPTION_NOT_FOUND")
+        except Exception as exc:
+            return _internal(exc)
+        finally:
+            if conn is not None:
+                conn.close()
+        return _ops_answer(outcome)
+
+    def run_clock(
+        req: ops_actions.ClockRequest, idem: ops_actions.Idempotency | None
+    ) -> JSONResponse:
+        conn: Connection | None = None
+        try:
+            conn = conn_factory()
+            outcome = ops_actions.clock(
+                conn,
+                req,
+                org_id=org,
+                admins=ops_actions.clock_admins(os.environ),
+                idempotency=idem,
+            )
+        except ops_actions.IdempotencyConflict:
+            return _refusal(409, "ID_REUSED")
+        except Exception as exc:
+            return _internal(exc)
+        finally:
+            if conn is not None:
+                conn.close()
+        return _ops_answer(outcome)
+
+    def run_precheck(sub: _Submission) -> JSONResponse:
+        conn: Connection | None = None
+        try:
+            conn = conn_factory()
+            result = precheck.check(
+                conn,
+                erp,
+                registry,
+                sub.action_type,
+                requester=sub.requester,
+                approver=sub.approver,
+                target=sub.target,
+                params=sub.params,
+                reason=sub.reason,
+                action_id=sub.of_action_id,
+                confirmed=sub.confirmed,
+            )
+        except Exception as exc:
+            return _internal(exc)
+        finally:
+            if conn is not None:
+                conn.close()
+        return JSONResponse(
+            status_code=200,
+            content={"ok": result.ok, "reason_code": result.reason_code, "message": result.message},
+        )
+
+    @app.post("/triage")
+    async def triage_action(request: Request) -> JSONResponse:
+        if not _bearer_ok(request, token):
+            return _refusal(401, "UNAUTHENTICATED")
+        payload = await _read_object(request)
+        if isinstance(payload, JSONResponse):
+            return payload
+        try:
+            req = ops_actions.parse_triage(payload, now=datetime.now(UTC))
+        except ops_actions.InvalidRequest as exc:
+            return _invalid(exc.field)
+        idem = _idempotency(request, payload)
+        if isinstance(idem, JSONResponse):
+            return idem
+        return await run_in_threadpool(run_triage, req, idem)
+
+    @app.post("/clock")
+    async def clock_action(request: Request) -> JSONResponse:
+        if not _bearer_ok(request, token):
+            return _refusal(401, "UNAUTHENTICATED")
+        payload = await _read_object(request)
+        if isinstance(payload, JSONResponse):
+            return payload
+        try:
+            req = ops_actions.parse_clock(payload)
+        except ops_actions.InvalidRequest as exc:
+            return _invalid(exc.field)
+        idem = _idempotency(request, payload)
+        if isinstance(idem, JSONResponse):
+            return idem
+        return await run_in_threadpool(run_clock, req, idem)
+
+    @app.post("/actions/{action_type}/precheck")
+    async def precheck_action(action_type: str, request: Request) -> JSONResponse:
+        if not _bearer_ok(request, token):
+            return _refusal(401, "UNAUTHENTICATED")
+        route = _ROUTES.get(action_type)
+        if route is None:
+            return _refusal(404, "UNKNOWN_ACTION_TYPE")
+        payload = await _read_object(request)
+        if isinstance(payload, JSONResponse):
+            return payload
+        probe = dict(payload)
+        if "of_action_id" not in probe:  # optional for a pre-check; the id is never stored
+            probe["of_action_id"] = _PRECHECK_ID
+        checked = _check(probe, action_type, route, probe.get("of_action_id"), "")
+        if isinstance(checked, str):
+            return _invalid(checked)
+        return await run_in_threadpool(run_precheck, checked)
+
     return app
 
 
@@ -446,6 +576,47 @@ def _bearer_ok(request: Request, token: str) -> bool:
 
 def _media_type(request: Request) -> str:
     return request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+
+
+async def _read_object(request: Request) -> dict[str, Any] | JSONResponse:
+    """The JSON object of a body, or the refusal: 415, 413, or 422 naming `body`. The bearer is
+    checked by the caller."""
+    if _media_type(request) != JSON_MEDIA:
+        return _refusal(415, "UNSUPPORTED_MEDIA_TYPE")
+    raw = await _read_capped(request)
+    if raw is None:
+        return _refusal(413, "PAYLOAD_TOO_LARGE")
+    payload = _parse_object(raw)
+    if payload is None:
+        return _invalid("body")
+    return payload
+
+
+def _idempotency(
+    request: Request, payload: Mapping[str, Any]
+) -> ops_actions.Idempotency | JSONResponse | None:
+    """The optional `Idempotency-Key` of a triage or clock write. Its body is the canonical JSON of
+    the request, so a retry with the same fields matches whatever its spacing."""
+    key = request.headers.get("idempotency-key")
+    if key is None:
+        return None
+    if ID_PATTERN.fullmatch(key) is None:
+        return _invalid("Idempotency-Key")
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    return ops_actions.Idempotency(key, hashlib.sha256(canonical.encode("utf-8")).hexdigest())
+
+
+def _ops_answer(outcome: ops_actions.WriteOutcome) -> JSONResponse:
+    """An EXECUTED triage or clock write is 200; a REFUSED one is 409, with reason and audit id."""
+    content = {
+        "action_id": outcome.action_id,
+        "state": outcome.state.value,
+        "reason_code": outcome.reason,
+        "audit_id": outcome.audit_id,
+    }
+    if outcome.state is State.EXECUTED:
+        return JSONResponse(status_code=200, content={"status": "executed", **content})
+    return JSONResponse(status_code=409, content={"status": "refused", **content})
 
 
 async def _read_capped(request: Request) -> bytes | None:

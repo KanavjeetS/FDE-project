@@ -1,0 +1,85 @@
+# Staging deploy (task 9.3, ADR-24 D1/D5). Manual dispatch only; no stored AWS keys (GitHub OIDC).
+# The role ARN comes from the repo variable AWS_DEPLOY_ROLE_ARN (terraform output github_deploy_role_arn).
+# The OIDC role trusts only repo:KanavjeetS/FDE-project:ref:refs/heads/main, so run it from main.
+name: deploy-staging
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  quality:
+    name: lint, types, unit tests, secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: web/.nvmrc
+
+      - name: Install toolchain
+        run: |
+          corepack enable
+          uv sync --locked --all-packages
+          cd web && corepack pnpm@9.15.4 install --frozen-lockfile
+
+      - name: pre-commit (ruff, ruff-format, mypy, eslint, gitleaks)
+        run: uv run pre-commit run --all-files --show-diff-on-failure
+
+      - name: Python unit tests with coverage gate (85%)
+        run: uv run pytest -q --cov --cov-report=term-missing
+
+      - name: ct_hooks host tests
+        run: uv run pytest -q --no-cov erpnext/ct_hooks/tests
+
+      - name: Web unit tests and build
+        run: |
+          cd web
+          corepack pnpm@9.15.4 test
+          corepack pnpm@9.15.4 build
+
+  deploy:
+    name: deploy to staging (SSM)
+    needs: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: staging
+    permissions:
+      id-token: write # OIDC token for the AWS role
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Assume AWS role via OIDC
+        uses: aws-actions/configure-aws-credentials@v4 # TODO: pin to a commit SHA like the actions above
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-south-1
+
+      # infra/deploy/*.sh are written by task 9.8. In CI the quality job above replaces the local ci-local record.
+      - name: Deploy
+        env:
+          ENV: staging
+          CT_CI_VERIFIED: "1"
+        run: bash infra/deploy/deploy.sh staging
+
+      - name: Smoke
+        run: bash infra/deploy/smoke.sh staging

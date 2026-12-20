@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "note": "Group principals seed kl.user_principal (PHASE_8_PLAN D6). Roles mirror infra/keycloak/ct-test-users.json and are informational here: the server takes roles from the verified token.",
+  "groups": ["finance", "procurement", "legal", "exec", "it"],
+  "users": {
+    "ct-admin": {"roles": ["admin"], "groups": ["it", "exec"]},
+    "ct-analyst": {"roles": ["analyst"], "groups": ["legal"]},
+    "ct-ap-clerk": {"roles": ["ap_clerk"], "groups": ["finance"]},
+    "ct-ap-manager": {"roles": ["ap_manager"], "groups": ["finance"]},
+    "ct-ap-manager-2": {"roles": ["ap_manager"], "groups": ["finance", "procurement"]},
+    "ct-approver": {"roles": ["approver"], "groups": ["finance", "exec"]},
+    "ct-buyer": {"roles": ["buyer"], "groups": ["procurement"]},
+    "ct-fga-only": {"roles": [], "groups": []},
+    "ct-nobody": {"roles": [], "groups": []}
+  }
+}

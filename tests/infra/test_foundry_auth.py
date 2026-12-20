@@ -521,6 +521,19 @@ def test_first_run_converges_roles_users_client_and_tuples(
     assert BRIDGE_SECRET not in out and ADMIN_PASSWORD not in out
 
 
+def test_the_public_ct_kl_client_is_created_with_an_audience_mapper(
+    world: FakeWorld, env: dict[str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, out, err = _run(env, world, capsys)
+    assert code == 0, err
+    assert "ok: client ct-kl converged" in out
+    client = next(c for c in world.clients.values() if c["clientId"] == "ct-kl")
+    assert client["publicClient"] is True and client["serviceAccountsEnabled"] is False
+    assert client["attributes"]["pkce.code.challenge.method"] == "S256"
+    mappers = list(world.mappers[client["id"]].values())
+    assert [m["config"]["included.client.audience"] for m in mappers] == ["ct-kl"]
+
+
 def test_second_run_creates_nothing_and_writes_no_tuples(
     world: FakeWorld, env: dict[str, str], capsys: pytest.CaptureFixture[str]
 ) -> None:

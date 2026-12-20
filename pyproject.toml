@@ -14,6 +14,7 @@ members = [
   "logic",
   "logic/conformance",
   "actions",
+  "webapi",
   "assistant",
   "knowledge",
 ]
@@ -26,13 +27,15 @@ dev = [
   "mypy>=1.11",
   "psycopg[binary]>=3.2",
   "boto3>=1.35",
+  "types-pyyaml>=6.0",
   "pre-commit>=4.7",
+  "locust==2.48.0",
 ]
 
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["dataplane/src", "loader/src", "logic/src", "logic/conformance/src", "actions/src", "assistant/src", "knowledge/src"]
+src = ["dataplane/src", "loader/src", "logic/src", "logic/conformance/src", "actions/src", "webapi/src", "assistant/src", "knowledge/src"]
 # Not ours to lint: upstream submodules, the throwaway spike (kept as a record), data, and the
 # kit's dataset downloader (kept byte-for-byte as delivered by the kit).
 extend-exclude = [
@@ -61,7 +64,7 @@ select = ["E", "F", "I", "UP", "B", "SIM", "S", "RUF"]
 [tool.mypy]
 strict = true
 python_version = "3.12"
-files = ["dataplane/src", "loader/src", "logic/src", "logic/conformance/src", "actions/src", "assistant/src", "knowledge/src"]
+files = ["dataplane/src", "loader/src", "logic/src", "logic/conformance/src", "actions/src", "webapi/src", "assistant/src", "knowledge/src"]
 
 # No type stubs for the logic-layer engines (ADR-18, L12).
 [[tool.mypy.overrides]]
@@ -69,12 +72,12 @@ module = ["zen", "zen.*", "lightgbm", "lightgbm.*", "pm4py", "pm4py.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-testpaths = ["dataplane/tests", "loader/tests", "logic/tests", "logic/conformance/tests", "actions/tests", "assistant/tests", "knowledge/tests", "tests/mocks", "tests/infra"]
+testpaths = ["dataplane/tests", "loader/tests", "logic/tests", "logic/conformance/tests", "actions/tests", "webapi/tests", "assistant/tests", "knowledge/tests", "tests/mocks", "tests/infra", "tests/terraform", "tests/deploy", "tests/load"]
 addopts = "--strict-markers"
 
 [tool.coverage.run]
 branch = true
-source = ["ct_dataplane", "ct_loader", "ct_logic", "ct_conformance", "ct_actions", "ct_assistant", "ct_knowledge"]
+source = ["ct_dataplane", "ct_loader", "ct_logic", "ct_conformance", "ct_actions", "ct_webapi", "ct_assistant", "ct_knowledge"]
 
 [tool.coverage.report]
 fail_under = 85

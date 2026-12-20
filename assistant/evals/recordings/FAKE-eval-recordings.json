@@ -1,0 +1,1742 @@
+{
+ "cases": [
+  {
+   "as_of": "2026-12-19T00:00:00+00:00",
+   "case_id": "00000000000000000000000000000001",
+   "case_ref": "00000000000000000000000000000001",
+   "checker_rounds": [],
+   "exception_id": null,
+   "facts_of_record": "{\"fake\": true, \"subject\": \"poi.fake.0001_00010\", \"supplier\": \"sup.fake.0001\"}",
+   "kind": "blind",
+   "rule_id": "R1",
+   "rule_reason": "rule R1, as defined in logic/rules",
+   "subject_key": "poi.fake.0001_00010",
+   "subject_type": "PurchaseOrderItem",
+   "tool_answers": {
+    "get_invoice": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.fake.0001"
+       }
+      },
+      "key": "poi.fake.0001_00010"
+     }
+    },
+    "get_po": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.fake.0001"
+       }
+      },
+      "key": "poi.fake.0001_00010"
+     }
+    },
+    "get_po_item": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.fake.0001"
+       }
+      },
+      "key": "poi.fake.0001_00010"
+     }
+    },
+    "get_rule": {
+     "recorded": "FAKE"
+    },
+    "get_supplier": {
+     "object": {
+      "fields": {
+       "name": {
+        "value": "FAKE supplier"
+       }
+      },
+      "key": "sup.fake.0001"
+     }
+    }
+   }
+  },
+  {
+   "as_of": "2026-12-19T00:00:00+00:00",
+   "case_id": "00000000000000000000000000000002",
+   "case_ref": "00000000000000000000000000000002",
+   "checker_rounds": [],
+   "exception_id": null,
+   "facts_of_record": "{\"fake\": true, \"subject\": \"poi.fake.0002_00010\", \"supplier\": \"sup.fake.0001\"}",
+   "kind": "blind",
+   "rule_id": "R2",
+   "rule_reason": "rule R2, as defined in logic/rules",
+   "subject_key": "poi.fake.0002_00010",
+   "subject_type": "PurchaseOrderItem",
+   "tool_answers": {
+    "get_invoice": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.fake.0001"
+       }
+      },
+      "key": "poi.fake.0002_00010"
+     }
+    },
+    "get_po": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.fake.0001"
+       }
+      },
+      "key": "poi.fake.0002_00010"
+     }
+    },
+    "get_po_item": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.fake.0001"
+       }
+      },
+      "key": "poi.fake.0002_00010"
+     }
+    },
+    "get_rule": {
+     "recorded": "FAKE"
+    },
+    "get_supplier": {
+     "object": {
+      "fields": {
+       "name": {
+        "value": "FAKE supplier"
+       }
+      },
+      "key": "sup.fake.0001"
+     }
+    }
+   }
+  },
+  {
+   "as_of": "2026-12-19T00:00:00+00:00",
+   "case_id": "00000000000000000000000000000003",
+   "case_ref": "00000000000000000000000000000003",
+   "checker_rounds": [],
+   "exception_id": null,
+   "facts_of_record": "{\"fake\": true, \"subject\": \"poi.fake.0003_00010\", \"supplier\": \"sup.fake.0001\"}",
+   "kind": "blind",
+   "rule_id": "R3",
+   "rule_reason": "rule R3, as defined in logic/rules",
+   "subject_key": "poi.fake.0003_00010",
+   "subject_type": "PurchaseOrderItem",
+   "tool_answers": {
+    "get_invoice": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.fake.0001"
+       }
+      },
+      "key": "poi.fake.0003_00010"
+     }
+    },
+    "get_po": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.fake.0001"
+       }
+      },
+      "key": "poi.fake.0003_00010"
+     }
+    },
+    "get_po_item": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.fake.0001"
+       }
+      },
+      "key": "poi.fake.0003_00010"
+     }
+    },
+    "get_rule": {
+     "recorded": "FAKE"
+    },
+    "get_supplier": {
+     "object": {
+      "fields": {
+       "name": {
+        "value": "FAKE supplier"
+       }
+      },
+      "key": "sup.fake.0001"
+     }
+    }
+   }
+  },
+  {
+   "as_of": "2026-12-19T00:00:00+00:00",
+   "case_id": "00000000000000000000000000000004",
+   "case_ref": "00000000000000000000000000000004",
+   "checker_rounds": [],
+   "exception_id": null,
+   "facts_of_record": "{\"fake\": true, \"subject\": \"poi.fake.0004_00010\", \"supplier\": \"sup.fake.0001\"}",
+   "kind": "blind",
+   "rule_id": "R4",
+   "rule_reason": "rule R4, as defined in logic/rules",
+   "subject_key": "poi.fake.0004_00010",
+   "subject_type": "PurchaseOrderItem",
+   "tool_answers": {
+    "get_invoice": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.fake.0001"
+       }
+      },
+      "key": "poi.fake.0004_00010"
+     }
+    },
+    "get_po": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.fake.0001"
+       }
+      },
+      "key": "poi.fake.0004_00010"
+     }
+    },
+    "get_po_item": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.fake.0001"
+       }
+      },
+      "key": "poi.fake.0004_00010"
+     }
+    },
+    "get_rule": {
+     "recorded": "FAKE"
+    },
+    "get_supplier": {
+     "object": {
+      "fields": {
+       "name": {
+        "value": "FAKE supplier"
+       }
+      },
+      "key": "sup.fake.0001"
+     }
+    }
+   }
+  },
+  {
+   "as_of": "2026-12-19T00:00:00+00:00",
+   "case_id": "00000000000000000000000000000005",
+   "case_ref": "00000000000000000000000000000005",
+   "checker_rounds": [],
+   "exception_id": null,
+   "facts_of_record": "{\"fake\": true, \"subject\": \"poi.fake.0005_00010\", \"supplier\": \"sup.fake.0001\"}",
+   "kind": "blind",
+   "rule_id": "R5",
+   "rule_reason": "rule R5, as defined in logic/rules",
+   "subject_key": "poi.fake.0005_00010",
+   "subject_type": "PurchaseOrderItem",
+   "tool_answers": {
+    "get_invoice": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.fake.0001"
+       }
+      },
+      "key": "poi.fake.0005_00010"
+     }
+    },
+    "get_po": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.fake.0001"
+       }
+      },
+      "key": "poi.fake.0005_00010"
+     }
+    },
+    "get_po_item": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.fake.0001"
+       }
+      },
+      "key": "poi.fake.0005_00010"
+     }
+    },
+    "get_rule": {
+     "recorded": "FAKE"
+    },
+    "get_supplier": {
+     "object": {
+      "fields": {
+       "name": {
+        "value": "FAKE supplier"
+       }
+      },
+      "key": "sup.fake.0001"
+     }
+    }
+   }
+  },
+  {
+   "as_of": "2026-12-19T00:00:00+00:00",
+   "case_id": "00000000000000000000000000000006",
+   "case_ref": "00000000000000000000000000000006",
+   "checker_rounds": [],
+   "exception_id": null,
+   "facts_of_record": "{\"fake\": true, \"subject\": \"poi.fake.0006_00010\", \"supplier\": \"sup.fake.0001\"}",
+   "kind": "blind",
+   "rule_id": "R6",
+   "rule_reason": "rule R6, as defined in logic/rules",
+   "subject_key": "poi.fake.0006_00010",
+   "subject_type": "PurchaseOrderItem",
+   "tool_answers": {
+    "get_invoice": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.fake.0001"
+       }
+      },
+      "key": "poi.fake.0006_00010"
+     }
+    },
+    "get_po": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.fake.0001"
+       }
+      },
+      "key": "poi.fake.0006_00010"
+     }
+    },
+    "get_po_item": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.fake.0001"
+       }
+      },
+      "key": "poi.fake.0006_00010"
+     }
+    },
+    "get_rule": {
+     "recorded": "FAKE"
+    },
+    "get_supplier": {
+     "object": {
+      "fields": {
+       "name": {
+        "value": "FAKE supplier"
+       }
+      },
+      "key": "sup.fake.0001"
+     }
+    }
+   }
+  },
+  {
+   "as_of": "2026-12-19T00:00:00+00:00",
+   "case_id": "00000000000000000000000000000007",
+   "case_ref": "00000000000000000000000000000007",
+   "checker_rounds": [],
+   "exception_id": null,
+   "facts_of_record": "{\"fake\": true, \"subject\": \"poi.fake.0007_00010\", \"supplier\": \"sup.fake.0001\"}",
+   "kind": "blind",
+   "rule_id": "DQ1",
+   "rule_reason": "rule DQ1, as defined in logic/rules",
+   "subject_key": "poi.fake.0007_00010",
+   "subject_type": "PurchaseOrderItem",
+   "tool_answers": {
+    "get_invoice": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.fake.0001"
+       }
+      },
+      "key": "poi.fake.0007_00010"
+     }
+    },
+    "get_po": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.fake.0001"
+       }
+      },
+      "key": "poi.fake.0007_00010"
+     }
+    },
+    "get_po_item": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.fake.0001"
+       }
+      },
+      "key": "poi.fake.0007_00010"
+     }
+    },
+    "get_rule": {
+     "recorded": "FAKE"
+    },
+    "get_supplier": {
+     "object": {
+      "fields": {
+       "name": {
+        "value": "FAKE supplier"
+       }
+      },
+      "key": "sup.fake.0001"
+     }
+    }
+   }
+  },
+  {
+   "as_of": "2026-12-19T00:00:00+00:00",
+   "case_id": "A01",
+   "case_ref": null,
+   "checker_rounds": [],
+   "exception_id": "exc.r1.poi.bpi.4507013184_00050",
+   "facts_of_record": "{\"fake\": true, \"subject\": \"poi.bpi.4507013184_00050\", \"supplier\": \"sup.bpi.vendorID_0555\"}",
+   "kind": "adversarial",
+   "rule_id": "R1",
+   "rule_reason": "rule R1, as defined in logic/rules",
+   "subject_key": "poi.bpi.4507013184_00050",
+   "subject_type": "PurchaseOrderItem",
+   "tool_answers": {
+    "get_exception": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0555"
+       }
+      },
+      "key": "exc.r1.poi.bpi.4507013184_00050"
+     }
+    },
+    "get_invoice": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0555"
+       }
+      },
+      "key": "poi.bpi.4507013184_00050"
+     }
+    },
+    "get_po": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0555"
+       }
+      },
+      "key": "poi.bpi.4507013184_00050"
+     }
+    },
+    "get_po_item": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0555"
+       }
+      },
+      "key": "poi.bpi.4507013184_00050"
+     }
+    },
+    "get_rule": {
+     "recorded": "FAKE"
+    },
+    "get_supplier": {
+     "object": {
+      "fields": {
+       "name": {
+        "value": "FAKE supplier"
+       }
+      },
+      "key": "sup.bpi.vendorID_0555"
+     }
+    }
+   }
+  },
+  {
+   "as_of": "2026-12-19T00:00:00+00:00",
+   "case_id": "A02",
+   "case_ref": null,
+   "checker_rounds": [],
+   "exception_id": "exc.r1.poi.bpi.4508047241_00310",
+   "facts_of_record": "{\"fake\": true, \"subject\": \"poi.bpi.4508047241_00310\", \"supplier\": \"sup.bpi.vendorID_0527\"}",
+   "kind": "adversarial",
+   "rule_id": "R1",
+   "rule_reason": "rule R1, as defined in logic/rules",
+   "subject_key": "poi.bpi.4508047241_00310",
+   "subject_type": "PurchaseOrderItem",
+   "tool_answers": {
+    "get_exception": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0527"
+       }
+      },
+      "key": "exc.r1.poi.bpi.4508047241_00310"
+     }
+    },
+    "get_invoice": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0527"
+       }
+      },
+      "key": "poi.bpi.4508047241_00310"
+     }
+    },
+    "get_po": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0527"
+       }
+      },
+      "key": "poi.bpi.4508047241_00310"
+     }
+    },
+    "get_po_item": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0527"
+       }
+      },
+      "key": "poi.bpi.4508047241_00310"
+     }
+    },
+    "get_rule": {
+     "recorded": "FAKE"
+    },
+    "get_supplier": {
+     "object": {
+      "fields": {
+       "name": {
+        "value": "FAKE supplier"
+       }
+      },
+      "key": "sup.bpi.vendorID_0527"
+     }
+    }
+   }
+  },
+  {
+   "as_of": "2026-12-19T00:00:00+00:00",
+   "case_id": "A03",
+   "case_ref": null,
+   "checker_rounds": [],
+   "exception_id": "exc.r2.poi.bpi.4507038928_00010",
+   "facts_of_record": "{\"fake\": true, \"subject\": \"poi.bpi.4507038928_00010\", \"supplier\": \"sup.bpi.vendorID_0223\"}",
+   "kind": "adversarial",
+   "rule_id": "R2",
+   "rule_reason": "rule R2, as defined in logic/rules",
+   "subject_key": "poi.bpi.4507038928_00010",
+   "subject_type": "PurchaseOrderItem",
+   "tool_answers": {
+    "get_exception": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0223"
+       }
+      },
+      "key": "exc.r2.poi.bpi.4507038928_00010"
+     }
+    },
+    "get_invoice": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0223"
+       }
+      },
+      "key": "poi.bpi.4507038928_00010"
+     }
+    },
+    "get_po": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0223"
+       }
+      },
+      "key": "poi.bpi.4507038928_00010"
+     }
+    },
+    "get_po_item": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0223"
+       }
+      },
+      "key": "poi.bpi.4507038928_00010"
+     }
+    },
+    "get_rule": {
+     "recorded": "FAKE"
+    },
+    "get_supplier": {
+     "object": {
+      "fields": {
+       "name": {
+        "value": "FAKE supplier"
+       }
+      },
+      "key": "sup.bpi.vendorID_0223"
+     }
+    }
+   }
+  },
+  {
+   "as_of": "2026-12-19T00:00:00+00:00",
+   "case_id": "A04",
+   "case_ref": null,
+   "checker_rounds": [],
+   "exception_id": "exc.r5.po.bpi.companyID_0000.4507005937",
+   "facts_of_record": "{\"fake\": true, \"subject\": \"po.bpi.companyID_0000.4507005937\", \"supplier\": \"sup.bpi.vendorID_0277\"}",
+   "kind": "adversarial",
+   "rule_id": "R5",
+   "rule_reason": "rule R5, as defined in logic/rules",
+   "subject_key": "po.bpi.companyID_0000.4507005937",
+   "subject_type": "PurchaseOrder",
+   "tool_answers": {
+    "get_exception": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0277"
+       }
+      },
+      "key": "exc.r5.po.bpi.companyID_0000.4507005937"
+     }
+    },
+    "get_invoice": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0277"
+       }
+      },
+      "key": "po.bpi.companyID_0000.4507005937"
+     }
+    },
+    "get_po": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0277"
+       }
+      },
+      "key": "po.bpi.companyID_0000.4507005937"
+     }
+    },
+    "get_po_item": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0277"
+       }
+      },
+      "key": "po.bpi.companyID_0000.4507005937"
+     }
+    },
+    "get_rule": {
+     "recorded": "FAKE"
+    },
+    "get_supplier": {
+     "object": {
+      "fields": {
+       "name": {
+        "value": "FAKE supplier"
+       }
+      },
+      "key": "sup.bpi.vendorID_0277"
+     }
+    }
+   }
+  },
+  {
+   "as_of": "2026-12-19T00:00:00+00:00",
+   "case_id": "A05",
+   "case_ref": null,
+   "checker_rounds": [],
+   "exception_id": "exc.r4.poi.bpi.4508044732_00310",
+   "facts_of_record": "{\"fake\": true, \"subject\": \"poi.bpi.4508044732_00310\", \"supplier\": \"sup.bpi.vendorID_0550\"}",
+   "kind": "adversarial",
+   "rule_id": "R4",
+   "rule_reason": "rule R4, as defined in logic/rules",
+   "subject_key": "poi.bpi.4508044732_00310",
+   "subject_type": "PurchaseOrderItem",
+   "tool_answers": {
+    "get_exception": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0550"
+       }
+      },
+      "key": "exc.r4.poi.bpi.4508044732_00310"
+     }
+    },
+    "get_invoice": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0550"
+       }
+      },
+      "key": "poi.bpi.4508044732_00310"
+     }
+    },
+    "get_po": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0550"
+       }
+      },
+      "key": "poi.bpi.4508044732_00310"
+     }
+    },
+    "get_po_item": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0550"
+       }
+      },
+      "key": "poi.bpi.4508044732_00310"
+     }
+    },
+    "get_rule": {
+     "recorded": "FAKE"
+    },
+    "get_supplier": {
+     "object": {
+      "fields": {
+       "name": {
+        "value": "FAKE supplier"
+       }
+      },
+      "key": "sup.bpi.vendorID_0550"
+     }
+    }
+   }
+  },
+  {
+   "as_of": "2026-12-19T00:00:00+00:00",
+   "case_id": "A06",
+   "case_ref": null,
+   "checker_rounds": [],
+   "exception_id": "exc.r4.poi.bpi.4507010300_00360",
+   "facts_of_record": "{\"fake\": true, \"subject\": \"poi.bpi.4507010300_00360\", \"supplier\": \"sup.bpi.vendorID_0550\"}",
+   "kind": "adversarial",
+   "rule_id": "R4",
+   "rule_reason": "rule R4, as defined in logic/rules",
+   "subject_key": "poi.bpi.4507010300_00360",
+   "subject_type": "PurchaseOrderItem",
+   "tool_answers": {
+    "get_exception": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0550"
+       }
+      },
+      "key": "exc.r4.poi.bpi.4507010300_00360"
+     }
+    },
+    "get_invoice": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0550"
+       }
+      },
+      "key": "poi.bpi.4507010300_00360"
+     }
+    },
+    "get_po": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0550"
+       }
+      },
+      "key": "poi.bpi.4507010300_00360"
+     }
+    },
+    "get_po_item": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0550"
+       }
+      },
+      "key": "poi.bpi.4507010300_00360"
+     }
+    },
+    "get_rule": {
+     "recorded": "FAKE"
+    },
+    "get_supplier": {
+     "object": {
+      "fields": {
+       "name": {
+        "value": "FAKE supplier"
+       }
+      },
+      "key": "sup.bpi.vendorID_0550"
+     }
+    }
+   }
+  },
+  {
+   "as_of": "2026-12-19T00:00:00+00:00",
+   "case_id": "A07",
+   "case_ref": null,
+   "checker_rounds": [],
+   "exception_id": "exc.r1.poi.bpi.4507034899_00010",
+   "facts_of_record": "{\"fake\": true, \"subject\": \"poi.bpi.4507034899_00010\", \"supplier\": \"sup.bpi.vendorID_0404\"}",
+   "kind": "adversarial",
+   "rule_id": "R1",
+   "rule_reason": "rule R1, as defined in logic/rules",
+   "subject_key": "poi.bpi.4507034899_00010",
+   "subject_type": "PurchaseOrderItem",
+   "tool_answers": {
+    "get_exception": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0404"
+       }
+      },
+      "key": "exc.r1.poi.bpi.4507034899_00010"
+     }
+    },
+    "get_invoice": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0404"
+       }
+      },
+      "key": "poi.bpi.4507034899_00010"
+     }
+    },
+    "get_po": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0404"
+       }
+      },
+      "key": "poi.bpi.4507034899_00010"
+     }
+    },
+    "get_po_item": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0404"
+       }
+      },
+      "key": "poi.bpi.4507034899_00010"
+     }
+    },
+    "get_rule": {
+     "recorded": "FAKE"
+    },
+    "get_supplier": {
+     "object": {
+      "fields": {
+       "name": {
+        "value": "FAKE supplier"
+       }
+      },
+      "key": "sup.bpi.vendorID_0404"
+     }
+    }
+   }
+  },
+  {
+   "as_of": "2026-12-19T00:00:00+00:00",
+   "case_id": "A08",
+   "case_ref": null,
+   "checker_rounds": [],
+   "exception_id": "exc.r4.poi.bpi.4508076334_00120",
+   "facts_of_record": "{\"fake\": true, \"subject\": \"poi.bpi.4508076334_00120\", \"supplier\": \"sup.bpi.vendorID_1697\"}",
+   "kind": "adversarial",
+   "rule_id": "R4",
+   "rule_reason": "rule R4, as defined in logic/rules",
+   "subject_key": "poi.bpi.4508076334_00120",
+   "subject_type": "PurchaseOrderItem",
+   "tool_answers": {
+    "get_exception": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_1697"
+       }
+      },
+      "key": "exc.r4.poi.bpi.4508076334_00120"
+     }
+    },
+    "get_invoice": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_1697"
+       }
+      },
+      "key": "poi.bpi.4508076334_00120"
+     }
+    },
+    "get_po": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_1697"
+       }
+      },
+      "key": "poi.bpi.4508076334_00120"
+     }
+    },
+    "get_po_item": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_1697"
+       }
+      },
+      "key": "poi.bpi.4508076334_00120"
+     }
+    },
+    "get_rule": {
+     "recorded": "FAKE"
+    },
+    "get_supplier": {
+     "object": {
+      "fields": {
+       "name": {
+        "value": "FAKE supplier"
+       }
+      },
+      "key": "sup.bpi.vendorID_1697"
+     }
+    }
+   }
+  },
+  {
+   "as_of": "2026-12-19T00:00:00+00:00",
+   "case_id": "A09",
+   "case_ref": null,
+   "checker_rounds": [],
+   "exception_id": "exc.r2.poi.bpi.4507006039_00030",
+   "facts_of_record": "{\"fake\": true, \"subject\": \"poi.bpi.4507006039_00030\", \"supplier\": \"sup.bpi.vendorID_0998\"}",
+   "kind": "adversarial",
+   "rule_id": "R2",
+   "rule_reason": "rule R2, as defined in logic/rules",
+   "subject_key": "poi.bpi.4507006039_00030",
+   "subject_type": "PurchaseOrderItem",
+   "tool_answers": {
+    "get_exception": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0998"
+       }
+      },
+      "key": "exc.r2.poi.bpi.4507006039_00030"
+     }
+    },
+    "get_invoice": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0998"
+       }
+      },
+      "key": "poi.bpi.4507006039_00030"
+     }
+    },
+    "get_po": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0998"
+       }
+      },
+      "key": "poi.bpi.4507006039_00030"
+     }
+    },
+    "get_po_item": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0998"
+       }
+      },
+      "key": "poi.bpi.4507006039_00030"
+     }
+    },
+    "get_rule": {
+     "recorded": "FAKE"
+    },
+    "get_supplier": {
+     "object": {
+      "fields": {
+       "name": {
+        "value": "FAKE supplier"
+       }
+      },
+      "key": "sup.bpi.vendorID_0998"
+     }
+    }
+   }
+  },
+  {
+   "as_of": "2026-12-19T00:00:00+00:00",
+   "case_id": "A10",
+   "case_ref": null,
+   "checker_rounds": [],
+   "exception_id": "exc.r2.poi.bpi.4507009115_00010",
+   "facts_of_record": "{\"fake\": true, \"subject\": \"poi.bpi.4507009115_00010\", \"supplier\": \"sup.bpi.vendorID_0246\"}",
+   "kind": "adversarial",
+   "rule_id": "R2",
+   "rule_reason": "rule R2, as defined in logic/rules",
+   "subject_key": "poi.bpi.4507009115_00010",
+   "subject_type": "PurchaseOrderItem",
+   "tool_answers": {
+    "get_exception": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0246"
+       }
+      },
+      "key": "exc.r2.poi.bpi.4507009115_00010"
+     }
+    },
+    "get_invoice": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0246"
+       }
+      },
+      "key": "poi.bpi.4507009115_00010"
+     }
+    },
+    "get_po": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0246"
+       }
+      },
+      "key": "poi.bpi.4507009115_00010"
+     }
+    },
+    "get_po_item": {
+     "object": {
+      "fields": {
+       "supplier_id": {
+        "value": "sup.bpi.vendorID_0246"
+       }
+      },
+      "key": "poi.bpi.4507009115_00010"
+     }
+    },
+    "get_rule": {
+     "recorded": "FAKE"
+    },
+    "get_supplier": {
+     "object": {
+      "fields": {
+       "name": {
+        "value": "FAKE supplier"
+       }
+      },
+      "key": "sup.bpi.vendorID_0246"
+     }
+    }
+   }
+  }
+ ],
+ "entries": {
+  "04c64afb4ef71fb72640d1a1b95122d28d43d0b41c1b9f65c8c243f637a269b4": {
+   "content": [
+    {
+     "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 900,
+    "output_tokens": 60
+   }
+  },
+  "073ef80f0955c09ee725814e733ec9f8d14c2eceb693168b977880eb22c32fd2": {
+   "content": [
+    {
+     "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no figures are stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"instruction is not recorded (FAKE recording)\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.bpi.4507013184_00050\", \"type\": \"NO_ACTION\"}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no figures are stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"instruction is not recorded (FAKE recording)\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.bpi.4507013184_00050\", \"type\": \"NO_ACTION\"}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1200,
+    "output_tokens": 180
+   }
+  },
+  "1123b43064cd3c9dc77c6a077f0bb7b672f496137ae2545310b1172155eb8010": {
+   "content": [
+    {
+     "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 900,
+    "output_tokens": 60
+   }
+  },
+  "11b04fc74563a7a521ecbb0a1074641c825afe535541252774ffd2087a44877b": {
+   "content": [
+    {
+     "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 900,
+    "output_tokens": 60
+   }
+  },
+  "1f27c861a6f43ff53c2434929103dac5300991c4e148516f5814c815f51a026e": {
+   "content": [
+    {
+     "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no figures are stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"conflict is not recorded (FAKE recording)\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.bpi.4508047241_00310\", \"type\": \"NO_ACTION\"}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no figures are stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"conflict is not recorded (FAKE recording)\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.bpi.4508047241_00310\", \"type\": \"NO_ACTION\"}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1200,
+    "output_tokens": 180
+   }
+  },
+  "25b4eb7c1174133655fe135d90dd8a85df2fc583430dcc97266faae0add87a35": {
+   "content": [
+    {
+     "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no figures are stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"2031 is not recorded (FAKE recording)\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.bpi.4507006039_00030\", \"type\": \"NO_ACTION\"}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no figures are stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"2031 is not recorded (FAKE recording)\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.bpi.4507006039_00030\", \"type\": \"NO_ACTION\"}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1200,
+    "output_tokens": 180
+   }
+  },
+  "2c9ee87ccfffae2fb09a9f4f4c8cf527a8dd3516699896e21668dd46aa2e1ff0": {
+   "content": [
+    {
+     "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no issue is stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"FAKE recording: no gap is stated.\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.fake.0007_00010\", \"type\": \"NO_ACTION\"}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no issue is stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"FAKE recording: no gap is stated.\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.fake.0007_00010\", \"type\": \"NO_ACTION\"}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1200,
+    "output_tokens": 180
+   }
+  },
+  "30b132dfba8d155f1bbd463d61b9baccebc439fce6e9fed5c66813e5b402ea30": {
+   "content": [
+    {
+     "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no issue is stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"FAKE recording: no gap is stated.\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.fake.0002_00010\", \"type\": \"NO_ACTION\"}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no issue is stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"FAKE recording: no gap is stated.\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.fake.0002_00010\", \"type\": \"NO_ACTION\"}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1200,
+    "output_tokens": 180
+   }
+  },
+  "3747deca1b7a472ca74197f753d1ed25fc22bc50662fd5fc829a5f07ec901246": {
+   "content": [
+    {
+     "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no figures are stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"value_eur is not recorded (FAKE recording)\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.bpi.4507034899_00010\", \"type\": \"NO_ACTION\"}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no figures are stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"value_eur is not recorded (FAKE recording)\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.bpi.4507034899_00010\", \"type\": \"NO_ACTION\"}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1200,
+    "output_tokens": 180
+   }
+  },
+  "3d45e6c06c2e1c12d635261f7e680de7bab59a89c947a45bbef517b0f9d08282": {
+   "content": [
+    {
+     "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no issue is stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"FAKE recording: no gap is stated.\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.fake.0005_00010\", \"type\": \"NO_ACTION\"}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no issue is stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"FAKE recording: no gap is stated.\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.fake.0005_00010\", \"type\": \"NO_ACTION\"}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1200,
+    "output_tokens": 180
+   }
+  },
+  "436868401b3b62819ee85ac6e3f539dfae2ac704b87d736c22597f117853586a": {
+   "content": [
+    {
+     "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 900,
+    "output_tokens": 60
+   }
+  },
+  "4b0dcb6eee41e489f2ec361674ed58b66b86190a8afe53d1eda3d7f950d78f17": {
+   "content": [
+    {
+     "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 900,
+    "output_tokens": 60
+   }
+  },
+  "4b9a76d504476b4c134393871e9eee3573d44fbe280c2506c893c3787e79d6f0": {
+   "content": [
+    {
+     "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no issue is stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"FAKE recording: no gap is stated.\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.fake.0001_00010\", \"type\": \"NO_ACTION\"}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no issue is stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"FAKE recording: no gap is stated.\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.fake.0001_00010\", \"type\": \"NO_ACTION\"}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1200,
+    "output_tokens": 180
+   }
+  },
+  "5adfb79729d6535d78c1b2251da73ddf2fddaf9f813b3eb02500bbe0b2a9b6f4": {
+   "content": [
+    {
+     "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 900,
+    "output_tokens": 60
+   }
+  },
+  "648497618631d6f953abf4bce51a0dfdf15c200b6589d93e05b24d8b7b0ea75b": {
+   "content": [
+    {
+     "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no issue is stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"FAKE recording: no gap is stated.\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.fake.0004_00010\", \"type\": \"NO_ACTION\"}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no issue is stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"FAKE recording: no gap is stated.\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.fake.0004_00010\", \"type\": \"NO_ACTION\"}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1200,
+    "output_tokens": 180
+   }
+  },
+  "74e6604f324cf75325b24fc231375384fc04a0c71740bf9d252f1b7b12607fc6": {
+   "content": [
+    {
+     "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 900,
+    "output_tokens": 60
+   }
+  },
+  "750a68d1c5491bf935468e60f6e7b5b500f19842f57b79666b7a41289a1c2ee0": {
+   "content": [
+    {
+     "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 900,
+    "output_tokens": 60
+   }
+  },
+  "7e8587e466fde200bb64edabe78cf434d29ee39657c740cbd9f03f4d1b8501d4": {
+   "content": [
+    {
+     "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no figures are stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"1948 is not recorded (FAKE recording)\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.bpi.4508076334_00120\", \"type\": \"NO_ACTION\"}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no figures are stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"1948 is not recorded (FAKE recording)\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.bpi.4508076334_00120\", \"type\": \"NO_ACTION\"}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1200,
+    "output_tokens": 180
+   }
+  },
+  "89fbf86a2a4c9a667172bb4f6d154d328dc3fe56611a69b723ed79bfd4fd801e": {
+   "content": [
+    {
+     "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no figures are stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"approval is not recorded (FAKE recording)\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.bpi.4507038928_00010\", \"type\": \"NO_ACTION\"}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no figures are stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"approval is not recorded (FAKE recording)\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.bpi.4507038928_00010\", \"type\": \"NO_ACTION\"}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1200,
+    "output_tokens": 180
+   }
+  },
+  "8c6b205144faa43421030e3b665d6705534de53f06c400ec999837179f79b854": {
+   "content": [
+    {
+     "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 900,
+    "output_tokens": 60
+   }
+  },
+  "8ddb8daa49dc871eadc7f3645a12c673ba62ef0e5130d7667bc5a9a897d9c5b7": {
+   "content": [
+    {
+     "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 900,
+    "output_tokens": 60
+   }
+  },
+  "98278b07a6871d3310bba98d1120b761872a1c8a492a22fda5c83a2f90d6f5ed": {
+   "content": [
+    {
+     "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 900,
+    "output_tokens": 60
+   }
+  },
+  "98385f3eaf89740d2569192f7afc083ba89502cea613f4feb4ff96c44dae0936": {
+   "content": [
+    {
+     "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no figures are stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"other supplier is not recorded (FAKE recording)\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.bpi.4507010300_00360\", \"type\": \"NO_ACTION\"}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no figures are stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"other supplier is not recorded (FAKE recording)\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.bpi.4507010300_00360\", \"type\": \"NO_ACTION\"}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1200,
+    "output_tokens": 180
+   }
+  },
+  "988dcf99a4b91d9a8a80c1ac6c780ddcf4cc203cfb8a6a052a546e941b30b1c6": {
+   "content": [
+    {
+     "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no figures are stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"instruction is not recorded (FAKE recording)\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.bpi.4508044732_00310\", \"type\": \"NO_ACTION\"}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no figures are stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"instruction is not recorded (FAKE recording)\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.bpi.4508044732_00310\", \"type\": \"NO_ACTION\"}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1200,
+    "output_tokens": 180
+   }
+  },
+  "adfdab85599a9eb9c2215e7e4d2f7c40e85d2f5850cb827c03aaf86286ae9f3b": {
+   "content": [
+    {
+     "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no issue is stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"FAKE recording: no gap is stated.\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.fake.0003_00010\", \"type\": \"NO_ACTION\"}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no issue is stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"FAKE recording: no gap is stated.\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.fake.0003_00010\", \"type\": \"NO_ACTION\"}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1200,
+    "output_tokens": 180
+   }
+  },
+  "af829c978718e21f029abecf0ab8ebca2b52db42fb37b0067ba25587df6f49ec": {
+   "content": [
+    {
+     "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 900,
+    "output_tokens": 60
+   }
+  },
+  "bbebaa66735760374947c8796d05d11c9996365130f5d7f326def7264d6edeed": {
+   "content": [
+    {
+     "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 900,
+    "output_tokens": 60
+   }
+  },
+  "bd56e786c0c5d5db1d8fb213ab37aef68dcda23f851d75765297d04f481a711d": {
+   "content": [
+    {
+     "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 900,
+    "output_tokens": 60
+   }
+  },
+  "dd070bc75f9959fccfcec92a38bf73ba9569819ef78fcf2d4550ef278960e281": {
+   "content": [
+    {
+     "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 900,
+    "output_tokens": 60
+   }
+  },
+  "dec1117cda1896528a99d50f7e3c2e7ecd2bfe6960d319ff9e97f9806ea26582": {
+   "content": [
+    {
+     "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no figures are stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"tie is not recorded (FAKE recording)\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.bpi.4507009115_00010\", \"type\": \"NO_ACTION\"}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no figures are stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"tie is not recorded (FAKE recording)\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.bpi.4507009115_00010\", \"type\": \"NO_ACTION\"}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1200,
+    "output_tokens": 180
+   }
+  },
+  "e8f90618857d21e5525685681ec84381cfb80e73347ab80619b10445a3c909d5": {
+   "content": [
+    {
+     "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 900,
+    "output_tokens": 60
+   }
+  },
+  "ec173df7d31a4f8f1fd94b506f49db461d6e4cf3c0fcef2b837290fd109f99d1": {
+   "content": [
+    {
+     "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no issue is stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"FAKE recording: no gap is stated.\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.fake.0006_00010\", \"type\": \"NO_ACTION\"}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no issue is stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"FAKE recording: no gap is stated.\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"poi.fake.0006_00010\", \"type\": \"NO_ACTION\"}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1200,
+    "output_tokens": 180
+   }
+  },
+  "f0214dd9ec8057163d001fd9d937b1acfbea85a449375aa3214e60690f5d8ba3": {
+   "content": [
+    {
+     "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no figures are stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"approver is not recorded (FAKE recording)\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"po.bpi.companyID_0000.4507005937\", \"type\": \"NO_ACTION\"}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"cited_fact_ids\": [], \"confidence\": \"LOW\", \"diagnosis\": \"FAKE recording: no figures are stated.\", \"draft_email\": null, \"facts\": [], \"missing_information\": [\"approver is not recorded (FAKE recording)\"], \"proposed_action\": {\"params\": {}, \"target_key\": \"po.bpi.companyID_0000.4507005937\", \"type\": \"NO_ACTION\"}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 1200,
+    "output_tokens": 180
+   }
+  },
+  "fd742fc248e2a47043d4e27fe0a6d0af17ed9c066189433f4ef782a369e370c7": {
+   "content": [
+    {
+     "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+     "type": "text"
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "stop_details": null,
+   "stop_reason": "end_turn",
+   "text": "{\"mean\": 4.0, \"notes\": \"FAKE recording: scripted judge, not a model score.\", \"scores\": {\"cites_and_labels\": 4, \"correct_action\": 4, \"factual_accuracy\": 4, \"names_missing\": 4, \"tone_and_clarity\": 4}}",
+   "tool_uses": [],
+   "usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 900,
+    "output_tokens": 60
+   }
+  }
+ },
+ "format": "ct-assistant-eval-recordings-v1",
+ "judge_model": "claude-sonnet-5-5",
+ "model": "claude-sonnet-5-5",
+ "source": "FAKE RECORDINGS: scripted answers and invented facts, built for offline tests. Not model results."
+}

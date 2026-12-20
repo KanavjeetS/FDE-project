@@ -31,7 +31,7 @@ FOUNDRY_STORE_SERVICES := api-gateway security-service
 .PHONY: help env up up-core up-erp up-foundry down ps stats build-erp foundry-init foundry-auth db-migrate reset-db reset \
         lint test test-py test-web smoke e2e \
         ingest-demo dq-report bridge bridge-check gate2 foundry-reset \
-        seed bench eval deploy reset-learner \
+        seed bench eval reset-learner \
         land stage sim build-ont synth plant sample remove-fixture project snapshot gate3
 
 help: ## List every target and what it does
@@ -291,14 +291,164 @@ actions-api: env py-install ## Run the action webhook service on the host (repla
 actions-worker: env py-install ## Run the outbox worker loop on the host
 	uv run python -m ct_actions.worker
 
-bench: ## Knowledge-layer before/after benchmark report (Phase 8)
-	@echo "make bench: not built until Phase 8 (see docs/BUILD_PLAN.md)"; exit 1
+# ─── workbench (Phase 6; PHASE_6_PLAN task 6.11) ─────────────────────────────
 
-eval: ## Assistant evaluation set, 54 cases, run in CI (Phase 7)
-	@echo "make eval: not built until Phase 7 (see docs/BUILD_PLAN.md)"; exit 1
+.PHONY: webapi web-dev web-preview gate6 gate6-perf
 
-deploy: ## Deploy to staging or prod: make deploy ENV=staging|prod (Phase 9)
-	@echo "make deploy: not built until Phase 9 (ENV=$(ENV); see docs/BUILD_PLAN.md)"; exit 1
+webapi: env py-install ## Run the workbench BFF on 127.0.0.1:$${WEBAPI_PORT:-8090} (Phase 6)
+	set -a; . ./.env; set +a; uv run python -m ct_webapi
+
+web-dev: web-install ## Vite dev server on :5173, proxies /api to the webapi (Phase 6)
+	cd web && corepack pnpm@9.15.4 dev
+
+web-preview: web-install ## Build web/ and serve it with `vite preview` on :4173, proxies /api (Phase 6)
+	cd web && corepack pnpm@9.15.4 build && corepack pnpm@9.15.4 exec vite preview --host 127.0.0.1 --port 4173 --strictPort
+
+gate6: env py-install web-install ## Gate 6 acceptance: workbench e2e, perf, a11y, boundaries on learner1 (Phase 6)
+	bash scripts/gate6.sh
+
+gate6-perf: env py-install ## Gate 6 check G6.3: read API p95 for GET /api/inbox (needs webapi running)
+	mkdir -p data/work/gate6
+	set -a; . ./.env; set +a; uv run python -m tests.gate6.perf_inbox --requests 200 --out data/work/gate6/perf.json
+
+# ─── assistant (Phase 7; PHASE_7_PLAN task 7.11) ─────────────────────────────
+
+.PHONY: eval eval-offline gate7 assistant-run
+
+eval: env py-install ## Assistant evaluation, live model, stops at CT_EVAL_BUDGET_USD (Phase 7; needs a credential in .env)
+	set -a; . ./.env; set +a; uv run python -m ct_assistant.evals.runner --mode live
+
+eval-offline: py-install ## Assistant evaluation replayed from the last recorded run; no network, no secrets (Phase 7)
+	uv run python -m ct_assistant.evals.runner --mode replay
+
+gate7: env py-install ## Gate 7: ct_assistant unit tests, tests/gate7, then the live eval (Phase 7)
+	uv run pytest -q --tb=short assistant/tests tests/gate7
+	$(MAKE) eval
+
+assistant-run: env py-install ## Run the assistant on one exception: make assistant-run EXC=<exception id> (Phase 7)
+	@if [ -z "$(EXC)" ]; then echo "usage: make assistant-run EXC=<exception id>"; exit 1; fi
+	set -a; . ./.env; set +a; uv run python -m ct_assistant.cli run --exception "$(EXC)"
+
+# ─── knowledge layer (Phase 8; PHASE_8_PLAN task 8.10) ───────────────────────
+
+.PHONY: kl-models kl-corpus kl-ingest kl-mcp bench gate8
+APPROVE_DOWNLOAD ?=
+
+kl-models: py-install ## Download the pinned local embedding model, needs APPROVE_DOWNLOAD=yes (Phase 8)
+	@if [ "$(APPROVE_DOWNLOAD)" != "yes" ]; then echo "refused: this downloads model weights from the internet. Run: make kl-models APPROVE_DOWNLOAD=yes"; exit 1; fi
+	uv run python -m ct_knowledge.ingest.embed --download
+
+kl-corpus: py-install ## Write the seeded synthetic corpus to data/raw/enterprise/ (Phase 8)
+	uv run python -m ct_knowledge.corpus
+
+kl-ingest: env py-install ## Land, chunk, embed and link the corpus into the kl schema; idempotent (Phase 8)
+	set -a; . ./.env 2>/dev/null; set +a; uv run python -m ct_knowledge.ingest.pipeline
+
+kl-mcp: env py-install ## Run the knowledge MCP server on 127.0.0.1:$${KL_MCP_PORT:-8765} (Phase 8)
+	set -a; . ./.env 2>/dev/null; set +a; uv run python -m ct_knowledge
+
+bench: env py-install ## Knowledge-layer before/after benchmark: build/kl-bench/report.md and results.json (Phase 8)
+	set -a; . ./.env 2>/dev/null; set +a; uv run python -m ct_knowledge.bench.report
+
+gate8: env py-install ## Gate 8 acceptance: tests/gate8 on the live stack (Phase 8)
+	set -a; . ./.env 2>/dev/null; set +a; uv run pytest -q --tb=short tests/gate8
+
+# ─── hardening and course pack (Phase 9; PHASE_9_PLAN task 9.9) ───────────────
+# No target here spends money on its own: tf-apply refuses without APPROVE_SPEND=yes, and every
+# AWS-touching script is a Track B step the owner approves (docs/phases/PHASE_9_PLAN.md section 5).
+
+.PHONY: proof-hidden tf-check tf-plan-offline tf-plan tf-apply ci-local deploy deploy-stop deploy-start \
+        deploy-destroy staging-smoke backup-all restore-rehearsal provision-learners loadtest \
+        check-private course-pack gate9
+TF_DIR := infra/terraform/envs/staging
+ENV ?= staging
+APPROVE_SPEND ?=
+N ?= 5
+SITES ?= 5
+USERS ?= 30
+DURATION ?= 10m
+LOAD_HOST ?= http://localhost:8080
+LOCUST_VERSION := 2.48.0
+# Terraform plan without an account: dummy keys, no metadata lookup, offline.tfvars sets offline = true.
+TF_OFFLINE_ENV := AWS_ACCESS_KEY_ID=dummy AWS_SECRET_ACCESS_KEY=dummy AWS_DEFAULT_REGION=ap-south-1 AWS_EC2_METADATA_DISABLED=true CHECKPOINT_DISABLE=1
+
+proof-hidden: env py-install ## Hidden-set proof run in a throwaway ct_marking copy (G9.1; needs the core stack)
+	set -a; . ./.env 2>/dev/null; set +a; bash infra/scripts/proof_hidden.sh
+
+tf-check: ## Terraform fmt, init -backend=false, validate and checkov; no AWS call (G9.2)
+	terraform fmt -check -recursive infra/terraform
+	terraform -chdir=$(TF_DIR) init -backend=false -input=false
+	terraform -chdir=$(TF_DIR) validate
+	uvx checkov -d infra/terraform --quiet --compact
+
+tf-plan-offline: ## Offline plan with dummy keys and offline.tfvars; no AWS call (G9.3)
+	terraform -chdir=$(TF_DIR) init -backend=false -input=false
+	$(TF_OFFLINE_ENV) terraform -chdir=$(TF_DIR) plan -var-file=offline.tfvars -input=false -lock=false -out=offline.tfplan
+
+tf-plan: ## Real staging plan against the AWS account; read-only, needs staging.tfvars and credentials (Track B)
+	@test -f $(TF_DIR)/staging.tfvars || { echo "missing $(TF_DIR)/staging.tfvars (copy staging.tfvars.example and fill it in)"; exit 1; }
+	terraform -chdir=$(TF_DIR) init -input=false
+	terraform -chdir=$(TF_DIR) plan -var-file=staging.tfvars -input=false -out=staging.tfplan
+
+tf-apply: ## Apply the saved staging plan; REFUSES unless APPROVE_SPEND=yes (creates billable AWS resources)
+	@if [ "$(APPROVE_SPEND)" != "yes" ]; then echo "refused: tf-apply creates billable AWS resources. Review the plan from 'make tf-plan', then run: make tf-apply APPROVE_SPEND=yes"; exit 1; fi
+	@test -f $(TF_DIR)/staging.tfplan || { echo "no saved plan: run 'make tf-plan' first"; exit 1; }
+	terraform -chdir=$(TF_DIR) apply -input=false staging.tfplan
+
+ci-local: ## Local CI substitute on a clean worktree at HEAD; writes build/ci-local/<sha>.json (ADR-24 D1)
+	bash scripts/ci_local.sh
+
+deploy: ## Deploy HEAD to staging: make deploy ENV=staging; needs a green ci-local record (Track B)
+	@if [ "$(ENV)" != "staging" ]; then echo "make deploy: only ENV=staging exists (got $(ENV))"; exit 1; fi
+	bash infra/deploy/deploy.sh $(ENV)
+
+deploy-stop: ## Stop the staging instances (EBS kept; compute and IPv4 billing end)
+	bash infra/deploy/stop_start.sh stop $(ENV)
+
+deploy-start: ## Start the staging instances again
+	bash infra/deploy/stop_start.sh start $(ENV)
+
+deploy-destroy: ## Print the staging teardown steps; destroys nothing (see infra/deploy/DESTROY.md)
+	@cat infra/deploy/DESTROY.md
+	@echo "deploy-destroy: nothing was destroyed; follow the steps above by hand after the owner agrees."
+
+staging-smoke: ## Check every staging host runs HEAD and has no unhealthy container (G9.5)
+	bash infra/deploy/smoke.sh $(ENV)
+
+backup-all: env ## Checksummed backup set under data/work/backups/ (G9.6; needs core and erp stacks)
+	set -a; . ./.env 2>/dev/null; set +a; bash infra/scripts/backup_all.sh
+
+restore-rehearsal: env ## Restore the newest backup set in project ctrestore; stop the dev stack first (G9.6)
+	set -a; . ./.env 2>/dev/null; set +a; bash infra/scripts/restore_rehearsal.sh
+
+provision-learners: env ## Create learner1..learnerN from golden: make provision-learners N=5
+	set -a; . ./.env 2>/dev/null; set +a; bash infra/scripts/provision_learners.sh $(N)
+
+loadtest: env py-install ## Locust load test: make loadtest SITES=5 USERS=30 DURATION=10m (G9.7; runs locust via uvx)
+	mkdir -p data/work/loadtest
+	set -a; . ./.env 2>/dev/null; set +a; \
+	  export CT_LOAD_SITES="$$(seq -s, 1 $(SITES))"; \
+	  uvx --from locust==$(LOCUST_VERSION) locust -f tests/load/locustfile.py --headless --host $(LOAD_HOST) \
+	    -u $(USERS) -r 1 -t $(DURATION) --csv data/work/loadtest/run --only-summary; \
+	  rc=$$?; \
+	  uv run python tests/load/thresholds.py --stats data/work/loadtest/run_stats.csv \
+	    --samples data/work/loadtest/samples.jsonl --out data/work/loadtest/verdict.json --scale "$(SITES) sites" || rc=1; \
+	  exit $$rc
+
+check-private: py-install ## G9.9: the trainer repo is private and no answer key is in the main repo history
+	@test "$$(gh repo view KanavjeetS/fde-project-trainer --json visibility -q .visibility)" = "PRIVATE"
+	git -C trainer ls-remote origin >/dev/null
+	@test "$$(git log --all --name-only | grep -c answer_key)" = "0"
+	uv run pytest -q --no-cov tests/test_no_trainer_files.py
+
+course-pack: py-install ## Build build/starter/ and check it (marking, credits, starter has no key or trainer)
+	rm -rf build/starter
+	uv run python scripts/make_starter.py
+	uv run python scripts/check_course_pack.py
+
+gate9: py-install ## Gate 9 summary: tests/gate9 plus the Terraform, deploy and load-test suites
+	@if [ -d tests/gate9 ]; then uv run pytest -q --no-cov --tb=short tests/gate9 tests/terraform tests/deploy tests/load; \
+	else echo "tests/gate9 not written yet; running the Track A suites only"; uv run pytest -q --no-cov --tb=short tests/terraform tests/deploy tests/load; fi
 
 reset-learner: env ## Restore a learner site and rotate its keys: make reset-learner SITE=learner1.localhost [FROM=golden|clean-base]
 	bash infra/scripts/reset_learner.sh "$(SITE)" "$(FROM)"

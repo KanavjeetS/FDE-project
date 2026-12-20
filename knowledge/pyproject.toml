@@ -2,7 +2,19 @@
 name = "ct-knowledge"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
-dependencies = []
+dependencies = [
+    "ct-dataplane",
+    "fastembed>=0.5",
+    "mcp>=2,<3",
+    "numpy>=2.0",
+    "openpyxl>=3.1",
+    "psycopg[binary]>=3.2",
+    "pyjwt[crypto]>=2.9",
+    "pyyaml>=6.0",
+]
+
+[tool.uv.sources]
+ct-dataplane = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

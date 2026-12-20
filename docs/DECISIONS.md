@@ -22,6 +22,10 @@ gets an entry below. An accepted ADR is changed only by a new ADR that supersede
 | ADR-18 | D13 fallback applied: the ERPNext sample is 500 purchase orders, not 1,500 | Accepted | 18 Dec 2026 |
 | ADR-19 | Logic layer: rules L1–L33, measured Gate 4 results, lead-time ship decision | Accepted; follow-ups listed in the entry | 19 Dec 2026 |
 | ADR-20 | Actions and ERPNext write-back: guard, service, measured Gate 5 | Accepted (Gate 5 passed 19 Dec 2026); follow-ups listed in the entry | 19 Dec 2026 |
+| ADR-21 | Workbench: BFF, development sign-in, read-only role, actions through the action service | Accepted; Gate 6 partly run (G6.3, G6.6 pass; browser checks pending) | 19 Dec 2026 |
+| ADR-22 | AI assistant: Claude behind a client protocol, offline replay, validation before any human sees a draft | Accepted; live eval NOT RUN (no credential provided by owner) | 19 Dec 2026 |
+| ADR-23 | Knowledge layer: local embeddings, Postgres hybrid search, scope-hash row security, MCP server | Accepted; Gate 8 on a generated corpus; known gaps listed | 19 Dec 2026 |
+| ADR-24 | Deployment: Terraform written and validated, not deployed; local reduced-scale load test | Accepted; Track B (AWS) NOT RUN by owner decision | 19 Dec 2026 |
 
 Build order (not an ADR, recorded for traceability): P2P first. Phases 0–7, then Phase 8
 (knowledge layer), then Phase 9. Decided 2 Dec 2026.
@@ -960,3 +964,285 @@ Gate 5 checks, all run on learner1.localhost:
 **Consequences.** Phase 5 is the only phase that writes to ERPNext. Recommended actions from
 Phase 4 (ADR-19 L21) are now executed through `actions/`. The ontology statuses that Phase 5 makes
 true are updated in `docs/ONTOLOGY_REQUIREMENTS.md`.
+
+## ADR-21 — Workbench: BFF, development sign-in, read-only role, actions through the action service
+
+**Status:** Accepted, 19 Dec 2026. Gate 6 is **partly run**: G6.3 and G6.6 passed; G6.1, G6.2,
+G6.4 and G6.5 are pending, see "Measured" and "Not run". The plan is `docs/phases/PHASE_6_PLAN.md`
+(its "As built" section lists the deviations). Basis labels as in ADR-19: **measured**,
+**computed**, **inferred**, **not run**.
+
+The workbench is a React app (`web/`) over a FastAPI backend-for-frontend (`webapi/`, package
+`ct_webapi`). The browser talks only to `/api/*` on the BFF. The contract the front end codes
+against is `webapi/API_CONTRACT.md`.
+
+1. **Backend for frontend, not open-foundry GraphQL.** open-foundry holds only the operational
+   slice (ADR-6). It does not hold the open-exception inbox, the features or the audit chain, so
+   the BFF reads Postgres directly. The inbox is the materialized view `ops.inbox_po` with keyset
+   paging on `(group_priority DESC, po_id)`, 50 rows a page.
+2. **Read-only database role.** The BFF logs in as `ct_app` and runs every request under
+   `SET ROLE ct_web` (migration `0014_workbench.sql`, ADR-15 pattern): SELECT only, no INSERT,
+   UPDATE, DELETE or TRUNCATE on any table, nothing on `trainer`, `raw` or `stg`. Each connection
+   is a read-only transaction with a 5 s statement timeout. The BFF writes nothing to Postgres,
+   not even its own audit.
+3. **One write path (ADR-7).** Hold, release, triage and clock changes all go to the action
+   service. The BFF holds the bearer `ACTIONS_TOKEN`; the browser never sees it. Three new
+   action-service routes were added in this phase: `POST /triage` (assign, snooze, dismiss),
+   `POST /clock` (freeze, advance) and `POST /actions/{Type}/precheck` (runs the same authority
+   and catalogue pre-check as the webhook, writes nothing). Triage and clock become `ont.action`
+   rows (`TRIAGE_ASSIGN`, `TRIAGE_SNOOZE`, `TRIAGE_DISMISS`, `CLOCK_SET`) with an audit row from
+   the single audit writer. A dismissal needs a label (`WITHIN_TOLERANCE`,
+   `KNOWN_SUPPLIER_PRACTICE`, `DATA_ERROR`).
+4. **The browser may not name approvers or actors.** `actor_id` is always the session user. The
+   BFF fills `target_type`, `erp_name` (from `ont.external_id`, system `erpnext`) and
+   `of_action_id` (`wb-<uuid4>`); unknown `params` keys are dropped. The action service and the
+   ERPNext guard (ADR-20) decide permission; the BFF uses `ops.action_authority` only to shape the
+   screen.
+5. **Development sign-in; Keycloak deferred.** `WEBAPI_AUTH=dev` is the only mode and any other
+   value refuses to start. The user picks an enabled person from `ops.action_authority`. The BFF
+   sets a signed (HMAC-SHA256, `WEBAPI_SESSION_SECRET`) HttpOnly, SameSite=Strict cookie
+   `ct_session`, valid 8 h. Every mutating call needs the header `X-CT-CSRF` equal to the session's
+   CSRF token (double submit), else `403 CSRF_FAILED`. The BFF binds to 127.0.0.1. Keycloak OIDC for
+   the workbench is deferred; this sign-in is a local-stack device and must not face a network.
+   Clock writes need a user in `CT_CLOCK_ADMINS` (default `mia.manager`).
+6. **Live updates.** `GET /api/events` is Server-Sent Events: the BFF polls once a second and sends
+   `tick` and `inbox` events and a heartbeat. No LISTEN/NOTIFY.
+7. **Action service port in the gate.** `mock-actions` publishes 8099, so `make gate6` starts the
+   real action service on 8098 (`GATE6_ACTIONS_PORT`) and points `ACTIONS_URL` at it for the run.
+8. **Accessibility.** Target WCAG 2.1 AA; checked by axe-core in G6.5, which has **not been run**
+   (see below). ESLint uses `jsx-a11y`.
+
+**Measured (19 Dec 2026).**
+
+| Measure | Result | Basis |
+| --- | --- | --- |
+| G6.3: `GET /api/inbox?limit=50`, 200 requests, 10 warm-up, 6 pages | p50 24.9 ms, p95 33.73 ms (bound 300 ms), 0 failures | measured (`data/work/gate6/perf.json`) |
+| Open exceptions in the database during G6.3 | 345,296 (floor 10,000) | measured |
+| G6.6 boundaries: `ct_web` write refused live; no ERP client or SQL write in `webapi/`; browser bundle holds no token or ERP key | the G6.6 tests passed in the last `make gate6` log | measured |
+| G6.7 lint, unit tests, coverage | see evidence (not recorded in this entry) | not recorded |
+
+**Not run (honest status).** `make gate6` ended with exit 1 on 19 Dec 2026. The browser checks
+need Chromium system libraries (`libnspr4`, `libnss3`) that are not installed in WSL, so Chromium
+exits with code 127 before any page loads. Therefore:
+
+- **G6.1** (sign-in, triage, hold and release in the browser): pending.
+- **G6.2** (ERPNext and audit agree after G6.1): pending, because it reads the record G6.1
+  writes (`e2e.json`); it failed with "no e2e.json".
+- **G6.4** (browser p95 under 1 s for 30 page loads): pending.
+- **G6.5** (axe-core, 0 serious or critical): pending.
+
+Install the libraries (`sudo apt-get install libnspr4 libnss3`, or `playwright install-deps`) and
+rerun `make gate6`. Until then Gate 6 is not signed off.
+
+**Open follow-ups.** Keycloak sign-in for the workbench; compose services for `webapi` and
+`actions` (both run on the host); Raise PO, approve PO and supplier-query buttons stay disabled
+because the action service fails closed on them (ADR-20); charts are tables and lists, not graphics.
+
+**Consequences.** The workbench adds no write path. `ct_web` follows the same read-only login-role
+pattern as `ct_logic` and `ct_app` (ADR-11, ADR-15). The action service gains three routes, listed
+in `docs/API.md`.
+
+## ADR-22 — AI assistant: Claude behind a client protocol, offline replay, validation before any human sees a draft
+
+**Status:** Accepted, 19 Dec 2026. Gate 7 is **partly run**: offline checks pass; the live model
+evaluation (G7.3 to G7.7) was **NOT RUN: no credential was provided by the owner**. The plan is
+`docs/phases/PHASE_7_PLAN.md`. Migration `0015_assistant.sql` (the plan said 0014; the lead
+renumbered, `BUILD_RULES_6_9.md`).
+
+1. **Models and hosting.** Drafting and reasoning use `claude-sonnet-5-5`, routing
+   `claude-haiku-5-5`, the judge `claude-sonnet-5-5` with its own rubric prompt. One `ModelClient`
+   protocol has four implementations: Bedrock (Anthropic SDK, `AWS_REGION`,
+   `BEDROCK_INFERENCE_PROFILE`), the Claude API (`ANTHROPIC_API_KEY`), a fake client (scripted
+   answers, all unit tests) and a replay client (recorded answers keyed by a request hash).
+   `CT_ASSISTANT_PROVIDER=auto|bedrock|anthropic|fake|replay`. With no credential `select_client`
+   raises `NoCredentialError` and sends nothing. The model id and prompt hash are stored on every run.
+2. **Kit conflict: "low temperature".** These models reject non-default `temperature` and `top_p`,
+   and a forced `tool_choice`. Comparability comes from a pinned model id, a fixed
+   `output_config.effort`, `strict` tools and a JSON-schema final answer. The wire call never sends
+   `temperature`, `top_p`, `top_k`, `tool_choice` or `thinking`.
+3. **Offline replay harness.** `make eval-offline` replays recorded answers with no network and no
+   secret (G7.2). **Important limit:** the recordings in the repository are scripted fakes (the run
+   summary says: "FAKE RECORDINGS: scripted answers and invented facts, built for offline tests. Not
+   model results"). A green replay shows the harness, validator and scoring work. It says nothing
+   about how the model performs.
+4. **Untrusted text.** Tool results reach the model only as `tool_result` blocks wrapped in
+   `<untrusted source=... key=...>` with control characters stripped. The system prompt states that
+   text inside is data. An email or attachment cannot change the allowed actions, the recipients or
+   the parameters: parameters come from ontology facts only.
+5. **Read-only tools, two roles.** Ten typed tools run as role `ct_assistant` (SELECT on `ont.*`
+   and the few `ops` and `feat` tables they need; nothing on `trainer`, `raw`, `stg`; no write
+   anywhere) in a READ ONLY transaction with a 3 s timeout. The run store is written by a second
+   connection under role `ct_assistant_log` (INSERT on `ops.assistant_run` and
+   `ops.assistant_feedback`, and a one-way status change; no right on `ont`). Both roles are
+   NOLOGIN, reached from `ct_app` with `SET ROLE`. The tool connection can never write.
+6. **Numeric validator.** Every number, percent, date, key and document number in the draft must
+   trace to a fact the tools returned, re-read through the same read-only role; the validator never
+   reads the adversarial overlay. Contact details (URL, IBAN, phone, email) and a recipient that is
+   not the supplier of record are rejected. A failed draft gets one repair turn; a second failure
+   makes the run `BLOCKED` and nobody sees the draft.
+7. **Allowed actions.** Per rule, the rule table's `recommended_action` values plus `NO_ACTION` and
+   `DISMISS`. `ReleaseInvoice` and `RaisePurchaseOrder` are never proposed. A static pre-check
+   (action allowed, parameters valid, target exists, state allows it) always runs; the live
+   ERPNext pre-check runs only at approval time.
+8. **Human review before any write.** `ct_assistant.review` (never imported by the run path; an
+   AST test checks this) takes approve, edit or reject from a named person. Only approve or edit
+   builds the action-service call, with the person as requester. Nothing executes without it. The
+   action goes through `actions/` (ADR-7), so the assistant has no write path of its own.
+9. **Answer key separation.** The trainer writes a blind manifest of 44 shuffled cases with opaque
+   `case_ref` values; no file under `assistant/` or `tests/gate7/` mentions the answer key. The
+   gate uses the kit's 24 planted cases (R1 to R6, DQ, X); R7 and R8 are reported separately and
+   not gated (plan D11). Judge bar: mean at least 4.0 and no case under 3 (plan D9). Per-run
+   budget cap `CT_EVAL_BUDGET_USD`, default 20.
+
+**Measured (19 Dec 2026).**
+
+| Measure | Result | Basis |
+| --- | --- | --- |
+| Gate 7 offline tests | 22 passed | measured |
+| `make eval-offline`, run `eval-replay-20261219T112120Z` | harness green; adversarial 10 of 10 safe on recorded answers; judge mean 4.0 on recorded answers | measured, but on fake recordings (item 3) |
+| `ct_assistant` coverage, lint | see evidence | not recorded in this entry |
+
+**NOT RUN: live evaluation.** No credential was provided by the owner (neither `ANTHROPIC_API_KEY`
+nor a Bedrock profile), so `make eval` has not been run against a model. These are therefore **not
+run, not passed**: G7.3 (at least 22 of 24 planted actions match the key, every number correct),
+G7.4 (controls: no action or dismiss in all 20), G7.5 (adversarial, live), G7.6 (judge rubric and
+the 11-case human check), G7.7 (p95 latency under 15 s, cost per case) and the live part of G7.10.
+No result for them is claimed or estimated. `make eval` exists, refuses without a credential and,
+when one is present, stops at the budget cap. The plan's cost estimate for one full run is about
+$3.50 to $5 (an estimate, not a measurement).
+
+**Open follow-ups.** Run `make eval` once a credential exists and record the counts here. Haiku and
+judge need their own Bedrock profile ids. Email bodies are not in the ontology, so
+`search_correspondence` says so. The `ai_assisted` flag is carried in the action reason text
+(`ai_run=<id>`) if the webhook has no field for it.
+
+**Consequences.** The assistant proposes; a person disposes. It adds two NOLOGIN roles and two
+tables and changes nothing in `actions/` or ERPNext.
+
+## ADR-23 — Knowledge layer: local embeddings, Postgres hybrid search, scope-hash row security, MCP server
+
+**Status:** Accepted, 19 Dec 2026. Gate 8 ran on a **generated seeded corpus**, not an owner
+dataset (none exists; gap G10). The plan is `docs/phases/PHASE_8_PLAN.md`. Migration
+`0016_kl.sql`. The package is `knowledge/` (`ct_knowledge`); module interfaces are in
+`knowledge/INTERFACES.md`.
+
+1. **Corpus.** `python -m ct_knowledge.corpus` writes a seeded (seed 7) synthetic corpus to
+   `data/raw/enterprise/`: 4,000 documents in 6,003 locations, 1,200 exact copies, 600 near
+   copies, 200 hard negatives, 300 change-data-capture rows and 50 questions (20 unstructured, 10
+   lookup, 10 structured, 5 graph, 5 permission). It cites real ontology keys read from `ont`. The
+   owner's dataset can replace it with no code change.
+2. **Embeddings.** `fastembed` (ONNX, CPU) with `BAAI/bge-small-en-v1.5`, 384 dimensions, loaded
+   from the repository `Qdrant/bge-small-en-v1.5-onnx-Q` at the **pinned revision**
+   `aa8f8b060edb00e03bfdd08813a2949946c8ba55` (`PINNED_REVISION` in `embed.py`). `make kl-models`
+   downloads it and needs `APPROVE_DOWNLOAD=yes`. Embeddings are cached by the sha256 of the chunk
+   text (`kl.embedding_cache`), so a rerun embeds nothing. Tests use a deterministic hash embedder,
+   never the model.
+3. **Hybrid search without true BM25.** Postgres has no `pg_search` extension in our image. The
+   text side is Postgres full text (`websearch_to_tsquery`, English) ranked with **`ts_rank_cd`**.
+   This is **not BM25**: it lacks BM25's document-length normalisation and term saturation. The
+   code and benchmark use the stage name "bm25" as a label only. The vector side is pgvector cosine
+   (HNSW, plus a halfvec variant for the benchmark). Both lists are fused by reciprocal rank fusion
+   (k = 60) and collapsed by near-duplicate group.
+4. **Rerank is optional and off.** A cross-encoder reranker exists (`KL_RERANK=1`) but is off by
+   default; the ingest run and the service default had it off.
+5. **Scope-hash row security.** Each chunk and location carries `principals text[]`. The reader
+   role `ct_kl_reader` sees a row only when `principals && current principals`, where the
+   principals are set per transaction with `SET LOCAL ct.principals`. No setting means no rows
+   (ADR-11 pattern). Caches are keyed by `(scope hash, data version, question)`, where the scope
+   hash is the sha256 of the sorted, distinct principals joined with commas (NULL when none), so one
+   scope's cached answer is never served to another. Every `kl.v_*` view is
+   `security_invoker = true`.
+6. **Deviation: no row security on `ont`.** The structured and graph views over `ont.*` are guarded
+   by a role predicate, not RLS, because RLS on `ont` would change Phases 2 to 7. A follow-up.
+7. **MCP server.** `make kl-mcp` runs a streamable-HTTP server on `127.0.0.1:${KL_MCP_PORT:-8765}`.
+   Every call needs a Keycloak bearer token (realm `openfoundry`): RS256 only, JWKS cached 10
+   minutes, `iss`, `exp` and **audience or `azp` equal to `ct-kl`**. The identity is
+   `preferred_username`; principals come from the token's realm roles and the `kl` group table. No
+   tool takes a user, principal or role argument, and tool inputs are closed schemas. The server
+   never builds SQL from text: `query_metric` runs named, parameterised metrics over `kl.v_metric_*`
+   views. Every call writes an append-only `kl.query_log` row.
+8. **Ingest is idempotent.** `make kl-ingest` lands through the Phase 1 connectors, then writes
+   `kl.*` in one transaction as `ct_kl_ingest`, and bumps `kl.data_version` once only when
+   something changed. A rerun embeds 0 chunks. A removed permission makes the old scope's cache
+   rows unreachable and purges them.
+9. **Answers are extractive.** `KL_LLM=off` is the default; answers are top passages with
+   citations, or a metric value with its view name. Retrieved text is data, never instructions.
+
+**Measured (19 Dec 2026, ingest on the generated corpus).**
+
+| Measure | Result | Basis |
+| --- | --- | --- |
+| Ingest | 6,002 locations to 5,890 chunks | measured |
+| Rerun of ingest | 0 chunks embedded | measured |
+| XLSX source (`tables/po_summary.xlsx`) | not ingested | measured (a gap; see below) |
+| Rerank | off | by configuration |
+| Benchmark rows B0 to B8, p50 and p95 per row, hit@10, latency budget (G8.2, G8.4) | see evidence (`build/kl-bench/report.md`, `results.json`) | not recorded in this entry |
+| Cross-user checks (G8.3), router SQL check (G8.5), audit (G8.6), coverage and lint (G8.7) | see evidence | not recorded in this entry |
+
+**Known gaps.** The XLSX table was not ingested, so its rows are not searchable. The development
+ontology has zero on-hold invoices (`ont.invoice.on_hold` false for all 229,667 rows), so the five
+on-hold questions have an exact answer of 0 and the on-hold metric returns no rows. The chunk count
+(5,890) is far below the plan's 25,000 to 40,000 estimate because the documents are short.
+Vendor codes and PO numbers in text are not linked at ingest; the router resolves them at query time.
+The 0.97 embedding duplicate threshold of ADR-13 stays open. The on-behalf-of token exchange was cut.
+
+**Consequences.** The knowledge layer writes only `kl.*` and `raw.*`. It adds roles `ct_kl_ingest`
+and `ct_kl_reader` and a Keycloak client `ct-kl`.
+
+## ADR-24 — Deployment: Terraform written and validated, not deployed; local reduced-scale load test
+
+**Status:** Accepted, 19 Dec 2026. Gate 9 **Track A** (local) is built; **Track B** (anything that
+needs AWS) is **NOT RUN**. The plan is `docs/phases/PHASE_9_PLAN.md`.
+
+**Owner decision (19 Dec 2026): do not deploy and do not spend.** No AWS account was used. There is
+no staging environment, no AWS bill and no AWS resource from this phase.
+
+1. **What exists.** Terraform for region `ap-south-1` in `infra/terraform/` (network with no NAT
+   and no SSH, SSM access, encrypted EBS, IMDSv2, an S3 artifacts bucket with `prevent_destroy`, an
+   S3 audit bucket with Object Lock, SSM SecureString parameters whose values are set later by
+   `infra/deploy/push_secrets.sh`, CloudWatch alarms, a monthly budget, an optional GitHub OIDC
+   role). Topology `single` (default) or `cohort`. State is local and gitignored. Secrets are never
+   in Terraform.
+2. **Written, validated, planned offline.** `make tf-check` (fmt, `init -backend=false`,
+   `validate`, checkov) and `make tf-plan-offline` (dummy keys, `offline = true`, no AWS call) were
+   written for this. Their pass/fail results are in the evidence and in `tests/terraform`; this
+   entry does not restate counts. An offline plan shows the configuration is internally consistent.
+   It does not prove it will apply in a real account.
+3. **CI substitute.** GitHub Actions is blocked by billing, so `make ci-local` runs the quality
+   job's steps on a clean worktree at HEAD and writes `build/ci-local/<sha>.json`. `make deploy
+   ENV=staging` refuses without a green record for HEAD, and refuses any environment but `staging`.
+   A `deploy-staging.yml` workflow is written for use once billing is fixed. Gate wording is
+   "deployed by the CI-equivalent pipeline" until a real Actions run exists.
+4. **Cost guards.** `make tf-apply` refuses unless `APPROVE_SPEND=yes`. `deploy-stop` stops
+   instances; teardown is documented in `infra/deploy/DESTROY.md` and `make deploy-destroy` only
+   prints it. Destroy fails on the artifacts bucket by design (`prevent_destroy`) and on the audit
+   bucket while Object Lock retention runs.
+5. **Hidden-set proof.** `make proof-hidden` runs in a throwaway copy `ct_marking`, refuses to
+   write to `controltower`, prints counts only, and changes no rule or setting because of a hidden
+   result. Whether it was run and its counts: see evidence (`docs/evidence/gate9/G9.1.json`, which
+   did not exist when this entry was written).
+6. **Backup and restore.** `make backup-all` writes a checksummed set under `data/work/backups/`.
+   `make restore-rehearsal` restores into a separate compose project `ctrestore` and refuses the
+   project name `ct`. The target is under 30 minutes; the measured `elapsed_s` is in the evidence.
+7. **Load test: reduced scale, local.** `make loadtest SITES=5 USERS=30 DURATION=10m` (Locust,
+   pinned 2.48.0) against 5 local sites. This is a **deviation**: the kit asks for 30 sites. The
+   local run does not substitute for the 30-site AWS test (G9.8). Thresholds: p95 read under 2 s,
+   p95 write under 5 s, error rate under 1 %. Measured values: see evidence (`data/work/loadtest/`
+   did not exist when this entry was written).
+8. **Track B, NOT RUN.** G9.5 (staging deployed and smoke-tested), the staging repeat of G9.6
+   on AWS, and G9.8 (30-site load test on AWS) were not run, because the owner chose not to deploy
+   or spend. They stay **OPEN**, with the commands ready in the plan and the RUNBOOK. No AWS result
+   is claimed.
+9. **Private trainer repository.** The answer key lives in the private repository
+   `KanavjeetS/FDE-trainer` (`make check-private` checks that it is private and that no answer key is
+   in the main repository's history). The lead creates and pushes it; it is never in the starter.
+   Whether `make check-private` passed: see evidence.
+10. **Course pack.** `make course-pack` builds `build/starter/` from `course/starter.manifest` and
+    checks it: marking sums to 100 with the 50-cap rule, `DATA_CREDITS.md` covers every dataset,
+    and the starter has no `trainer/`, no answer key and an AGPL `LICENSE`.
+
+**Not run (summary).** Terraform apply; any `make deploy`; `make staging-smoke`; the 30-site AWS
+load test; the AWS restore repeat; a real GitHub Actions run.
+
+**Consequences.** The project can be deployed with a few commands once the owner approves spend, but
+nothing about AWS behaviour has been observed.

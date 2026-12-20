@@ -1,0 +1,318 @@
+# Learner starter manifest. Read by scripts/make_starter.py; checked by scripts/check_course_pack.py.
+#
+#   keep    <path> [<destination>]     copy git-tracked files under a file or directory. Only tracked files
+#                                       are copied: untracked work in progress never reaches the starter.
+#   stub    <path>                      learner-built file: written as a TODO(learner) placeholder
+#   drop    <path>                      leave out, even when a kept directory holds it
+#   redact  <starter-path> <regex>      remove each matching line from the copied file (never the source).
+#                                       Used for comment and doc lines that name trainer material, and for
+#                                       the one statement that needs a withheld table (see migration 0007).
+#
+# Never listed as keep: trainer/, answer keys, planting seeds, .env, *.pem, secrets. The builder
+# refuses them outright. Learners get the stubs under "Learner-built" and must write their own code.
+# check_course_pack.py fails the built starter if any spoiler word remains (planted, trainer tables,
+# answer key, planting code, MISS_LOG, seed values) or a shipped migration reads an ontology table.
+
+# --- Course, licence and credits ---------------------------------------------------------------
+keep LICENSE
+keep course/README.md README.md
+keep course/MILESTONES.md
+keep course/MARKING.md
+keep DATA_CREDITS.md
+
+# --- Repository plumbing -----------------------------------------------------------------------
+keep .gitignore
+keep .gitattributes
+keep .editorconfig
+keep .python-version
+keep .pre-commit-config.yaml
+keep course/starter.gitleaks.toml .gitleaks.toml
+keep .env.example
+keep course/starter.pyproject.toml pyproject.toml
+keep uv.lock
+keep course/starter.Makefile Makefile
+keep course/starter.gitmodules .gitmodules
+
+# --- Docker and infrastructure (provided) ------------------------------------------------------
+keep infra/docker-compose.yml
+keep infra/README.md
+keep infra/postgres/init/
+keep infra/scripts/
+# Test identities for the Foundry login step (make foundry-auth). They name env vars only, no values.
+keep infra/keycloak/
+keep erpnext/
+drop infra/scripts/remove_fixture.sh
+drop infra/scripts/proof_hidden.sh
+drop infra/scripts/backup_all.sh
+drop infra/scripts/restore_rehearsal.sh
+drop infra/scripts/provision_learners.sh
+drop erpnext/frappe_docker/tests/
+# platform/open-foundry is not copied. It is a submodule: .gitmodules (from course/starter.gitmodules)
+# points at the public fork, pinned to tag v0.4.1-ct.3. The README says `git submodule update --init`.
+
+# --- Infrastructure as code (PROVIDED, Phase 9): validate and plan offline, do not deploy ------
+# Learners run `terraform validate` and `terraform plan`; the deploy target is the trainer's.
+keep infra/terraform/
+keep infra/deploy/
+
+# --- Data (provided: land, stage, projection) --------------------------------------------------
+keep data/README.md
+keep docs/DATASETS.md
+keep docs/ONTOLOGY_REQUIREMENTS.md
+
+# --- Provided code: connectors and tests ------------------------------------------------------
+# loader/README.md is withheld: it describes the planting step, which learners must not see.
+keep dataplane/
+keep loader/pyproject.toml
+keep loader/src/ct_loader/
+keep loader/tests/
+# The provenance catalog lists the trainer-only class. The learner copy (course/starter.catalog.py)
+# lists the four classes a learner may use and takes the repository file's place.
+drop dataplane/src/ct_dataplane/catalog.py
+keep course/starter.catalog.py dataplane/src/ct_dataplane/catalog.py
+drop dataplane/tests/test_catalog.py
+# The bridge fixture reads infra/postgres/migrations/0006_ont.sql when it is imported. That migration
+# is the week 2 ontology answer and is withheld, so the bridge tests cannot be collected in the starter.
+drop dataplane/tests/test_bridge_client.py
+drop dataplane/tests/test_bridge_delete_phase.py
+drop dataplane/tests/test_bridge_fga.py
+drop dataplane/tests/test_bridge_fixture.py
+drop dataplane/tests/test_bridge_mapping.py
+drop dataplane/tests/test_bridge_reader.py
+drop dataplane/tests/test_bridge_reconcile.py
+drop dataplane/tests/test_bridge_run.py
+drop dataplane/tests/test_bridge_slice.py
+drop dataplane/tests/test_pack_parity.py
+drop loader/src/ct_loader/crosscheck.py
+drop loader/src/ct_loader/build_ont/
+# The sampler draws the trainer's sample and names the planted purchase orders. The learner copy
+# (course/starter.sample.py) defines only the types the projection reads, so `ct_loader.project`
+# imports. The repository file never reaches the starter.
+drop loader/src/ct_loader/sample.py
+keep course/starter.sample.py loader/src/ct_loader/sample.py
+drop loader/tests/test_sample.py
+drop loader/tests/test_project.py
+drop loader/tests/fixtures/bpi_build.xes
+stub loader/src/ct_loader/build_ont/__init__.py
+stub loader/src/ct_loader/build_ont/links.py
+stub loader/src/ct_loader/build_ont/run.py
+stub loader/src/ct_loader/build_ont/sql.py
+stub loader/src/ct_loader/build_ont/types.py
+stub loader/tests/test_build_ont_catalog.py
+stub loader/tests/test_build_ont_run.py
+stub loader/tests/test_build_ont_sql.py
+stub loader/tests/test_build_ont_types.py
+stub loader/tests/test_crosscheck.py
+
+# --- Logic engine (provided); decision tables and features are learner-built -------------------
+keep logic/README.md
+keep logic/pyproject.toml
+keep logic/config/
+keep logic/src/ct_logic/
+keep logic/conformance/
+drop logic/src/ct_logic/leadtime/
+stub logic/rules/manifest.json
+stub logic/rules/dq1.json
+stub logic/rules/r1.json
+stub logic/rules/r2.json
+stub logic/rules/r3.json
+stub logic/rules/r4.json
+stub logic/rules/r5.json
+stub logic/rules/r6.json
+stub logic/rules/r7.json
+stub logic/rules/r8.json
+stub logic/rules/tests/dq1.cases.json
+stub logic/rules/tests/r1.cases.json
+stub logic/rules/tests/r2.cases.json
+stub logic/rules/tests/r3.cases.json
+stub logic/rules/tests/r4.cases.json
+stub logic/rules/tests/r5.cases.json
+stub logic/rules/tests/r6.cases.json
+stub logic/rules/tests/r7.cases.json
+stub logic/rules/tests/r8.cases.json
+stub logic/features/dq1_quality.sql
+stub logic/features/declare_checks.sql
+stub logic/features/fingerprint.sql
+stub logic/features/item_facts.sql
+stub logic/features/leadtime_dataset.sql
+stub logic/features/r1_match.sql
+stub logic/features/r2_paid_before_gr.sql
+stub logic/features/r3_dup_pairs.sql
+stub logic/features/r4_po_after_invoice.sql
+stub logic/features/r5_approval.sql
+stub logic/features/r6_price_change.sql
+stub logic/features/r7_requisition.sql
+stub logic/features/r8_late_payment.sql
+stub logic/features/risk_inputs.sql
+
+# --- Actions framework (provided); catalogue bodies are learner-built -------------------------
+keep actions/README.md
+keep actions/pyproject.toml
+keep actions/config/
+keep actions/src/ct_actions/
+keep actions/tests/
+drop actions/tests/test_migration_0012.py
+drop actions/tests/test_migration_0013.py
+drop actions/tests/test_migration_0014.py
+# api.py imports ops_actions and precheck, which are not in the course repo (untracked work in
+# progress), and it serves the Phase 5 HTTP ingress the learner does not build. Withheld with its test.
+drop actions/src/ct_actions/api.py
+drop actions/tests/test_api.py
+drop actions/tests/test_api_precheck.py
+drop actions/tests/test_ops_actions.py
+stub actions/src/ct_actions/catalogue/__init__.py
+stub actions/src/ct_actions/catalogue/approve_po.py
+stub actions/src/ct_actions/catalogue/close_query.py
+stub actions/src/ct_actions/catalogue/delete_draft_po.py
+stub actions/src/ct_actions/catalogue/hold.py
+stub actions/src/ct_actions/catalogue/hold_po.py
+stub actions/src/ct_actions/catalogue/raise_po.py
+stub actions/src/ct_actions/catalogue/release.py
+stub actions/src/ct_actions/catalogue/supplier_query.py
+stub actions/tests/test_catalogue_approve_po.py
+stub actions/tests/test_catalogue_close_query.py
+stub actions/tests/test_catalogue_delete_draft_po.py
+stub actions/tests/test_catalogue_hold.py
+stub actions/tests/test_catalogue_hold_po.py
+stub actions/tests/test_catalogue_raise_po.py
+stub actions/tests/test_catalogue_supplier_query.py
+
+# --- Ontology pack: schema, actions and permissions are learner-built --------------------------
+keep packs/README.md
+keep packs/p2p/pack.yaml
+keep packs/p2p/settings.json
+keep packs/p2p/scripts/
+stub packs/p2p/provenance.yaml
+stub packs/p2p/permissions/p2p-roles.fga
+stub packs/p2p/schema/action.odl
+stub packs/p2p/schema/actions.odl
+stub packs/p2p/schema/audit-record.odl
+stub packs/p2p/schema/email.odl
+stub packs/p2p/schema/employee.odl
+stub packs/p2p/schema/enums.odl
+stub packs/p2p/schema/exception.odl
+stub packs/p2p/schema/goods-receipt.odl
+stub packs/p2p/schema/invoice.odl
+stub packs/p2p/schema/legal-entity.odl
+stub packs/p2p/schema/links.odl
+stub packs/p2p/schema/material.odl
+stub packs/p2p/schema/organization.odl
+stub packs/p2p/schema/payment.odl
+stub packs/p2p/schema/po-item.odl
+stub packs/p2p/schema/process-event.odl
+stub packs/p2p/schema/purchase-order.odl
+stub packs/p2p/schema/purchase-requisition.odl
+stub packs/p2p/schema/supplier.odl
+stub packs/p2p/actions/approve-purchase-order.yaml
+stub packs/p2p/actions/hold-invoice.yaml
+stub packs/p2p/actions/open-supplier-query.yaml
+stub packs/p2p/actions/raise-purchase-order.yaml
+stub packs/p2p/actions/release-invoice.yaml
+
+# --- Database migrations (infra/postgres/migrations) -------------------------------------------
+# Shipped: the migrations that create no ontology table and read none. Checked by check_course_pack
+# (starter_migrations) and by tests/test_course_pack.py.
+#   0002 raw, stg and ops schemas          0003 security roles and policies
+#   0004 review fixes                      0005 app login roles
+#   0007 staging for the BPI and simulated logs, the land function and ops.load_run (week 1 needs it)
+# 0007 has one statement that is REVOKE INSERT, UPDATE ON ont.property FROM ct_loader. That table is
+# the withheld catalog (0001), so the statement is removed from the starter copy. Without the
+# removal, db-migrate stops at the first statement and week 1 cannot run. Nothing else in 0007 reads
+# the ontology. The repository file is unchanged.
+keep infra/postgres/migrations/0002_dataplane.sql
+keep infra/postgres/migrations/0003_security.sql
+keep infra/postgres/migrations/0004_review_fixes.sql
+keep infra/postgres/migrations/0005_app_login.sql
+keep infra/postgres/migrations/0007_stg_bpi.sql
+redact infra/postgres/migrations/0007_stg_bpi.sql ^REVOKE INSERT, UPDATE ON ont\.property FROM ct_loader;
+# Withheld, each one reads ontology objects created by the withheld 0001 or 0006 (grep of table names):
+#   0001 ont.property (catalog, learner week 2)      0006 ont.* tables and the ct_bridge role (week 2)
+#   0008 ontology catalog rows for BPI (ont.property)  0009 trainer.* schema (trainer only)
+#   0010 synthetic layer: ALTER ont.process_event, catalog rows in ont.property
+#   0011 logic: FKs and grants on ont.exception, ont.invoice, ont.supplier, ont.event_object
+#   0012 actions: ont.action, ont.audit_record, ont.employee, ont.purchase_order (FKs and grants)
+#   0013 action hardening: ont.action, ont.audit_record (requires 0012)
+#   0014 workbench triage: ont.exception, ont.action (requires 0012)
+#   0015 assistant: ont.exception (requires 0011)
+#   0016 knowledge layer: ont.supplier, ont.purchase_order, ont.invoice views and grants
+# Those migrations become shippable once the learner's own ontology migrations (week 2) exist; that
+# change is the lead's decision and is recorded in the course notes.
+
+# --- Assistant, workbench and knowledge layer (PROVIDED, Phases 6 to 8) -----------------------
+# Provided: the framework, the offline evaluation and the scaffold. Learners extend them in their
+# milestones (week 5 workbench pages, week 6 assistant prompts and cases).
+keep webapi/
+keep assistant/
+drop assistant/tests/test_migration_0015.py
+drop assistant/tests/test_schema.py
+# Mirrors ct_actions.api._ROUTES, which is withheld with the Phase 5 HTTP ingress.
+drop assistant/tests/test_actions_allowed.py
+keep knowledge/
+drop knowledge/tests/test_migration_0016.py
+keep web/
+
+# --- Tests and fixtures ------------------------------------------------------------------------
+keep tests/README.md
+# The starter conftest (course/starter.conftest.py) skips a module that raises TODO(learner) at
+# import, so `make test` finishes while learner modules are still stubs.
+keep course/starter.conftest.py conftest.py
+keep tests/conftest.py
+keep tests/fixtures/
+keep tests/mocks/
+keep tests/gate2/
+keep tests/gate4/
+keep tests/gate5/
+keep tests/infra/
+keep tests/smoke/
+# tests/gate3 is withheld whole: its support module reads trainer.planted_value (the planted rows).
+drop tests/gate3/
+# Phase 9 load test and deploy and terraform gate tests: run by the trainer, not provided.
+drop tests/load/
+drop tests/deploy/
+drop tests/terraform/
+# The boundary test names the answer key and the trainer package; the learner gate4 has no such check.
+drop tests/gate4/test_gate4_boundaries.py
+drop tests/smoke/test_sample_live.py
+drop tests/infra/test_proof_hidden.py
+drop tests/infra/test_restore_scripts.py
+# Infra tests that call scripts the starter withholds (provision_learners.sh, reset_learner.sh) or
+# read learner-built pack files (the p2p actions and the FGA model stubs).
+drop tests/infra/test_provision_learners.py
+drop tests/infra/test_reset_learner.py
+drop tests/infra/test_p2p_actions.py
+drop tests/infra/test_p2p_fga_model.py
+drop tests/smoke/test_trainer_schema_live.py
+drop tests/smoke/test_logic_migration_live.py
+# Live tests that read withheld files (the logic spec fixtures, the ontology migrations) or test
+# reference internals the learner does not get. Each one names a file the starter does not have.
+drop tests/smoke/logic/test_spec_dq1_live.py
+drop tests/smoke/logic/test_spec_r1_live.py
+drop tests/smoke/logic/test_spec_r2_live.py
+drop tests/smoke/logic/test_spec_r3_live.py
+drop tests/smoke/logic/test_spec_r4_live.py
+drop tests/smoke/logic/test_spec_r5_live.py
+drop tests/smoke/logic/test_spec_r6_live.py
+drop tests/smoke/logic/test_spec_r7_live.py
+drop tests/smoke/logic/test_spec_r8_live.py
+drop tests/smoke/logic/test_leadtime_dataset_live.py
+drop tests/smoke/logic/test_leadtime_live.py
+drop tests/smoke/logic/test_run_live.py
+drop tests/smoke/test_fixture_live.py
+drop tests/smoke/test_build_ont_live.py
+drop tests/smoke/test_synth_live.py
+
+# --- Redactions: comment, doc and table lines that name trainer material (copied file only) ----
+# Each rule removes the matching lines from the starter copy; the repository file is unchanged.
+# A rule that matches no line fails the build, so a stale rule cannot pass silently.
+redact docs/DATASETS.md [Aa]nswer key for link correctness
+redact docs/DATASETS.md generated supplier threads for planted cases
+redact docs/ONTOLOGY_REQUIREMENTS.md planted
+redact logic/README.md after Gate 3 planting
+redact loader/src/ct_loader/project.py \(planted\)|^\s*# \(ADR-17 item 2\)
+
+# --- Withheld on purpose (not listed above, so not copied) -------------------------------------
+# Makefile: the repository Makefile wires trainer steps. The learner Makefile is course/starter.Makefile.
+# trainer/: the trainer's private repository. Answer keys, hidden set, planting code.
+# infra/postgres/migrations/: only the migrations listed above are copied (see the migration block).
+# docs/: internal design, plans, decisions, runbook.
+# spike/, .github/, .claude/, .mcp.json, scripts/hooks/, tests/test_no_trainer_files.py.

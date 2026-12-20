@@ -1,0 +1,13 @@
+# gitleaks config for the learner starter (copied to .gitleaks.toml). Read by the gitleaks pre-commit
+# hook. It is the repository's config with the trainer-only rules left out of the learner copy.
+
+title = "P2P Control Tower"
+
+[extend]
+useDefault = true
+
+# A trainer folder must never be committed, even by accident.
+[[rules]]
+id = "ct-trainer-path"
+description = "Any file under the private trainer repo"
+path = '''^trainer/'''

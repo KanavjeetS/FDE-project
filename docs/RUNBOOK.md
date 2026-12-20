@@ -606,3 +606,171 @@ Known follow-ups (also in ADR-20):
 - The bridge check A13 was not run.
 - learner1 has no fiscal year that covers today.
 - ERPNext guard coverage of every `db_set` write was not audited.
+
+## Phase 6: workbench (Gate 6)
+
+Decisions and deviations: ADR-21. Contract: `webapi/API_CONTRACT.md`. Figures are measured unless
+marked otherwise. Gate 6 is **partly run** (see "Gate 6 status").
+
+### Commands
+
+| Step | Command | Note |
+| --- | --- | --- |
+| BFF | `make webapi` | `python -m ct_webapi` on 127.0.0.1:`${WEBAPI_PORT:-8090}`; needs `WEBAPI_AUTH=dev` and `WEBAPI_SESSION_SECRET` (`make env` generates it) |
+| Front end, dev | `make web-dev` | Vite on :5173; `/api` is proxied to the BFF |
+| Front end, preview | `make web-preview` | `pnpm build`, then `vite preview` on :4173; `/api` proxied |
+| Read API timing | `make gate6-perf` | G6.3 only; needs the BFF running |
+| Gate 6 | `make gate6` | runs `scripts/gate6.sh`; evidence under `data/work/gate6/` |
+| Gate 6 from golden | `CT_GATE6_RESET=1 make gate6` | restores learner1 from golden first (about 5 minutes extra) |
+
+Safety notes:
+
+- The BFF is read-only in Postgres (role `ct_web`) and writes nothing. Writes go through the action
+  service, which writes to ERPNext (ADR-7). `make gate6` runs against **learner1.localhost**, and the
+  hold and release it performs change that site only.
+- `make gate6` starts its own action service on port **8098**, not 8099, because the `mock-actions`
+  container publishes 8099. It sets `ACTIONS_URL` for the run only. It stops what it started.
+- Development sign-in is for the local stack. The BFF binds to 127.0.0.1; never expose it.
+- Do not run `make build-erp`, `reset-learner` or touch golden for Gate 6. If ERPNext code changes,
+  follow "Phase 5: actions" (thin-layer rebuild, `make up-erp`, `clear-cache`).
+
+### Gate 6 status
+
+| Check | Status | Basis |
+| --- | --- | --- |
+| G6.1 browser e2e (sign in, triage, hold, release) | **pending** | Chromium cannot start: system libraries `libnspr4` and `libnss3` are not installed (exit code 127). Not run |
+| G6.2 ERPNext and audit agree after G6.1 | **pending** | needs the record G6.1 writes (`e2e.json`) |
+| G6.3 read API p95 | **pass**: p50 24.9 ms, p95 33.73 ms (bound 300 ms), 200 requests, 0 failures, 345,296 open exceptions | measured, `data/work/gate6/perf.json` |
+| G6.4 browser p95 | **pending** | same cause as G6.1 |
+| G6.5 axe-core accessibility | **pending** | same cause as G6.1 |
+| G6.6 boundaries (`ct_web` refused writes, no ERP client or SQL write in `webapi/`, no token in bundle) | **pass** | measured (tests passed in the last gate log) |
+| G6.7 lint, unit tests, coverage | see evidence | not recorded here |
+
+To close the pending checks: `sudo apt-get install libnspr4 libnss3` (or `playwright install-deps`
+from `web/`), then `make gate6`. Do not report Gate 6 as passed before that run is green.
+
+## Phase 7: assistant (Gate 7)
+
+Decisions and limits: ADR-22. Module interfaces: `assistant/INTERFACES.md`. Migration `0015`.
+
+### Commands
+
+| Step | Command | Note |
+| --- | --- | --- |
+| Offline evaluation | `make eval-offline` | replays recorded answers; no network, no secrets; costs nothing. The recordings in the repository are **fake** scripted answers, so a green result tests the harness, not the model |
+| Live evaluation | `make eval` | needs `ANTHROPIC_API_KEY` or a Bedrock profile in `.env`; stops at `CT_EVAL_BUDGET_USD` (default 20). **NOT RUN: no credential was provided by the owner** |
+| Gate 7 | `make gate7` | `ct_assistant` and `tests/gate7` tests, then `make eval`; without a credential the live part cannot pass |
+| One exception | `make assistant-run EXC=<exception id>` | proposes an action; writes only the run store; needs a credential |
+
+Safety notes:
+
+- `make eval` and `make assistant-run` send case data to the model provider and cost money. Run them
+  only with the owner's yes. `select_client` refuses before any call when no credential is set.
+- The assistant never writes business data. A person approves, edits or rejects in
+  `ct_assistant.review`; only approve or edit reaches the action service.
+- Never open `trainer/answer_key*.json`. Only the trainer scorer reads it; the blind manifest is
+  `data/work/eval/blind_cases.json` (gitignored).
+- Outputs go to `data/work/eval/<run id>/` (`summary.json`, `outputs.jsonl`, `comparison.json`,
+  `human_check.csv`).
+
+### Gate 7 status
+
+| Check | Status | Basis |
+| --- | --- | --- |
+| G7.1, G7.8, G7.9 offline tests | 22 passed | measured |
+| G7.2 offline replay | harness green on `eval-replay-20261219T112120Z` (fake recordings) | measured, not a model result |
+| G7.3 to G7.7 live evaluation | **NOT RUN** (no credential provided by owner) | not run |
+| G7.10 approval path, live part | **NOT RUN** | not run |
+
+## Phase 8: knowledge layer (Gate 8)
+
+Decisions, gaps and the BM25 note: ADR-23. Module interfaces: `knowledge/INTERFACES.md`.
+Migration `0016`. Needs the core stack up (Postgres with pgvector and SeaweedFS). Keycloak (foundry
+profile) is needed only for the MCP server and the cross-user tests that use real tokens.
+
+### Commands (in order)
+
+| Step | Command | Note |
+| --- | --- | --- |
+| Model download | `make kl-models APPROVE_DOWNLOAD=yes` | downloads `BAAI/bge-small-en-v1.5` (about 65 MB) at the pinned revision into `KL_MODEL_DIR` (default `data/work/models/hf`). Refuses without `APPROVE_DOWNLOAD=yes` |
+| Corpus | `make kl-corpus` | writes the seeded synthetic corpus to `data/raw/enterprise/` (4,000 documents, seed 7) |
+| Ingest | `make kl-ingest` | lands through the Phase 1 connectors, then writes `kl.*`; idempotent (a rerun embeds 0 chunks) |
+| MCP server | `make kl-mcp` | 127.0.0.1:`${KL_MCP_PORT:-8765}`; every call needs a Keycloak bearer token with audience `ct-kl` |
+| Benchmark | `make bench` | writes `build/kl-bench/report.md` and `results.json` (rows B0 to B8, latency budget) |
+| Gate 8 | `make gate8` | `pytest tests/gate8` on the live stack |
+
+Safety notes:
+
+- `kl-ingest` writes only `raw.*` and `kl.*`, never `ont`. It purges cache rows of a changed scope.
+- The MCP server binds to localhost and refuses a request without a valid token (401, logged in
+  `kl.query_log` as denied). Keep it on localhost.
+- `KL_RERANK` is off by default; set `KL_RERANK=1` only after downloading the reranker.
+  `KL_LLM=off` is the default; no model is called.
+- The text-search stage is Postgres `ts_rank_cd`, not BM25 (ADR-23 item 3).
+
+### Gate 8 status
+
+| Item | Result | Basis |
+| --- | --- | --- |
+| Ingest on the generated corpus | 6,002 locations to 5,890 chunks | measured |
+| Rerun of ingest | 0 chunks embedded | measured |
+| XLSX table (`po_summary.xlsx`) | not ingested | measured gap |
+| Rerank | off | by configuration |
+| Benchmark B0 to B8 and latency budget | see evidence (`build/kl-bench/report.md` once `make bench` has run) | not recorded here |
+| Cross-user attempts, router SQL, audit log, coverage | see evidence (`make gate8`) | not recorded here |
+
+## Phase 9: proof, deployment, course pack (Gate 9)
+
+Decisions: ADR-24. **Owner decision: no deployment and no AWS spend.** Everything below that touches
+AWS is Track B and was **NOT RUN**. Track A (local) targets spend nothing.
+
+### Track A commands (local, no AWS)
+
+| Step | Command | Note |
+| --- | --- | --- |
+| Terraform static checks | `make tf-check` | fmt, `init -backend=false`, `validate`, checkov. No AWS call |
+| Terraform offline plan | `make tf-plan-offline` | dummy keys and `offline.tfvars`; writes `infra/terraform/envs/staging/offline.tfplan`. No AWS call |
+| Local CI | `make ci-local` | runs the quality steps on a clean worktree at HEAD (refuses a dirty tree); writes `build/ci-local/<sha>.json` |
+| Backup | `make backup-all` | checksummed set under `data/work/backups/`; needs the core and erp stacks up |
+| Restore rehearsal | `make restore-rehearsal` | restores into compose project `ctrestore`; **stop the dev stack first** (RAM and ports); refuses project name `ct`; prints `elapsed_s` (target under 1800) |
+| Learner sites | `make provision-learners N=5` | creates learner1..N from golden |
+| Load test, reduced scale | `make loadtest SITES=5 USERS=30 DURATION=10m` | local Locust run via `uvx`; thresholds: p95 read under 2 s, p95 write under 5 s, errors under 1 %; verdict in `data/work/loadtest/verdict.json` |
+| Hidden-set proof | `make proof-hidden` | works in a throwaway copy `ct_marking` (needs 15 GB free beyond its size); refuses `controltower`; prints counts only; do not change rules because of the result |
+| Private repo check | `make check-private` | trainer repo is PRIVATE and no answer key is in the main history |
+| Course pack | `make course-pack` | builds `build/starter/` and checks it |
+| Gate summary | `make gate9` | runs `tests/gate9`, `tests/terraform`, `tests/deploy`, `tests/load` |
+
+### Track B commands (AWS; NOT RUN, need the owner's yes)
+
+| Step | Command | Note |
+| --- | --- | --- |
+| Real plan | `make tf-plan` | read-only against the account; needs `infra/terraform/envs/staging/staging.tfvars` and credentials |
+| Apply | `make tf-apply APPROVE_SPEND=yes` | **creates billable AWS resources.** Refuses without `APPROVE_SPEND=yes` and without a saved plan. Never set `APPROVE_SPEND` on your own |
+| Secrets | `bash infra/deploy/push_secrets.sh` | writes `/ct/staging/*` from `.env` through stdin |
+| Deploy | `make deploy ENV=staging` | **only `ENV=staging` exists**; refuses without a green `ci-local` record for HEAD |
+| Smoke | `make staging-smoke ENV=staging` | every host runs HEAD; no unhealthy container |
+| Stop and start | `make deploy-stop` / `make deploy-start` | stopped instances cost only EBS |
+| Teardown | `make deploy-destroy` | **prints** the steps in `infra/deploy/DESTROY.md`; destroys nothing |
+| 30-site load test | `make provision-learners N=30 TARGET=staging P=4` then `make loadtest SITES=30 USERS=30 DURATION=15m TARGET=staging` | G9.8; cost applies while the cohort topology runs |
+
+Safety notes:
+
+- Terraform state is local and gitignored. Secrets are never in Terraform.
+- `terraform destroy` fails on the artifacts bucket (`prevent_destroy`) and on the audit bucket
+  while Object Lock retention runs. Use `infra/deploy/DESTROY.md`; do not remove the guards without
+  the owner's yes.
+- Check Billing the day after any apply or destroy.
+
+### Gate 9 status
+
+| Check | Status | Basis |
+| --- | --- | --- |
+| G9.1 hidden-set proof | see evidence (`docs/evidence/gate9/G9.1.json`) | not recorded here |
+| G9.2 `tf-check`, G9.3 `tf-plan-offline` | built; results see evidence and `tests/terraform` | not recorded here |
+| G9.4 `ci-local` | built; record in `build/ci-local/<sha>.json` | not recorded here |
+| G9.5 staging deployed and smoke-tested | **NOT RUN** (owner chose not to deploy) | not run |
+| G9.6 restore rehearsal | built; `elapsed_s` see evidence | not recorded here |
+| G9.7 load test, 5 sites local (reduced scale) | built; verdict see evidence (`data/work/loadtest/verdict.json`) | not recorded here |
+| G9.8 load test, 30 sites on AWS | **NOT RUN** | not run |
+| G9.9 private trainer repo | see evidence (`make check-private`) | not recorded here |
+| G9.10 course pack | built; `make course-pack` | not recorded here |

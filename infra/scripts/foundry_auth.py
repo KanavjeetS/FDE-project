@@ -47,6 +47,12 @@ BRIDGE_ROLE: Final[str] = "bridge"
 SELF_CHECK_USER: Final[str] = "ct-ap-clerk"
 AUDIENCE: Final[str] = "openfoundry"
 PUBLIC_CLIENT: Final[str] = "openfoundry"
+KL_CLIENT: Final[str] = "ct-kl"
+KL_REDIRECT_URIS: Final[tuple[str, ...]] = (
+    "http://127.0.0.1:8765/*",
+    "http://localhost:8765/*",
+    "http://127.0.0.1:6274/*",
+)
 PENDING_STORE: Final[str] = "pending-foundry-init"
 MAX_KEYS_PER_WRITE: Final[int] = 100
 TIMEOUT_SECONDS: Final[float] = 30.0
@@ -460,11 +466,17 @@ def _bridge_mappers(tenant: str) -> list[dict[str, Any]]:
 
 
 def _converge_mappers(http: Http, admin: str, token: str, client_id: str, tenant: str) -> int:
+    return _converge_mapper_list(http, admin, token, client_id, _bridge_mappers(tenant))
+
+
+def _converge_mapper_list(
+    http: Http, admin: str, token: str, client_id: str, mappers: list[dict[str, Any]]
+) -> int:
     path = f"{admin}/clients/{client_id}/protocol-mappers/models"
     _, body = http.send("client mappers", "GET", path, token=token)
     by_name = {str(m["name"]): m for m in _list(body, "client mappers")}
     changed = 0
-    for wanted in _bridge_mappers(tenant):
+    for wanted in mappers:
         current = by_name.get(str(wanted["name"]))
         if current is None:
             http.send("client mapper add", "POST", path, body=wanted, token=token)
@@ -511,6 +523,61 @@ def _bridge_client(http: Http, admin: str, token: str, config: Config) -> tuple[
     service_id = str(_dict(service, "service account")["id"])
     _converge_roles(http, admin, token, service_id, {BRIDGE_ROLE})
     return client_id, mappers
+
+
+def _kl_client_rep() -> dict[str, Any]:
+    return {
+        "clientId": KL_CLIENT,
+        "protocol": "openid-connect",
+        "enabled": True,
+        "publicClient": True,
+        "serviceAccountsEnabled": False,
+        "standardFlowEnabled": True,
+        "directAccessGrantsEnabled": True,
+        "implicitFlowEnabled": False,
+        "redirectUris": list(KL_REDIRECT_URIS),
+        "webOrigins": ["+"],
+        "attributes": {"pkce.code.challenge.method": "S256", "access.token.lifespan": "900"},
+    }
+
+
+def _kl_mappers() -> list[dict[str, Any]]:
+    # azp is ct-kl for any token this client gets; the mapper also puts ct-kl in aud.
+    return [
+        {
+            "name": "audience",
+            "protocol": "openid-connect",
+            "protocolMapper": "oidc-audience-mapper",
+            "config": {
+                "included.client.audience": KL_CLIENT,
+                "access.token.claim": "true",
+                "id.token.claim": "false",
+            },
+        }
+    ]
+
+
+def _kl_client(http: Http, admin: str, token: str) -> tuple[str, int]:
+    """Create or update the public ct-kl client (knowledge MCP) and its audience mapper."""
+    lookup = f"{admin}/clients?clientId={_quote(KL_CLIENT)}"
+    _, body = http.send("client lookup", "GET", lookup, token=token)
+    found = _list(body, "client lookup")
+    rep = _kl_client_rep()
+    if not found:
+        http.send("client create", "POST", f"{admin}/clients", body=rep, token=token)
+        _, body = http.send("client lookup", "GET", lookup, token=token)
+        found = _list(body, "client lookup")
+        if not found:
+            raise AuthError("client ct-kl: not found after create")
+    client_id = str(found[0]["id"])
+    http.send(
+        "client update",
+        "PUT",
+        f"{admin}/clients/{client_id}",
+        body={**rep, "id": client_id},
+        token=token,
+    )
+    return client_id, _converge_mapper_list(http, admin, token, client_id, _kl_mappers())
 
 
 def _read_org_tuples(http: Http, store: str, org_object: str) -> set[TupleKey]:
@@ -848,6 +915,8 @@ def run(config: Config, transport: Transport, psql: Psql) -> list[str]:
     lines.append(f"ok: upstream users disabled (changed {disabled})")
     _, mappers = _bridge_client(http, admin, token, config)
     lines.append(f"ok: client {config.bridge_client_id} converged (mappers changed {mappers})")
+    _, kl_mappers = _kl_client(http, admin, token)
+    lines.append(f"ok: client {KL_CLIENT} converged (mappers changed {kl_mappers})")
     written, deleted = _openfga(http, config)
     lines.append(
         f"ok: OpenFGA organisation tuples converged (written {written}, deleted {deleted})"

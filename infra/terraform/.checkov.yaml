@@ -1,0 +1,6 @@
+# Checkov config for infra/terraform. Accepted skips live inline next to the resource with a reason.
+framework:
+  - terraform
+quiet: true
+compact: true
+download-external-modules: false

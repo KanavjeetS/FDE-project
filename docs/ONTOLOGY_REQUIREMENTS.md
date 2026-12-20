@@ -93,3 +93,29 @@ output: 870 orders, 803 OK, 67 HOLD; PO3411 is OK and its supplier is Supplier14
 
 - ~~Three-way match tolerance (rule 2).~~ Closed: ±1, owner decision (ADR-17 item 1); implemented as
   €1.00 absolute (ADR-19 L1).
+
+## 8. Status of Phase 6 to 9 items (19 Dec 2026)
+
+Status words: **built** (code exists and was run or tested as stated), **built, not run** (code
+exists; the check that would prove it was not run), **not built**. "See evidence" means the figure
+is in a gate artifact and is not repeated here.
+
+| Requirement | Phase | Status | Detail |
+|---|---|---|---|
+| Ask a business question through the ontology (section 1, Check): exception inbox grouped per PO, supplier page, PO page | 6 | Built; browser verification not run | The API serves them from `ont` (`webapi/API_CONTRACT.md`). G6.3 measured: inbox p95 33.73 ms with 345,296 open exceptions. The browser checks G6.1, G6.2, G6.4 and G6.5 are pending (Chromium system libraries not installed) |
+| Rule 3: a mismatch puts the invoice on HOLD, done by a person in the workbench | 6 | Built, not run in a browser | Hold and release go through the action service. The service-level round trip was measured in Gate 5 (G5.1). The workbench path (G6.1, G6.2) is pending |
+| Exercise 3: the hold lives as an `Action` object with requester, approver, reason and audit record | 6 | Partly | The workbench shows action state and the audit chain (admin page, API only until G6.1 and G6.5 are run). Whether the `Action` object carries requester and approver fields was still not checked |
+| Segregation of duties: requester is not approver; the browser may not name an approver | 6 | Built | The BFF sets the acting user from the session; the action service and the ERPNext guard enforce it (ADR-20, ADR-21) |
+| Exercise 4: is the supplier rating telling the truth | 6 | Built, not run in a browser | The supplier page shows the rating, the risk score and band, and the trend. The held-order shares in section 5 are unchanged |
+| Rule 2 and 3 advice written for a person (draft hold reason, supplier query) | 7 | Built offline; live evaluation **not run** | The assistant proposes an action with cited facts; a person approves before anything is written. Quality against the planted cases (G7.3 to G7.7) was **NOT RUN**: no credential provided by owner. The offline replay uses fake recordings |
+| Numbers in an assistant draft come from the ontology | 7 | Built | The validator rejects any number, date, key or recipient that does not trace to a tool result. Proven offline on scripted cases only |
+| Rule 1: an order needs an approved requisition (R7); Rule 4: pay before due date (R8) | 7 | Not gated | The assistant evaluation gates on the kit's 24 planted cases (R1 to R6, DQ, X); R7 and R8 are reported separately. Live results not run |
+| Link documents (contracts, correspondence, scorecards) to the supplier, order and invoice objects | 8 | Built on a generated corpus | Ingest links text to `ont` keys that exist; 6,002 locations to 5,890 chunks. No owner dataset exists. The XLSX table was not ingested. Vendor codes and PO numbers in free text are linked at query time, not at ingest |
+| Answer "total value of invoices on hold for supplier X" through the ontology (structured questions) | 8 | Built; answer is 0 on this data | The router sends it to a named SQL metric. The development ontology has zero on-hold invoices, so the exact answer is 0 |
+| Permission-aware answers: a user sees only what their principals allow | 8 | Built; cross-user results see evidence | Row security on `kl.*` with a scope hash; MCP audience `ct-kl`. `ont.*` itself has no row security (ADR-23 item 6) |
+| Hybrid retrieval with BM25 | 8 | Built, not BM25 | Uses Postgres `ts_rank_cd`, not true BM25 (ADR-23 item 3). Reranker built, off |
+| Benchmark of the knowledge layer | 8 | Built; figures see evidence | `make bench` writes `build/kl-bench/report.md` |
+| Run the control tower for learners (course pack: starter repo, milestones, marking) | 9 | Built | `make course-pack` builds `build/starter/` without the answer key |
+| Hidden-set check of the rules | 9 | Built; counts see evidence | `make proof-hidden` runs in a throwaway copy; no rule is tuned for it |
+| Deploy the control tower on AWS | 9 | Not built (written, not deployed) | Terraform for ap-south-1 is written, validated and planned offline. The owner chose not to deploy or spend, so staging and the 30-site AWS load test were **NOT RUN** (ADR-24) |
+| Load for a cohort of learners | 9 | Built at reduced scale | A local 5-site load test is the target; the 30-site test is not run. Figures see evidence |

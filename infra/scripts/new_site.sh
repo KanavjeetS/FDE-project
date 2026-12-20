@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Create an ERPNext v16 site with erpnext and ct_hooks (task 3.18, spec section 7.1).
 # Usage: infra/scripts/new_site.sh SITE      (SITE matches ^[a-z0-9-]+\.localhost$)
+#        CT_SITE_SUFFIX replaces localhost (SITE = <name>.$CT_SITE_SUFFIX; unset or empty = localhost).
+#        CT_NEW_SITE_DRY_RUN=1 stops after the name check and prints the derived SLUG (tests only).
 # An existing site exits 0 and changes nothing. The admin password is generated here, written to
 # .env as ERPNEXT_<SLUG>_ADMIN_PASSWORD through env_set.py (never printed), and reaches the backend
 # container through `docker compose exec -e`, so no secret appears on a command line.
@@ -9,9 +11,20 @@ set -euo pipefail
 umask 077
 
 SITE="${1:-}"
-if ! [[ "$SITE" =~ ^[a-z0-9-]+\.localhost$ ]]; then
-  echo "new_site: SITE must match ^[a-z0-9-]+\\.localhost\$" >&2
+SUFFIX="${CT_SITE_SUFFIX:-localhost}"
+if ! [[ "$SUFFIX" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$ ]]; then
+  echo "new_site: CT_SITE_SUFFIX must be a plain lower-case domain name" >&2
   exit 2
+fi
+SUFFIX_RE="${SUFFIX//./\\.}"
+if ! [[ "$SITE" =~ ^[a-z0-9-]+\.${SUFFIX_RE}$ ]]; then
+  echo "new_site: SITE must match ^[a-z0-9-]+\\.${SUFFIX_RE}\$" >&2
+  exit 2
+fi
+SLUG="$(printf '%s' "${SITE%."$SUFFIX"}" | tr 'a-z-' 'A-Z_')"
+if [ "${CT_NEW_SITE_DRY_RUN:-}" = "1" ]; then
+  echo "new_site: dry run SLUG=$SLUG"
+  exit 0
 fi
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -38,7 +51,6 @@ fi
 # tr is stopped by SIGPIPE once head has its 32 bytes; that is expected, hence `|| true`.
 PW="$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32 || true)"
 export PW
-SLUG="$(printf '%s' "${SITE%.localhost}" | tr 'a-z-' 'A-Z_')"
 printf '{"ERPNEXT_%s_ADMIN_PASSWORD":"%s"}' "$SLUG" "$PW" \
   | python3 "$ROOT/infra/scripts/env_set.py" >/dev/null
 echo "new_site: admin password for $SITE written to .env"
