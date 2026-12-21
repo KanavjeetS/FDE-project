@@ -24,6 +24,10 @@ comment ERPNext holds carry, and a comment the invoice already has is kept.
 Usage (from the repo root, with .env loaded):
   uv run python -m ct_actions.reconcile_holds            dry run: prints the counts
   uv run python -m ct_actions.reconcile_holds --apply    writes ont.invoice.on_hold
+
+ERPNext is reached at ERPNEXT_URL, or, when ERPNEXT_EXEC_CONTAINER and ERPNEXT_EXEC_SITE are set,
+inside that backend container with that site as Host (exec_transport.py): on the dev stack the
+frontend proxy serves only the default site, so a learner site is reached this way.
 """
 
 from __future__ import annotations
@@ -37,6 +41,7 @@ from typing import Final, Protocol, cast
 from ct_actions.config import Settings
 from ct_actions.db import Connection, connect_owner
 from ct_actions.erp import ErpClient
+from ct_actions.exec_transport import exec_transport_from_env
 from ct_actions.ports import ErpDoc, ErpError
 
 # The ERPNext doctype of an invoice, and the ERPNext field that holds it.
@@ -212,7 +217,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     settings = Settings.from_env()
     conn = connect_owner(settings)
     try:
-        with ErpClient(settings.erp_url, settings.erp_key, settings.erp_secret) as erp:
+        with ErpClient(
+            settings.erp_url,
+            settings.erp_key,
+            settings.erp_secret,
+            transport=exec_transport_from_env(),
+        ) as erp:
             held_before, total = _held_and_total(conn)
             conn.rollback()
             counts = reconcile(

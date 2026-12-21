@@ -218,7 +218,8 @@ into that team's repository, from the reference repository root:
 cp infra/postgres/migrations/0010_synth.sql infra/postgres/migrations/0011_logic.sql \
    infra/postgres/migrations/0012_actions.sql infra/postgres/migrations/0013_actions_hardening.sql \
    infra/postgres/migrations/0014_workbench.sql infra/postgres/migrations/0015_assistant.sql \
-   infra/postgres/migrations/0016_kl.sql <team-repo>/infra/postgres/migrations/
+   infra/postgres/migrations/0016_kl.sql infra/postgres/migrations/0017_action_hold_writeback.sql \
+   <team-repo>/infra/postgres/migrations/
 ```
 
 The hidden set, its scoring files and the trainer tooling live only in the private trainer

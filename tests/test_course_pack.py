@@ -1087,10 +1087,11 @@ RELEASED_BY_TRAINERS = (
     "0014_workbench.sql",
     "0015_assistant.sql",
     "0016_kl.sql",
+    "0017_action_hold_writeback.sql",
 )
 
 
-def test_real_course_docs_say_trainers_release_migrations_10_to_16_after_week_2() -> None:
+def test_real_course_docs_say_trainers_release_migrations_10_to_17_after_week_2() -> None:
     readme = (REPO / "course" / "README.md").read_text(encoding="utf-8")
     trainers = " ".join(readme.split("## For trainers", 1)[1].replace("\\\n", " ").split())
     copy = " ".join(f"{MIGRATIONS}{name}" for name in RELEASED_BY_TRAINERS)
@@ -1100,7 +1101,7 @@ def test_real_course_docs_say_trainers_release_migrations_10_to_16_after_week_2(
     week3 = (REPO / "course" / "MILESTONES.md").read_text(encoding="utf-8")
     week3 = week3.split("## Week 3", 1)[1].split("## Week 4", 1)[0]
     flat = " ".join(week3.split())
-    assert "0010" in flat and "0016" in flat
+    assert "0010" in flat and "0017" in flat
     assert "trainer" in flat.lower() and "week 2" in flat.lower()
 
 

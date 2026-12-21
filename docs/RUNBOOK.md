@@ -780,10 +780,14 @@ with the comment kept), and the audit payload recorded `ont_invoice_hold` `updat
 later dry run: 13 invoices with history, 11 in step, 0 to change, 2 where ERPNext disagrees
 (ACC-PINV-2026-00018 and -00098).
 
-Note: `make reconcile-holds` uses `ERPNEXT_URL` and `ERPNEXT_SERVICE_API_KEY`/`_SECRET` from `.env`.
-On this dev stack that pair is empty (the learner1 key is `ERPNEXT_LEARNER1_*`, reached through the
-backend container as Gate 5 does), so the target stops with "ERPNext credentials are required"
-until those are set.
+Note: `make reconcile-holds` uses `ERPNEXT_SERVICE_API_KEY`/`_SECRET` from `.env`, and reaches
+ERPNext at `ERPNEXT_URL`, or, when `ERPNEXT_EXEC_CONTAINER` and `ERPNEXT_EXEC_SITE` are both set,
+inside that backend container with that site as Host (`ct_actions/exec_transport.py`). On this dev
+stack the frontend proxy on `ERPNEXT_URL` serves only the default site (erp.localhost), so for
+learner1 `.env` holds the learner1 service key in the service pair, `ERPNEXT_EXEC_CONTAINER=ct-backend-1`
+and `ERPNEXT_EXEC_SITE=learner1.localhost` (set 21 Dec 2026). Without the exec pair the target would
+ask erp.localhost and get 401. Dry run on 21 Dec 2026 through the container: 14 invoices with
+history, 14 in step, 0 to change, 0 where ERPNext disagrees.
 
 Known gap: a hold made directly in ERPNext by a person is not read back into `ont`. Follow-up: an
 ERPNext-to-`ont` hold refresh in the loader. Until then, run the backfill after such a change.
