@@ -1,0 +1,136 @@
+{
+  "arms": [
+    {
+      "arm": "raw",
+      "characters": {
+        "knowledge": 341362,
+        "system_and_output_schema": 826,
+        "tool_definitions": 1343,
+        "total": 343531
+      },
+      "estimated_tokens": {
+        "knowledge": 85341,
+        "system_and_output_schema": 207,
+        "tool_definitions": 336,
+        "total": 85883
+      },
+      "knowledge_items": {
+        "columns": 276,
+        "docs": 13,
+        "schemas": 5,
+        "tables": 22
+      },
+      "label": "A: raw data and docs"
+    },
+    {
+      "arm": "ontology",
+      "characters": {
+        "knowledge": 2916,
+        "system_and_output_schema": 826,
+        "tool_definitions": 853,
+        "total": 4595
+      },
+      "estimated_tokens": {
+        "knowledge": 729,
+        "system_and_output_schema": 207,
+        "tool_definitions": 214,
+        "total": 1149
+      },
+      "knowledge_items": {
+        "metrics": 5
+      },
+      "label": "B: ontology tools"
+    }
+  ],
+  "exact_tokens": null,
+  "generated_at": "2026-12-22T05:26:51+00:00",
+  "measured_gate8": {
+    "routes": [
+      {
+        "n": 88,
+        "p50_ms": 105.85,
+        "p95_ms": 127.941,
+        "route": "hybrid",
+        "verdict": "PASS"
+      },
+      {
+        "n": 60,
+        "p50_ms": 103.233,
+        "p95_ms": 145.604,
+        "route": "sql",
+        "verdict": "FAIL"
+      },
+      {
+        "n": 52,
+        "p50_ms": 80.354,
+        "p95_ms": 101.687,
+        "route": "lookup",
+        "verdict": "FAIL"
+      },
+      {
+        "n": 20,
+        "p50_ms": 716.734,
+        "p95_ms": 784.407,
+        "route": "graph",
+        "verdict": "NO BUDGET (D10 sets none for this route)"
+      },
+      {
+        "n": 220,
+        "p50_ms": 25.221,
+        "p95_ms": 36.331,
+        "route": "cache hit",
+        "verdict": "FAIL"
+      }
+    ],
+    "rows": [
+      {
+        "change": "naive vector baseline (exact scan, top 10)",
+        "id": "B0",
+        "p50_ms": 65.205,
+        "p95_ms": 98.184,
+        "structured_accuracy": 0.0,
+        "structured_correct": 0,
+        "structured_pairs": 60
+      },
+      {
+        "change": "router: lookup, SQL metric, graph, hybrid",
+        "id": "B6",
+        "p50_ms": 92.169,
+        "p95_ms": 1257.892,
+        "structured_accuracy": 1.0,
+        "structured_correct": 60,
+        "structured_pairs": 60
+      },
+      {
+        "change": "router plus caches (exact, semantic, precomputed)",
+        "id": "B7",
+        "p50_ms": 4.092,
+        "p95_ms": 6.043,
+        "structured_accuracy": 1.0,
+        "structured_correct": 60,
+        "structured_pairs": 60
+      }
+    ],
+    "source": "docs/evidence/gate8/bench.json"
+  },
+  "mode": "static",
+  "notes": [
+    "Static sizes are what each arm must read in order to answer, not what a live run spends. The live run measures the tokens actually sent.",
+    "Arm A's knowledge is every visible column in raw, stg, ont, ops and feat plus every docs/*.md page, so its size is an upper bound on what a raw agent would read.",
+    "Gate 8 figures are copied from docs/evidence/gate8/bench.json. Its B0 row is a naive vector baseline over documents, not this arm A, and its route latencies are measured through the HTTP server, not in process."
+  ],
+  "ratios_ontology_vs_raw": {
+    "knowledge_estimated_tokens_saved_pct": 99.1,
+    "tool_definition_estimated_tokens_saved_pct": 36.3,
+    "total_characters_saved_pct": 98.7,
+    "total_estimated_tokens_saved_pct": 98.7
+  },
+  "sources": {
+    "docs": "docs/*.md",
+    "measured": "docs/evidence/gate8/bench.json",
+    "metrics": "knowledge/config/metrics.yaml",
+    "questions": "data/raw/enterprise/questions.jsonl",
+    "surface": "information_schema.columns as role ct_assistant, schemas raw, stg, ont, ops, feat"
+  },
+  "token_method": "ESTIMATE: characters divided by 4, rounded up. Not a tokenizer count."
+}

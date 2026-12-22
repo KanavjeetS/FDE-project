@@ -350,6 +350,15 @@ kl-mcp: env py-install ## Run the knowledge MCP server on 127.0.0.1:$${KL_MCP_PO
 bench: env py-install ## Knowledge-layer before/after benchmark: build/kl-bench/report.md and results.json (Phase 8)
 	set -a; . ./.env 2>/dev/null; set +a; uv run python -m ct_knowledge.bench.report
 
+.PHONY: agent-bench-static agent-bench
+AGENT_BENCH_BUDGET_USD ?= 10
+REPS ?= 1
+agent-bench-static: env py-install ## Agent benchmark, static: characters and estimated tokens per arm, no model call (reads information_schema; Phase 8)
+	uv run python -m ct_assistant.evals.context_bench --mode static
+
+agent-bench: env py-install ## Agent benchmark, live: both arms on the model, stops at AGENT_BENCH_BUDGET_USD (default 10); REPS=N (needs a credential in .env)
+	set -a; . ./.env; set +a; uv run python -m ct_assistant.evals.context_bench --mode live --reps $(REPS) --budget-usd $(AGENT_BENCH_BUDGET_USD)
+
 gate8: env py-install ## Gate 8 acceptance: tests/gate8 on the live stack (Phase 8)
 	set -a; . ./.env 2>/dev/null; set +a; uv run pytest -q --tb=short tests/gate8
 
