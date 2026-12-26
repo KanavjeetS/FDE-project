@@ -12,6 +12,8 @@ from contextlib import contextmanager
 from decimal import Decimal
 from typing import Any
 
+from fastapi.testclient import TestClient
+
 from ct_webapi import auth
 from ct_webapi.auth import SessionUser
 from ct_webapi.config import Settings
@@ -19,6 +21,15 @@ from ct_webapi.config import Settings
 TOKEN = "sentinel-actions-token-webapi"  # noqa: S105 (a test double, not a credential)
 PASSWORD = "sentinel-pg-password-webapi"  # noqa: S105 (a test double, not a credential)
 SECRET = "t" * 64
+
+
+class LoopbackClient(TestClient):
+    """Model the supported local transport, without special cases in server code."""
+
+    def __init__(self, app: Any, **kwargs: Any) -> None:
+        kwargs.setdefault("base_url", "http://127.0.0.1")
+        kwargs.setdefault("client", ("127.0.0.1", 54000))
+        super().__init__(app, **kwargs)
 
 
 def make_settings(**overrides: Any) -> Settings:

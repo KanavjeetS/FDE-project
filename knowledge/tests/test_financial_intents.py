@@ -94,6 +94,12 @@ def service():
         ("Total number of open purchase orders", "2", "records"),
         ("Average open PO value in EUR for vendorID_0001", "50.00", "EUR"),
         ("Number of held invoices for sup.test.B", "0", "records"),
+        ("How many open invoices does vendorID_0001 have?", "2", "records"),
+        ("How many invoices does supplier sup.test.A have on hold?", "2", "records"),
+        ("How many invoices does vendorID_0002 currently have?", "2", "records"),
+        ("How many invoices not on hold does the vendor sup.test.A have?", "1", "records"),
+        ("How many open invoices has vendorID_0002?", "1", "records"),
+        ("How many open purchase orders does vendorID_0002 have?", "0", "records"),
     ],
 )
 def test_scoped_catalog_scalar(service, question, expected, unit):
@@ -152,6 +158,18 @@ def test_breakdown_not_aggregate_total(service):
         "What is the total open invoices?",
         "How many invoices that are not paid?",
         "Count invoices of supplier A",
+        "How many invoices does supplier unknown have?",
+        "How many invoices does vendorID_0001 have in CAD?",
+        "How many open invoices does vendorID_0001 have excluding vendorID_0002?",
+        "How many open invoices does vendorID_0001 have including paid ones?",
+        "How many held invoices does vendorID_0001 have above EUR 10?",
+        "How many held invoices does vendorID_0001 have last year?",
+        "How many open invoices does vendorID_0001 have on hold?",
+        "How many invoices have been on hold for vendorID_0001?",
+        "How many invoices does vendorID_0001 have and vendorID_0002?",
+        "How many invoices has vendorID_0001 in GBP?",
+        "How many invoices has vendorID_0001 had?",
+        "How many not paid invoices does vendorID_0001 have?",
     ],
 )
 def test_unsupported_conditions_do_not_touch_any_backend(service, question):

@@ -21,6 +21,14 @@ def main(args: list[str]) -> None:
                 "test_two_overlapping_writers_publish_one_answer",
             },
             "1": {"test_mixed_scope_exact_lookup_latency"},
+            "6": {
+                "test_signed_http_ask_uses_real_cache_role_view_and_audit[asyncio]",
+                "test_one_connection_never_retains_prior_scope_or_session_state",
+                "test_transaction_exception_and_cancellation_roll_back[ValueError]",
+                "test_transaction_exception_and_cancellation_roll_back[CancelledError]",
+                "test_waiting_clients_are_bounded_and_shutdown_returns_no_session",
+                "test_a_broken_connection_is_not_returned_to_the_next_caller",
+            },
         }[label]
         actual = {case.get("name") for case in cases}
         if (

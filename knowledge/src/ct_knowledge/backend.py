@@ -61,9 +61,9 @@ Connect = Callable[[], Any]
 
 
 @contextmanager
-def _reader(connect: Connect, scope: Scope) -> Iterator[Any]:
+def _reader(connect: Connect, scope: Scope, *, vector_search: bool = False) -> Iterator[Any]:
     """One connection and one scoped transaction, yielding its cursor."""
-    with connect() as conn, scoped(conn, scope) as cur:
+    with connect() as conn, scoped(conn, scope, vector_search=vector_search) as cur:
         yield cur
 
 
@@ -93,7 +93,7 @@ class DbBackend:
     def search(self, scope: Scope, query: str, k: int) -> list[Passage]:
         with timing.stage("embed"):
             vector = self._embedder.embed([query])[0]
-        with _reader(self._connect, scope) as cur, timing.stage("sql"):
+        with _reader(self._connect, scope, vector_search=True) as cur, timing.stage("sql"):
             hits = hybrid.search(cur, query, vector, k=k, reranker=self._reranker)
             ordinals = _ordinals(cur, [hit.chunk_id for hit in hits])
         return [
@@ -198,14 +198,16 @@ def model_dir(values: Mapping[str, str]) -> Path:
     return path if path.is_absolute() else REPO_ROOT / path
 
 
-def open_backend(values: Mapping[str, str], *, embedder: Embedder | None = None) -> DbBackend:
+def open_backend(
+    values: Mapping[str, str], *, embedder: Embedder | None = None, connect: Connect | None = None
+) -> DbBackend:
     """The backend the server runs: the app role's connections, the pinned embedder, the reranker
     only when KL_RERANK is on. The models load on first use, not here."""
     directory = model_dir(values)
     rerank_on = values.get("KL_RERANK", "0").strip().lower() in RERANK_ON
     reranker: Reranker | None = FastReranker(directory) if rerank_on else None
     return DbBackend(
-        lambda: connect_app(values),
+        connect if connect is not None else lambda: connect_app(values),
         embedder=embedder if embedder is not None else FastEmbedder(directory),
         catalog=metrics.load_catalog(),
         reranker=reranker,

@@ -11,7 +11,7 @@ from typing import Any
 
 import psycopg
 import pytest
-from fastapi.testclient import TestClient
+from webapi_support import LoopbackClient as TestClient
 
 from ct_webapi import db
 from ct_webapi.app import create_app

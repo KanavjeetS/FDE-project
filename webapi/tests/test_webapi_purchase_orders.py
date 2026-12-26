@@ -8,8 +8,8 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from fastapi.testclient import TestClient
 from webapi_support import FakeConn, FakePool, login, make_settings
+from webapi_support import LoopbackClient as TestClient
 
 from ct_webapi.app import create_app
 from ct_webapi.routes import purchase_orders

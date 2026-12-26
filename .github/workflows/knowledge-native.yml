@@ -56,6 +56,8 @@ jobs:
           set -euo pipefail
           .venv/bin/python -m pytest -q knowledge/tests/test_kl_cache_postgres.py -k 'not mixed_scope' --junitxml="$RUNNER_TEMP/cache-proof.xml"
           .venv/bin/python knowledge/tests/check_native_cache_receipt.py junit "$RUNNER_TEMP/cache-proof.xml" 2
+          .venv/bin/python -m pytest -q knowledge/tests/test_kl_reader_pool_postgres.py --junitxml="$RUNNER_TEMP/pool-proof.xml"
+          .venv/bin/python knowledge/tests/check_native_cache_receipt.py junit "$RUNNER_TEMP/pool-proof.xml" 6
       - name: Matched synthetic exact-cache timings on baseline and candidate
         shell: bash
         env:
@@ -74,3 +76,31 @@ jobs:
             .venv/bin/python knowledge/tests/check_native_cache_receipt.py junit "$RUNNER_TEMP/$pass.xml" 1
             .venv/bin/python knowledge/tests/check_native_cache_receipt.py timings "$RUNNER_TEMP/$pass.log" "$pass" | tee -a "$GITHUB_STEP_SUMMARY"
           done
+
+      - name: Isolate the connection strategy on one candidate and unprivileged login
+        shell: bash
+        env:
+          CT_KL_CACHE_BENCH: '1'
+        run: |
+          set -euo pipefail
+          for pass in direct-1 pooled-1 pooled-2 direct-2; do
+            CT_KL_CACHE_TRANSPORT_ARM="${pass%-*}" .venv/bin/python -m pytest -qs knowledge/tests/test_kl_cache_postgres.py -k mixed_scope_exact_lookup_latency --junitxml="$RUNNER_TEMP/$pass.xml" | tee "$RUNNER_TEMP/$pass.log"
+            .venv/bin/python knowledge/tests/check_native_cache_receipt.py junit "$RUNNER_TEMP/$pass.xml" 1
+            .venv/bin/python knowledge/tests/check_native_cache_receipt.py timings "$RUNNER_TEMP/$pass.log" "$pass" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Measure actual authenticated HTTP lookup and count routes on disposable synthetic data
+        shell: bash
+        env:
+          CT_KL_HTTP_DIAGNOSTIC: '1'
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/served-timings"
+          mkdir -p "$directory"
+          for trial in direct-1 pooled-1 pooled-2 direct-2; do
+            CT_KL_HTTP_ARM="${trial%-*}" .venv/bin/python -m pytest -qs knowledge/tests/test_served_financial_timing.py \
+              --junitxml="$directory/$trial.xml" | tee "$directory/$trial.log"
+          done
+          .venv/bin/python knowledge/tests/check_served_timing.py "$directory" > "$directory/result.json"
+          .venv/bin/python -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))["pooled_by_mode"],indent=2))' \
+            "$directory/result.json" | tee -a "$GITHUB_STEP_SUMMARY"

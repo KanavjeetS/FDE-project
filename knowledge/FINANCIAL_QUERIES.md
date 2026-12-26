@@ -8,6 +8,7 @@ is deterministic catalog execution, not unrestricted language understanding.
 | Example | Interpretation |
 |---|---|
 | How many invoices are on hold for vendorID_0042? | Count records; not an amount |
+| How many open invoices does vendorID_0042 have? | Count open invoices for that supplier; no unrecognised clauses |
 | Average amount of invoices not on hold | Mean face amount among currently unheld invoices, EUR |
 | What is the total open invoice value in EUR? | Outstanding amount only, outstanding > 0, not cancelled |
 | Average open PO value | Mean order grand total among nonclosed, noncancelled POs |

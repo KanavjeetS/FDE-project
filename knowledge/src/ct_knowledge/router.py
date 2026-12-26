@@ -115,6 +115,18 @@ _GLUE = re.compile(
 # Singular named supplier requires a real bound code; don't discard an unknown
 # label and return every supplier. Only these literal spellings are neutral.
 _SUPPLIER = re.compile(r"\b(?:supplier|vendor) (?=supplierkey\b)")
+# Subject inversion is a separate, fully anchored grammar: possession is not
+# an ignorable word in arbitrary financial clauses (e.g. "have been held").
+_COUNT_OBJECT = (
+    r"(?:(?:open|draft|submitted|paid|cancelled|canceled|held|not held) )?"
+    r"(?:invoices?|purchase orders?|pos?)(?: (?:not on hold|on hold|off hold))?"
+)
+_COUNT_SUBJECT = r"(?:the )?(?:(?:supplier|vendor) )?supplierkey"
+_POSSESSIVE_COUNT = re.compile(
+    rf"how many (?P<object>{_COUNT_OBJECT}) does {_COUNT_SUBJECT}"
+    r" (?:currently )?have(?P<hold> not on hold| on hold| off hold)?"
+)
+_INVERTED_HAS_COUNT = re.compile(rf"how many (?P<object>{_COUNT_OBJECT}) has {_COUNT_SUBJECT}")
 _CLARIFY = Route(kind="clarify")
 
 
@@ -156,7 +168,14 @@ def _financial(text: str, found: dict[str, list[str]]) -> Route | None:
         return _CLARIFY
     lower = SUPPLIER_ID.sub("supplierkey", lowered)
     lower = VENDOR_CODE.sub("supplierkey", lower)
-    lower = _SUPPLIER.sub("", lower).replace("supplierkey", "", 1) if found["supplier"] else lower
+    if found["supplier"]:
+        possession = _POSSESSIVE_COUNT.fullmatch(lower)
+        inverted = _INVERTED_HAS_COUNT.fullmatch(lower)
+        if possession is not None:
+            lower = f"how many {possession['object']}{possession['hold'] or ''} supplierkey"
+        elif inverted is not None:
+            lower = f"how many {inverted['object']} supplierkey"
+        lower = _SUPPLIER.sub("", lower).replace("supplierkey", "", 1)
     lower = (_INVOICE if invoice else _PO).sub(" ", lower)
     lower, breakdown = _BREAKDOWN.subn(" ", lower)
     lower, negative = _NEGATED_HOLD.subn(" ", lower)

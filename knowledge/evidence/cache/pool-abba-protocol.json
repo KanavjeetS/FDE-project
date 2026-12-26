@@ -1,0 +1,16 @@
+{
+  "status": "preregistered before timing",
+  "hypothesis": "Bounding and safely reusing a reader connection reduces synthetic exact-cache lookup p95 relative to opening a fresh PostgreSQL connection.",
+  "order": ["direct-1", "pooled-1", "pooled-2", "direct-2"],
+  "program": "identical candidate sources in each arm; direct and pooled use the same unprivileged, role-restricted login; each run has a fresh authenticated local cluster",
+  "subjects": 8,
+  "answers_seeded": 256,
+  "warmups_per_trial": 8,
+  "rounds_per_trial": 3,
+  "hits_per_round": 256,
+  "misses_per_round": 64,
+  "seed": 23841,
+  "concurrency": "one sequential caller; pool size one",
+  "acceptance": "No incorrect answers, cross-scope results, missed controls or skipped proofs. Report all four arms and pooled per-strategy p50/p95 even if worse.",
+  "population": "PostgreSQL 16.2 and pgvector 0.6.2 with private TCP loopback SCRAM; this does not rerun pg17, Gate 8, models, concurrency load, remote auth or production."
+}

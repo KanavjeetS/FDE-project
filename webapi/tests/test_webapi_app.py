@@ -6,8 +6,8 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from fastapi.testclient import TestClient
 from webapi_support import FakeConn, FakePool, make_settings
+from webapi_support import LoopbackClient as TestClient
 
 import ct_webapi.__main__ as entry
 from ct_webapi.app import create_app

@@ -16,7 +16,9 @@ HOST = "127.0.0.1"
 def main() -> None:
     settings = Settings.from_env()
     app = create_app(settings)
-    uvicorn.run(app, host=HOST, port=settings.port, log_level="info", access_log=False)
+    uvicorn.run(
+        app, host=HOST, port=settings.port, log_level="info", access_log=False, proxy_headers=False
+    )
 
 
 if __name__ == "__main__":

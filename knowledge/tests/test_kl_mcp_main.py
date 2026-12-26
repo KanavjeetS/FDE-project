@@ -122,3 +122,37 @@ def test_main_without_a_backend_says_what_is_missing() -> None:
         entry.main(
             {}, serve=lambda app, **kwargs: None, backend_factory=no_backend, sink=MemoryAuditSink()
         )
+
+
+def test_opt_in_pool_is_closed_even_when_server_runner_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    events = []
+
+    class Pool:
+        def __enter__(self) -> Any:
+            events.append("open")
+            return self
+
+        def __exit__(self, *args: Any) -> None:
+            events.append("close")
+
+        def connection(self) -> Any:
+            raise AssertionError("building a lazy server must not open a DB connection")
+
+    pool = Pool()
+
+    def backend(env: Any, *, connect: Any) -> Any:
+        assert connect == pool.connection
+        events.append("backend")
+        return support.FakeBackend()
+
+    def serve(*args: Any, **kwargs: Any) -> None:
+        events.append("serve")
+        raise RuntimeError("fixture shutdown")
+
+    monkeypatch.setattr(entry, "make_reader_pool", lambda env: pool)
+    monkeypatch.setattr(entry, "open_backend", backend)
+    with pytest.raises(RuntimeError, match="fixture shutdown"):
+        entry.main({"KL_READER_POOL_SIZE": "1"}, serve=serve, sink=MemoryAuditSink())
+    assert events == ["open", "backend", "serve", "close"]

@@ -79,7 +79,7 @@ class _FakeCursor:
 
 
 @contextmanager
-def _fake_reader(connect: Any, scope: Any) -> Iterator[_FakeCursor]:
+def _fake_reader(connect: Any, scope: Any, **kwargs: Any) -> Iterator[_FakeCursor]:
     yield _FakeCursor()
 
 

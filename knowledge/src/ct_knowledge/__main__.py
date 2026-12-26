@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import urllib.request
 from collections.abc import Callable, Mapping
+from contextlib import ExitStack
 from dataclasses import dataclass
 from typing import Any, Final
 from urllib.parse import urlsplit
@@ -28,6 +29,7 @@ from ct_knowledge.audit import AuditSink, PgAuditSink
 from ct_knowledge.auth import PRINCIPALS_PATH, JwksCache, load_users
 from ct_knowledge.backend import DbAnswerCache, open_backend
 from ct_knowledge.mcp_server import KnowledgeBackend, KnowledgeService, build_app
+from ct_knowledge.read_pool import make_reader_pool
 
 HOST: Final = "127.0.0.1"
 DEFAULT_PORT: Final = 8765
@@ -88,19 +90,27 @@ def main(
     config = server_config(values)
     llm = llm_from_env(values)
     default_wiring = backend_factory is None
-    backend = (backend_factory or open_backend)(values)
-    cache = DbAnswerCache(lambda: connect_app(values)) if default_wiring else None
-    service = KnowledgeService(backend, llm=llm, cache=cache)
-    audit: AuditSink = sink if sink is not None else PgAuditSink(lambda: connect_app(values))
-    jwks = JwksCache(lambda: fetch_jwks(config.jwks_url))
-    app = build_app(
-        service,
-        issuer=config.issuer,
-        jwks=jwks,
-        users=load_users(PRINCIPALS_PATH),
-        sink=audit,
-    )
-    serve(app, host=config.host, port=config.port, log_level="info", access_log=False)
+    with ExitStack() as stack:
+        pool = make_reader_pool(values) if default_wiring else None
+        if pool is not None:
+            stack.enter_context(pool)
+            backend: KnowledgeBackend = open_backend(values, connect=pool.connection)
+            cache: DbAnswerCache | None = DbAnswerCache(pool.connection)
+        else:
+            backend = (backend_factory or open_backend)(values)
+            cache = DbAnswerCache(lambda: connect_app(values)) if default_wiring else None
+        service = KnowledgeService(backend, llm=llm, cache=cache)
+        # Audit uses distinct connections: a read pool must never acquire a writer's identity.
+        audit: AuditSink = sink if sink is not None else PgAuditSink(lambda: connect_app(values))
+        jwks = JwksCache(lambda: fetch_jwks(config.jwks_url))
+        app = build_app(
+            service,
+            issuer=config.issuer,
+            jwks=jwks,
+            users=load_users(PRINCIPALS_PATH),
+            sink=audit,
+        )
+        serve(app, host=config.host, port=config.port, log_level="info", access_log=False)
     return 0
 
 

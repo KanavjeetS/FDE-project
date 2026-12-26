@@ -141,3 +141,34 @@ This creates a new cluster bound **only** to ephemeral IPv4 loopback, with a ran
 SCRAM credential and no Unix listeners. The fixture verifies its listener and HBA rules, refuses
 an existing DSN, and stops its own postmaster before cleaning up. Never compare a TCP/SCRAM
 result with a Unix-socket result as though they were identical transports.
+
+### Opt-in bounded reader pooling
+
+`KL_READER_POOL_SIZE=0` (default) keeps existing per-operation connections. A value of 1–16
+lets the knowledge MCP backend and exact-cache share a finite pool; the audit writer never borrows
+from it. Configure only the application DB login (never the owner); privileged logins fail the
+connection check. The pool starts empty, gives up after one second in its allocation queue, and admits at most
+twice its capacity as waiters. It times out SQL and idle transactions at five seconds. Capacity is
+**per process**, not a global limit. Choose a size within your process-count × DB connection budget.
+No settings are enabled or deployed by this change.
+
+Each checkout verifies the restricted role and absence of inherited principals. Each operation
+still sets role and caller principals **inside its own transaction**. On check-in, unfinished work
+is rolled back, `DISCARD ALL` clears session state, and the restricted role is restored before
+another caller can borrow; a failed reset destroys the connection. The pool closes on normal or
+exceptional server shutdown. Cold database calls that hit a concurrency or statement limit return
+errors rather than silently using unbounded fresh connections.
+
+Separate from the original exact-cache experiment, use `CT_KL_CACHE_TRANSPORT_ARM=direct` or
+`pooled` with the native benchmark to compare the same candidate SHA and unprivileged login, with
+only the actual connection strategy changed. Both arms run the same seeded 8-principal schedule;
+the pooled case uses one physical connection. This deliberately isolates connection reuse and
+does not cover a remote full-service SLO, real identity provider, queue throughput, corpus, or
+vector search.
+
+
+The pooling-native gate also sends three real, locally signed MCP HTTP requests against the
+fixture supplier view (one fictional row), answer cache and PostgreSQL audit sink. It verifies a
+buyer's cold answer, a different user's "not found" response and the buyer's exact cache hit, plus
+all three database audit records. Local test keys replace the identity provider. This is an
+integration proof, not a production deployment, live SSO test or full-corpus p95.

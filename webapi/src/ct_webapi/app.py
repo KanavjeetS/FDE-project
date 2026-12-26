@@ -19,6 +19,7 @@ from ct_webapi.auth import Revocations
 from ct_webapi.config import Settings
 from ct_webapi.errors import ApiError, api_error_handler, validation_handler
 from ct_webapi.limits import BURST, RATE_PER_S, BodyLimit, TokenBucket
+from ct_webapi.local_boundary import LocalDevBoundary
 from ct_webapi.routes import (
     actions,
     admin,
@@ -88,6 +89,7 @@ def create_app(
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    app.add_middleware(LocalDevBoundary)  # outermost: reject before parsing, DB or session mint
     return app
 
 

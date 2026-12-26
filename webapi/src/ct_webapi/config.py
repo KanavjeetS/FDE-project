@@ -42,6 +42,10 @@ class Settings:
     def from_env(cls, environ: Mapping[str, str] | None = None) -> Settings:
         """Build the settings from `environ` (the process environment when not given)."""
         env: Mapping[str, str] = os.environ if environ is None else environ
+        if env.get("WEBAPI_DEPLOYMENT", "local").strip().lower() != "local":
+            raise ConfigError(
+                "WEBAPI_DEPLOYMENT must be local: public/staging sign-in is unsupported"
+            )
         auth = _text(env, "WEBAPI_AUTH")
         if auth != AUTH_MODE:
             raise ConfigError("WEBAPI_AUTH must be 'dev' in this phase (Keycloak is deferred)")

@@ -157,6 +157,52 @@ def connect() -> Iterator[Callable[..., Any]]:
             subprocess.run([*ctl, "-m", "fast", "stop"], check=True, timeout=35)  # noqa: S603
 
 
+@pytest.fixture(scope="module")
+def reader_settings(connect: Callable[..., Any]) -> dict[str, str]:
+    from psycopg import sql
+
+    password = secrets.token_urlsafe(32)
+    with connect() as owner:
+        owner.execute(
+            sql.SQL("CREATE ROLE fixture_reader LOGIN NOINHERIT NOBYPASSRLS PASSWORD {}").format(
+                sql.Literal(password)
+            )
+        )
+        owner.execute("GRANT ct_kl_reader TO fixture_reader")
+        return {
+            "PG_HOST": owner.info.host,
+            "PG_PORT": str(owner.info.port),
+            "PG_DB": owner.info.dbname,
+            "PG_APP_USER": "fixture_reader",
+            "PG_APP_PASSWORD": password,
+            "KL_READER_POOL_SIZE": "1",
+        }
+
+
+@pytest.fixture
+def benchmark_api(
+    connect: Callable[..., Any], request: pytest.FixtureRequest
+) -> Iterator[DbAnswerCache]:
+    arm = os.environ.get("CT_KL_CACHE_TRANSPORT_ARM", "")
+    if not arm:
+        yield DbAnswerCache(connect)  # original historical control; no pool
+        return
+    settings = request.getfixturevalue("reader_settings")
+    if arm == "direct":
+        from ct_dataplane.db import connect_app
+
+        yield DbAnswerCache(lambda: connect_app(settings))
+    elif arm == "pooled":
+        from ct_knowledge.read_pool import make_reader_pool
+
+        pool = make_reader_pool(settings)
+        assert pool is not None
+        with pool:
+            yield DbAnswerCache(pool.connection)
+    else:
+        raise ValueError("expected direct or pooled benchmark arm")
+
+
 def test_legacy_epoch_scopes_and_inflight_invalidation(connect: Callable[..., Any]) -> None:
     api = DbAnswerCache(connect)
     question = "How many supplier invoices?"
@@ -233,13 +279,15 @@ def test_two_overlapping_writers_publish_one_answer(connect: Callable[..., Any])
 
 
 @pytest.mark.skipif(os.getenv("CT_KL_CACHE_BENCH") != "1", reason="opt-in synthetic latency run")
-def test_mixed_scope_exact_lookup_latency(connect: Callable[..., Any]) -> None:
+def test_mixed_scope_exact_lookup_latency(
+    connect: Callable[..., Any], benchmark_api: DbAnswerCache
+) -> None:
     """Same timed workload works on pre-fix and post-fix sources. No fixed wall-clock threshold."""
     subjects = [
         Scope(f"fixture-{i}", frozenset({f"user:fixture-{i}", "group:fulfilment"}))
         for i in range(8)
     ]
-    cache_api = DbAnswerCache(connect)
+    cache_api = benchmark_api
     with connect() as owner:
         version = owner.execute("SELECT version FROM kl.data_version WHERE id=1").fetchone()[0]
         pg_version = owner.execute("SHOW server_version").fetchone()[0]

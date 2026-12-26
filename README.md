@@ -24,6 +24,8 @@ uv run --no-sync pytest -q --cov
 
 The base install omits the optional OCR engine. The document tests use a converter double; they **do not** certify OCR/model quality. For actual PDF, DOCX and image ingestion, run `make py-install` (equivalent to `uv sync --locked --all-packages --extra documents`); Docling can download model weights on first use. Do not enable that path just to run offline tests.
 
+**The workbench sign-in is a local developer role picker, not SSO.** Its server accepts only a loopback peer and local Host/origin, rejects forwarding headers, and refuses non-local deployment mode. Do not publish it through a tunnel or a proxy that rewrites away the original request. The knowledge MCP service's OIDC checks do not authenticate the workbench. [Boundary and examples](webapi/LOCAL_DEVELOPMENT.md).
+
 For the web client use Node 24 and `make test-web`. For a disposable, integrated stack, initialize the pinned submodules and follow [local setup](docs/YOU_PROVIDE.md) and the [runbook](docs/RUNBOOK.md). The Docker profiles, data pipeline and seeded learner sites are **not** created by the offline checks above. `make seed` also has an external trainer prerequisite: do not point it at client data or treat it as a fresh-clone quick start. Do not run write-back, learner reset or infrastructure commands against production to try this repository.
 
 ## What the recorded evidence supports
