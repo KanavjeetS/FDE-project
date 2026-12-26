@@ -1,9 +1,12 @@
-# Synthetic knowledge-cache proof only: no project credentials, external DB or deployments.
+# Disposable synthetic database and action-boundary proofs: no project credentials or deployment.
 name: knowledge-native
 on:
   pull_request:
     paths:
       - 'knowledge/**'
+      - 'assistant/**'
+      - 'actions/**'
+      - 'infra/scripts/check_dispatch_fixture.py'
       - 'infra/postgres/**'
       - 'uv.lock'
       - '.github/workflows/knowledge-native.yml'
@@ -49,7 +52,7 @@ jobs:
           dpkg-query -W postgresql-17 postgresql-17-pgvector
           echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
       - name: Install locked Python environment
-        run: uv sync --locked --package ct-knowledge --group dev
+        run: uv sync --locked --package ct-workspace --package ct-assistant --package ct-actions --group dev
       - name: Verify restricted-role RLS, invalidation and a real unique-index conflict
         shell: bash
         run: |
@@ -122,3 +125,6 @@ jobs:
             .venv/bin/python -m pytest -qs "$path" --junitxml="$RUNNER_TEMP/$kind.xml" | tee "$RUNNER_TEMP/$kind.log"
             .venv/bin/python knowledge/tests/check_operational_receipts.py "$kind" "$RUNNER_TEMP/$kind.xml" "$RUNNER_TEMP/$kind.log" --require-trgm | tee -a "$GITHUB_STEP_SUMMARY"
           done
+
+      - name: Verify durable reviewer decisions and matching retry receipts with fake actions
+        run: .venv/bin/python infra/scripts/check_dispatch_fixture.py "$RUNNER_TEMP/dispatch-proof.xml"

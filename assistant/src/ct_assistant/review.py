@@ -11,9 +11,9 @@ test_assistant_review.py check that). A person decides; nothing here runs withou
 - reject: records REJECTED with the person's note. No call to the action service.
 - A proposed NO_ACTION or DISMISS: approve records APPROVED with no action (nothing to submit).
 
-Every refusal has a fixed code. The decision is recorded only after the service accepts the action,
-so a run is never marked approved without an action behind it, and the `Idempotency-Key` (the
-of_action_id) makes a retry safe.
+A human intent is reserved durably before dispatch. A competing rejection cannot win afterward.
+Only an accepted service receipt completes approval. An ambiguous outcome remains reserved and
+only the same explicit human decision may retry the identical body/id after a lease expires.
 
 `ai_run=<run id>` goes in the reason of HoldInvoice and the comment of ApprovePurchaseOrder (the
 fields the service stores). OpenSupplierQuery has no reason field, so its link to the run is the
@@ -23,6 +23,8 @@ of_action_id `ai-<run id>` (recorded in ADR-22).
 from __future__ import annotations
 
 import difflib
+import hashlib
+import json
 import os
 import re
 from collections.abc import Mapping
@@ -31,7 +33,14 @@ from typing import Any, Final, Literal, Protocol, cast
 
 import httpx
 
-from ct_assistant.store import RunRecord, RunStore, Verdict
+from ct_assistant.store import (
+    DISPATCH_PENDING,
+    DispatchIntent,
+    DispatchRecord,
+    RunRecord,
+    RunStore,
+    Verdict,
+)
 
 PERSON_PATTERN: Final = re.compile(r"[a-z][a-z0-9.]*")
 REASON_CODE: Final = re.compile(r"[A-Z][A-Z0-9_]{0,60}")
@@ -87,6 +96,28 @@ def valid_person(person: str) -> bool:
     return PERSON_PATTERN.fullmatch(person) is not None
 
 
+def _wire_bytes(body: Mapping[str, Any]) -> bytes:
+    """Immutable canonical UTF-8 JSON, used before and after PostgreSQL JSONB roundtrips."""
+    return json.dumps(
+        dict(body), sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+    ).encode("utf-8")
+
+
+def _wire_sha(body: Mapping[str, Any]) -> str:
+    return hashlib.sha256(_wire_bytes(body)).hexdigest()
+
+
+def _wire_error(record: DispatchRecord) -> str | None:
+    if record.intent.wire_sha256 is None:
+        return "DISPATCH_WIRE_UNVERIFIED"
+    try:
+        if record.intent.wire_sha256 != _wire_sha(record.intent.body):
+            return "DISPATCH_WIRE_MISMATCH"
+    except (ValueError, TypeError, UnicodeError):
+        return "DISPATCH_WIRE_MISMATCH"
+    return None
+
+
 class ActionsClient:
     """The action service's HTTP contract. The token is kept private and never shown."""
 
@@ -108,10 +139,11 @@ class ActionsClient:
     def _post(self, path: str, body: Mapping[str, Any]) -> httpx.Response:
         headers = {
             "Authorization": f"Bearer {self._token}",
+            "Content-Type": "application/json",
             "Idempotency-Key": str(body["of_action_id"]),
         }
         try:
-            return self._http.post(path, json=dict(body), headers=headers)
+            return self._http.post(path, content=_wire_bytes(body), headers=headers)
         except httpx.HTTPError as exc:
             raise ActionsUnavailable from exc
 
@@ -128,10 +160,23 @@ class ActionsClient:
     def submit(self, action_type: str, body: Mapping[str, Any]) -> tuple[bool, str]:
         reply = self._post(f"/actions/{action_type}", body)
         data = _json_object(reply)
-        if reply.status_code == 202 and data.get("status") == "accepted":
+        if (
+            data.get("status") == "accepted"
+            and data.get("of_action_id") == body["of_action_id"]
+            and (
+                reply.status_code == 202
+                or (reply.status_code == 200 and data.get("duplicate") is True)
+            )
+        ):
             return True, ""
         code = data.get("reason_code")
-        if isinstance(code, str) and REASON_CODE.fullmatch(code):
+        if (
+            reply.status_code in {400, 401, 403, 404, 409, 413, 415, 422}
+            and data.get("status") == "refused"
+            and isinstance(code, str)
+            and REASON_CODE.fullmatch(code)
+            and code != "ID_REUSED"
+        ):
             return False, code
         raise ActionsUnavailable
 
@@ -314,6 +359,37 @@ def _check_edits(decision: Decision, action: str, proposed: Mapping[str, str]) -
     return changed
 
 
+def _decision_signature(decision: Decision) -> str:
+    """Bind an explicit human retry to the original actor, edits, and send choice."""
+    body = {
+        "run_id": decision.run_id,
+        "person": decision.person,
+        "verdict": decision.verdict,
+        "edits": dict(decision.edits or {}),
+        "note": decision.note,
+        "send": decision.send,
+    }
+    return hashlib.sha256(
+        json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+def _dispatch_reserved(store: RunStore, actions: ActionsClient, record: DispatchRecord) -> Outcome:
+    """Only immutable reserved intent goes over the wire; retry is never automatic."""
+    run_id = record.intent.verdict.run_id
+    body = record.intent.body
+    action_id = str(body["of_action_id"])
+    if error := _wire_error(record):
+        return Outcome(run_id, DISPATCH_PENDING, error, action_id)
+    try:
+        accepted, code = actions.submit(str(body["action_type"]), body)
+    except ActionsUnavailable:
+        status = store.settle(run_id, record.attempt, "UNCERTAIN", "ACTIONS_UNAVAILABLE")
+        return Outcome(run_id, status, "ACTIONS_UNAVAILABLE", action_id)
+    status = store.settle(run_id, record.attempt, "ACCEPTED" if accepted else "REFUSED", code)
+    return Outcome(run_id, status, code, action_id)
+
+
 def decide(
     decision: Decision,
     *,
@@ -330,6 +406,24 @@ def decide(
     run = store.get(run_id)
     if run is None:
         return _refused(run_id, "RUN_NOT_FOUND")
+    if run.status == DISPATCH_PENDING:
+        record = store.dispatch(run_id)
+        if record is None:
+            return _refused(run_id, "DISPATCH_INTENT_MISSING")
+        signature = _decision_signature(decision)
+        if signature != record.intent.signature:
+            return _refused(run_id, "DISPATCH_RESERVED")
+        if error := _wire_error(record):
+            return Outcome(run_id, DISPATCH_PENDING, error, str(record.intent.body["of_action_id"]))
+        claimed = store.retry(run_id, signature)
+        if claimed is None:
+            return Outcome(
+                run_id,
+                DISPATCH_PENDING,
+                "DISPATCH_IN_PROGRESS",
+                str(record.intent.body["of_action_id"]),
+            )
+        return _dispatch_reserved(store, actions, claimed)
     if run.status != "PROPOSED":
         return _refused(run_id, "RUN_NOT_PENDING")
     verdict = cast(Verb, decision.verdict)
@@ -378,21 +472,18 @@ def decide(
             allowed, code = actions.precheck(action, body)
             if not allowed:
                 raise _Refusal(code)
-        accepted, code = actions.submit(action, body)
-        if not accepted:
-            raise _Refusal(code)
+
     except _Refusal as refusal:
         return _refused(run_id, refusal.code)
     except ActionsUnavailable:
         return _refused(run_id, "ACTIONS_UNAVAILABLE")
-    status = "EDITED" if verdict == "edit" else "APPROVED"
-    return _record(
-        store,
-        run_id,
-        status,
-        verdict,
-        diff=diff,
-        note=None,
-        person=decision.person,
-        of_action_id=str(body["of_action_id"]),
+    intent = DispatchIntent(
+        Verdict(run_id, decision.person, verdict, diff, None),
+        _decision_signature(decision),
+        body,
+        _wire_sha(body),
     )
+    record = store.reserve(intent)
+    if record is None:
+        return _refused(run_id, "RUN_NOT_PENDING")
+    return _dispatch_reserved(store, actions, record)

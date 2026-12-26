@@ -16,6 +16,15 @@ def main(args: list[str]) -> None:
         root = ET.parse(path).getroot()  # noqa: S314
         cases = list(root.iter("testcase"))
         expected = {
+            "dispatch": {
+                "test_native_rejection_wins_before_reservation",
+                "test_native_approval_reservation_wins_and_reject_cannot_commit",
+                "test_native_lost_reply_and_human_identical_retry_reconcile",
+                "test_native_dispatch_intent_cannot_be_rewritten",
+                "test_native_feedback_write_failure_rolls_back_and_reconciles",
+                "test_native_authoritative_refusal_is_distinct_from_rejected",
+                "test_native_wire_identity_with_actual_action_asgi_and_loopback",
+            },
             "2": {
                 "test_legacy_epoch_scopes_and_inflight_invalidation",
                 "test_two_overlapping_writers_publish_one_answer",
@@ -33,14 +42,16 @@ def main(args: list[str]) -> None:
         actual = {case.get("name") for case in cases}
         if (
             actual != expected
-            or len(cases) != int(label)
+            or len(cases) != len(expected)
             or any(
                 case.find(status) is not None
                 for case in cases
                 for status in ("skipped", "failure", "error")
             )
         ):
-            raise ValueError(f"invalid native proof: expected {label} executed passing cases")
+            raise ValueError(
+                f"invalid native proof: expected {len(expected)} executed named cases ({label})"
+            )
         return
     if mode != "timings":
         raise ValueError("expected junit or timings")

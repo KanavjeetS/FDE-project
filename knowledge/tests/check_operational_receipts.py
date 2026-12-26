@@ -52,7 +52,14 @@ def validate(kind: str, xml: Path, log: Path, *, require_trgm: bool) -> dict[str
         if (
             value["status"] != "passed"
             or not all(value[k] is True for k in checks)
-            or value["migrations"] < 17
+            or value["migrations"]
+            != len(
+                list(
+                    (Path(__file__).resolve().parents[2] / "infra/postgres/migrations").glob(
+                        "*.sql"
+                    )
+                )
+            )
             or value["final_generation"] != value["recovered_generation"] + 1
             or (require_trgm and value["pg_trgm"] is not True)
             or len(set(hashes)) != 3

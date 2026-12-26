@@ -2,6 +2,13 @@
 
 An analyst investigating a blocked invoice needs to know which purchase order, receipt, rule and approval explain it. This project ingests procure-to-pay records, maps them to a common ontology, and serves an exception workbench with governed ERPNext actions. The knowledge service and assistant are separate: one returns permission-scoped evidence; the other can propose structured actions. A model response is not an ERP write.
 
+## What you can verify
+
+- **Ask a procurement question.** The [financial routing tests](knowledge/tests/test_financial_intents.py) distinguish “how many open invoices?” from “what is their value?” and check the caller's permitted records. A [four-persona HTTP run](knowledge/evidence/multipersona/README.md) checks actual signed requests, answer units, caches and audit entries. Its [timing trace](knowledge/evidence/multipersona/TAIL-DIAGNOSIS.md) also shows where concurrent requests still slow down.
+- **Try a recovery scenario.** The [restore drill](docs/evidence/NATIVE_SCOPED_RECOVERY.md) takes a physical PostgreSQL backup, rejects a corrupted copy and restores permissions, audit data and cache state to a known checkpoint. Later committed writes are intentionally lost at rollback; this is not a production recovery-time guarantee.
+- **Follow a human decision through failure.** The [decision and recovery contract](assistant/REVIEW-DISPATCH.md) explains what happens if two analysts disagree or an action acknowledgment is lost. With PostgreSQL binaries on your PATH, use the locked workspace setup below, then run `uv run --no-sync python infra/scripts/check_dispatch_fixture.py /tmp/fde-dispatch-new.xml` with a fresh receipt filename. It starts its own disposable database and substitutes a local action recorder; it never contacts ERP. The reviewer name is an operator label, not verified SSO.
+- **Separate model output from evidence.** The [evidence index](docs/evidence/quality-gates/README.md) shows both what the validator rejected and where real local model attempts failed to produce useful answers. A passing validation test is not evidence that a model can solve the task.
+
 ## Follow one case through the code
 
 | Stage | What to inspect |

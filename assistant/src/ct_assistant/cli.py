@@ -23,6 +23,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
 
+import psycopg
+
 from ct_assistant import review as review_mod
 from ct_assistant import run as run_mod
 from ct_assistant import wiring
@@ -158,6 +160,13 @@ def _review(args: argparse.Namespace, services: Services) -> int:
             print("refused: RUN_NOT_FOUND", file=sys.stderr)
             return EXIT_REFUSED
         print(_show(run))
+        if run.status in {"DISPATCH_PENDING", "DISPATCH_REFUSED"}:
+            reservation = services.store.dispatch(run.run_id)
+            if reservation is not None:
+                print(
+                    f"dispatch: {reservation.state} attempt={reservation.attempt} "
+                    f"reason={reservation.reason}"
+                )
         return EXIT_OK
     edits = _edits(args.edits) if args.verb == "edit" else None
     decision = review_mod.Decision(
@@ -176,6 +185,9 @@ def _review(args: argparse.Namespace, services: Services) -> int:
         print(f"refused: {outcome.reason}")
         return EXIT_REFUSED
     print(f"{outcome.status.lower()}: run {outcome.run_id}{detail}")
+    if outcome.status in {"DISPATCH_PENDING", "DISPATCH_REFUSED"}:
+        print(f"dispatch: {outcome.reason or 'RECONCILIATION_REQUIRED'}")
+        return EXIT_REFUSED
     return EXIT_OK
 
 
@@ -202,6 +214,11 @@ def main(
         if args.verb in _VERBS and not review_mod.valid_person(args.person):
             raise UsageError("the person must be a lower-case name such as analyst.one")
         return _review(args, live)
+    except psycopg.Error:
+        # A commit reply may have been lost after action submission. Do not print SQL details,
+        # suggest a new action ID, or claim refusal. Inspect durable status before human retry.
+        print("error: DATABASE_UNAVAILABLE; inspect review status before retry", file=sys.stderr)
+        return EXIT_REFUSED
     except (UsageError, ConfigError, RuntimeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_USAGE

@@ -48,3 +48,32 @@ def test_truncated_samples_cannot_emit_a_latency_summary(tmp_path: Path) -> None
     )
     with pytest.raises(ValueError, match="incomplete hit"):
         main(["timings", str(log), "candidate"])
+
+
+@pytest.mark.parametrize("mutation", ["omit", "duplicate", "rename", "skip", "fail"])
+def test_dispatch_proof_requires_all_distinct_native_cases(tmp_path: Path, mutation: str) -> None:
+    names = [
+        "test_native_rejection_wins_before_reservation",
+        "test_native_approval_reservation_wins_and_reject_cannot_commit",
+        "test_native_lost_reply_and_human_identical_retry_reconcile",
+        "test_native_dispatch_intent_cannot_be_rewritten",
+        "test_native_feedback_write_failure_rolls_back_and_reconciles",
+        "test_native_authoritative_refusal_is_distinct_from_rejected",
+        "test_native_wire_identity_with_actual_action_asgi_and_loopback",
+    ]
+    xml = tmp_path / "evidence.xml"
+    cases = [f'<testcase name="{name}"></testcase>' for name in names]
+    xml.write_text("<testsuite>" + "".join(cases) + "</testsuite>")
+    main(["junit", str(xml), "dispatch"])
+    if mutation == "omit":
+        cases.pop()
+    elif mutation == "duplicate":
+        cases.append(cases[0])
+    elif mutation == "rename":
+        cases[0] = '<testcase name="other"/>'
+    else:
+        node = "skipped" if mutation == "skip" else "failure"
+        cases[0] = cases[0].replace("</testcase>", f"<{node}/></testcase>")
+    xml.write_text("<testsuite>" + "".join(cases) + "</testsuite>")
+    with pytest.raises(ValueError, match="invalid native proof"):
+        main(["junit", str(xml), "dispatch"])
