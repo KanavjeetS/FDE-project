@@ -1,0 +1,76 @@
+# Synthetic knowledge-cache proof only: no project credentials, external DB or deployments.
+name: knowledge-native
+on:
+  pull_request:
+    paths:
+      - 'knowledge/**'
+      - 'infra/postgres/**'
+      - 'uv.lock'
+      - '.github/workflows/knowledge-native.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: knowledge-native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  private-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      BASELINE: a56110c77807caffacc600a1a2f30357447621af
+      CT_KL_CACHE_NATIVE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          enable-cache: false
+      - name: Install PostgreSQL 17 and pgvector from signed packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get -qq update
+          if ! apt-cache show postgresql-17-pgvector >/dev/null 2>&1; then
+            # https://www.postgresql.org/download/linux/ubuntu/ (official apt key and fingerprint)
+            curl --proto '=https' --tlsv1.2 -fsSL --max-time 30 https://www.postgresql.org/media/keys/ACCC4CF8.asc -o "$RUNNER_TEMP/pgdg.asc"
+            test "$(gpg --batch --show-keys --with-colons "$RUNNER_TEMP/pgdg.asc" | awk -F: '$1=="fpr" && !seen {print $10; seen=1}')" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+            sudo install -m 0644 "$RUNNER_TEMP/pgdg.asc" /usr/share/keyrings/ct-scratch-pgdg.asc
+            echo 'deb [signed-by=/usr/share/keyrings/ct-scratch-pgdg.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/ct-scratch-pgdg.list >/dev/null
+            sudo apt-get -qq update
+          fi
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y postgresql-17 postgresql-17-pgvector
+          dpkg-query -W postgresql-17 postgresql-17-pgvector
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+      - name: Install locked Python environment
+        run: uv sync --locked --package ct-knowledge --group dev
+      - name: Verify restricted-role RLS, invalidation and a real unique-index conflict
+        shell: bash
+        run: |
+          set -euo pipefail
+          .venv/bin/python -m pytest -q knowledge/tests/test_kl_cache_postgres.py -k 'not mixed_scope' --junitxml="$RUNNER_TEMP/cache-proof.xml"
+          .venv/bin/python knowledge/tests/check_native_cache_receipt.py junit "$RUNNER_TEMP/cache-proof.xml" 2
+      - name: Matched synthetic exact-cache timings on baseline and candidate
+        shell: bash
+        env:
+          CT_KL_CACHE_BENCH: '1'
+        run: |
+          set -euo pipefail
+          base="$RUNNER_TEMP/fde-cache-baseline"
+          git worktree add --detach "$base" "$BASELINE"
+          cp knowledge/tests/test_kl_cache_postgres.py "$base/knowledge/tests/"
+          candidate=$(git rev-parse HEAD)
+          printf 'candidate=%s baseline=%s\n' "$candidate" "$BASELINE"
+          for pass in baseline-1 candidate-1 candidate-2 baseline-2; do
+            tree="$GITHUB_WORKSPACE"
+            if [[ $pass == baseline-* ]]; then tree="$base"; fi
+            (cd "$tree"; PYTHONPATH="$tree/knowledge/src:$tree/dataplane/src" "$GITHUB_WORKSPACE/.venv/bin/python" -m pytest -qs knowledge/tests/test_kl_cache_postgres.py -k mixed_scope_exact_lookup_latency --junitxml="$RUNNER_TEMP/$pass.xml") | tee "$RUNNER_TEMP/$pass.log"
+            .venv/bin/python knowledge/tests/check_native_cache_receipt.py junit "$RUNNER_TEMP/$pass.xml" 1
+            .venv/bin/python knowledge/tests/check_native_cache_receipt.py timings "$RUNNER_TEMP/$pass.log" "$pass" | tee -a "$GITHUB_STEP_SUMMARY"
+          done

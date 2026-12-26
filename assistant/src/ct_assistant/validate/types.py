@@ -35,3 +35,5 @@ class Traced:
     other_numbers: tuple[Decimal, ...]
     cited_texts: tuple[str, ...]
     allowed_keys: frozenset[str]
+    percentages: tuple[Decimal, ...] = ()
+    ratio_groups: tuple[tuple[Decimal, ...], ...] = ()

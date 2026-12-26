@@ -19,11 +19,19 @@ import psycopg
 
 from ct_assistant import run as run_mod
 from ct_assistant.config import Settings
+from ct_assistant.schema import AssistantOutput
 from ct_assistant.store import PgRunStore
 from ct_assistant.tools.base import Queryable, ToolContext
 from ct_assistant.tools.db import PgDb, tool_connection_factory
 from ct_assistant.tools.registry import REGISTRY, call_tool, tool_definitions
 from ct_assistant.validate import validate_output
+from ct_assistant.validate.evidence import (
+    INSTRUCTION,
+    PROTOCOL,
+    protocol_violations,
+    render_evidence,
+    scope_violations,
+)
 
 LOG_ROLE: Final = "ct_assistant_log"
 _ERP_NAME_SQL: Final = (
@@ -51,8 +59,11 @@ class ToolCtxRuntime:
 class ValidatorChecker:
     """The Checker of a run: the validator with the read-only context. Never given an overlay."""
 
-    def __init__(self, db: Queryable, rules_dir: Path) -> None:
+    def __init__(self, db: Queryable, rules_dir: Path, *, legacy: bool = False) -> None:
         self._db = db
+        self._legacy = legacy
+        self.evidence_protocol = "" if legacy else PROTOCOL
+        self.evidence_instruction = "" if legacy else INSTRUCTION
         self._rules_dir = rules_dir
 
     def check(
@@ -64,7 +75,15 @@ class ValidatorChecker:
         result = validate_output(
             output, ctx=ctx, rule_id=request.rule_id, supplier_key=supplier_key
         )
-        return [run_mod.Violation(v.kind, v.token, v.where) for v in result.violations]
+        violations = list(result.violations)
+        if not violations and not self._legacy:
+            violations.extend(protocol_violations(output))
+            if not violations:
+                violations.extend(scope_violations(output, ctx))
+        return [run_mod.Violation(v.kind, v.token, v.where) for v in violations]
+
+    def render_validated(self, output: AssistantOutput) -> AssistantOutput:
+        return output if self._legacy else render_evidence(output)
 
 
 class PgErpNames:

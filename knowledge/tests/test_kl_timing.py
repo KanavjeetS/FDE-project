@@ -154,10 +154,10 @@ class _Cache:
         self.hit = hit
         self.puts: list[Answer] = []
 
-    def get(self, scope: Any, question: str) -> Answer | None:
-        return self.hit
+    def get(self, scope: Any, question: str) -> tuple[int, Answer | None]:
+        return 0, self.hit
 
-    def put(self, scope: Any, question: str, answer: Answer) -> None:
+    def put(self, scope: Any, question: str, generation: int, answer: Answer) -> None:
         self.puts.append(answer)
 
 
@@ -189,3 +189,29 @@ def test_ask_timings_are_not_shared_between_calls() -> None:
 
     assert first.timings_ms is not second.timings_ms
     assert set(second.timings_ms) == {"route", "retrieve", "answer"}
+
+
+def test_a_request_cannot_write_a_pre_invalidation_answer_into_the_new_generation() -> None:
+    class RollingCache(_Cache):
+        current_generation = 9
+
+        def get(self, scope: Any, question: str) -> tuple[int, Answer | None]:
+            return self.current_generation, None
+
+        def put(self, scope: Any, question: str, generation: int, answer: Answer) -> None:
+            assert generation == 9  # request observed a miss while generation 9 was current
+            if generation != self.current_generation:
+                raise RuntimeError("knowledge data changed during the request; retry")
+            self.puts.append(answer)
+
+    cache = RollingCache()
+
+    class IngestDuringRetrieval(_Backend):
+        def search(self, scope: Any, query: str, k: int) -> list[Any]:
+            cache.current_generation += 1
+            return []
+
+    service = KnowledgeService(IngestDuringRetrieval(), cache=cache)
+    with pytest.raises(RuntimeError, match="data changed"):
+        service.ask(_scope(), "Which documents describe purchase order approval?")
+    assert cache.puts == []

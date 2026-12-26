@@ -1,0 +1,59 @@
+"""Fail a hosted native run if tests skipped or timing observations are absent; no SLO claim."""
+
+from __future__ import annotations
+
+import json
+import math
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+
+def main(args: list[str]) -> None:
+    mode, path, label = args
+    if mode == "junit":
+        # Local pytest-generated XML only; reject an empty report, skips, errors and failures.
+        root = ET.parse(path).getroot()  # noqa: S314
+        cases = list(root.iter("testcase"))
+        expected = {
+            "2": {
+                "test_legacy_epoch_scopes_and_inflight_invalidation",
+                "test_two_overlapping_writers_publish_one_answer",
+            },
+            "1": {"test_mixed_scope_exact_lookup_latency"},
+        }[label]
+        actual = {case.get("name") for case in cases}
+        if (
+            actual != expected
+            or len(cases) != int(label)
+            or any(
+                case.find(status) is not None
+                for case in cases
+                for status in ("skipped", "failure", "error")
+            )
+        ):
+            raise ValueError(f"invalid native proof: expected {label} executed passing cases")
+        return
+    if mode != "timings":
+        raise ValueError("expected junit or timings")
+    lines = [line for line in Path(path).read_text().splitlines() if line.startswith('{"engine"')]
+    if len(lines) != 1:
+        raise ValueError("missing or ambiguous timing receipt")
+    data = json.loads(lines[0])
+    if data["seed"] != 23841 or data["unit"] != "ns" or len(data["rounds"]) != 3:
+        raise ValueError("unexpected benchmark protocol")
+    for arm, size in (("hit", 256), ("miss", 64)):
+        samples: list[int] = []
+        for row in data["rounds"]:
+            batch = row[arm]
+            if len(batch) != size or not all(type(v) is int and v > 0 for v in batch):
+                raise ValueError(f"incomplete {arm} timing observations")
+            samples.extend(batch)
+        samples.sort()
+        median = samples[math.ceil(0.5 * len(samples)) - 1] / 1e6
+        p95 = samples[math.ceil(0.95 * len(samples)) - 1] / 1e6
+        print(f"- {label}: {arm}, n={len(samples)}, p50={median:.3f} ms, p95={p95:.3f} ms")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

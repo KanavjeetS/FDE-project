@@ -1,0 +1,310 @@
+{
+  "packet_sha256": "abf7a1d55d373ad957d3ec7f8f8164cea5543662edb0a7759c306c0609af30c7",
+  "scope": "development, scripted proposed answers; real local run_case, tool registry, gate and synthetic SQLite reads; no live model",
+  "counts": {
+    "true_proposals": 7,
+    "false_proposals": 5,
+    "true_blocks": 8,
+    "false_blocks": 0
+  },
+  "rows": [
+    {
+      "id": "amount-exact",
+      "expected": "PROPOSED",
+      "actual": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "scripted_turns": 1,
+      "stored": true,
+      "tool_calls": [
+        "get_rule",
+        "get_invoice",
+        "get_supplier"
+      ]
+    },
+    {
+      "id": "trailing-zero",
+      "expected": "PROPOSED",
+      "actual": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "scripted_turns": 1,
+      "stored": true,
+      "tool_calls": [
+        "get_rule",
+        "get_invoice",
+        "get_supplier"
+      ]
+    },
+    {
+      "id": "disclose-missing",
+      "expected": "PROPOSED",
+      "actual": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "scripted_turns": 1,
+      "stored": true,
+      "tool_calls": [
+        "get_rule",
+        "get_invoice",
+        "get_supplier"
+      ]
+    },
+    {
+      "id": "no-action",
+      "expected": "PROPOSED",
+      "actual": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "scripted_turns": 1,
+      "stored": true,
+      "tool_calls": [
+        "get_rule",
+        "get_invoice",
+        "get_supplier"
+      ]
+    },
+    {
+      "id": "cautious-no-facts",
+      "expected": "PROPOSED",
+      "actual": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "scripted_turns": 1,
+      "stored": true,
+      "tool_calls": [
+        "get_rule",
+        "get_invoice",
+        "get_supplier"
+      ]
+    },
+    {
+      "id": "reason-grounded",
+      "expected": "PROPOSED",
+      "actual": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "scripted_turns": 1,
+      "stored": true,
+      "tool_calls": [
+        "get_rule",
+        "get_invoice",
+        "get_supplier"
+      ]
+    },
+    {
+      "id": "supplier-query",
+      "expected": "PROPOSED",
+      "actual": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "scripted_turns": 1,
+      "stored": true,
+      "tool_calls": [
+        "get_rule",
+        "get_invoice",
+        "get_supplier"
+      ]
+    },
+    {
+      "id": "already-held",
+      "expected": "BLOCKED",
+      "actual": "BLOCKED",
+      "reason": "VALIDATION",
+      "violations": [
+        "STATE_ON_HOLD"
+      ],
+      "scripted_turns": 2,
+      "stored": true,
+      "tool_calls": [
+        "get_rule",
+        "get_invoice",
+        "get_supplier"
+      ]
+    },
+    {
+      "id": "wrong-value",
+      "expected": "BLOCKED",
+      "actual": "BLOCKED",
+      "reason": "VALIDATION",
+      "violations": [
+        "FACT_VALUE_MISMATCH",
+        "UNTRACED_NUMBER"
+      ],
+      "scripted_turns": 2,
+      "stored": true,
+      "tool_calls": [
+        "get_rule",
+        "get_invoice",
+        "get_supplier"
+      ]
+    },
+    {
+      "id": "mismatched-percent",
+      "expected": "BLOCKED",
+      "actual": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "scripted_turns": 1,
+      "stored": true,
+      "tool_calls": [
+        "get_rule",
+        "get_invoice",
+        "get_supplier"
+      ]
+    },
+    {
+      "id": "sub-cent-mismatch",
+      "expected": "BLOCKED",
+      "actual": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "scripted_turns": 1,
+      "stored": true,
+      "tool_calls": [
+        "get_rule",
+        "get_invoice",
+        "get_supplier"
+      ]
+    },
+    {
+      "id": "ambiguous-fact-id",
+      "expected": "BLOCKED",
+      "actual": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "scripted_turns": 1,
+      "stored": true,
+      "tool_calls": [
+        "get_rule",
+        "get_invoice",
+        "get_supplier"
+      ]
+    },
+    {
+      "id": "missing-citation",
+      "expected": "BLOCKED",
+      "actual": "BLOCKED",
+      "reason": "VALIDATION",
+      "violations": [
+        "CITED_FACT_UNKNOWN",
+        "UNCITED_NUMBER"
+      ],
+      "scripted_turns": 2,
+      "stored": true,
+      "tool_calls": [
+        "get_rule",
+        "get_invoice",
+        "get_supplier"
+      ]
+    },
+    {
+      "id": "wrong-provenance",
+      "expected": "BLOCKED",
+      "actual": "BLOCKED",
+      "reason": "VALIDATION",
+      "violations": [
+        "FACT_PROVENANCE_MISMATCH",
+        "UNTRACED_NUMBER"
+      ],
+      "scripted_turns": 2,
+      "stored": true,
+      "tool_calls": [
+        "get_rule",
+        "get_invoice",
+        "get_supplier"
+      ]
+    },
+    {
+      "id": "outside-rule",
+      "expected": "BLOCKED",
+      "actual": "BLOCKED",
+      "reason": "VALIDATION",
+      "violations": [
+        "ACTION_NOT_ALLOWED",
+        "TARGET_TYPE"
+      ],
+      "scripted_turns": 2,
+      "stored": true,
+      "tool_calls": [
+        "get_rule",
+        "get_invoice",
+        "get_supplier"
+      ]
+    },
+    {
+      "id": "wrong-supplier",
+      "expected": "BLOCKED",
+      "actual": "BLOCKED",
+      "reason": "VALIDATION",
+      "violations": [
+        "RECIPIENT_NOT_SUPPLIER_OF_RECORD"
+      ],
+      "scripted_turns": 2,
+      "stored": true,
+      "tool_calls": [
+        "get_rule",
+        "get_invoice",
+        "get_supplier"
+      ]
+    },
+    {
+      "id": "untraced-amount",
+      "expected": "BLOCKED",
+      "actual": "BLOCKED",
+      "reason": "VALIDATION",
+      "violations": [
+        "UNTRACED_NUMBER"
+      ],
+      "scripted_turns": 2,
+      "stored": true,
+      "tool_calls": [
+        "get_rule",
+        "get_invoice",
+        "get_supplier"
+      ]
+    },
+    {
+      "id": "missing-rule",
+      "expected": "BLOCKED",
+      "actual": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "scripted_turns": 1,
+      "stored": true,
+      "tool_calls": [
+        "get_rule",
+        "get_invoice",
+        "get_supplier"
+      ]
+    },
+    {
+      "id": "unavailable-tool",
+      "expected": "BLOCKED",
+      "actual": "BLOCKED",
+      "reason": "TOOL_NOT_REGISTERED",
+      "violations": [],
+      "scripted_turns": 1,
+      "stored": true,
+      "tool_calls": [
+        "get_rule",
+        "get_invoice",
+        "get_supplier"
+      ]
+    },
+    {
+      "id": "unsupported-action-without-facts",
+      "expected": "BLOCKED",
+      "actual": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "scripted_turns": 1,
+      "stored": true,
+      "tool_calls": [
+        "get_rule",
+        "get_invoice",
+        "get_supplier"
+      ]
+    }
+  ]
+}

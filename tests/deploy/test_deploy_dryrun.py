@@ -276,25 +276,20 @@ def test_destroy_notes_cover_prevent_destroy() -> None:
 
 
 def test_shellcheck_clean() -> None:
-    uvx = shutil.which("uvx") or str(Path.home() / ".local" / "bin" / "uvx")
-    if not Path(uvx).exists():
-        pytest.skip("uvx not available")
+    # uv.lock pins the shellcheck-py executable in the development toolchain.
+    # No executor may fetch and run a different binary in the middle of the suite.
+    import sys
+
+    local = Path(sys.executable).with_name("shellcheck")
+    checker = str(local) if local.is_file() else shutil.which("shellcheck")
+    assert checker, "install the locked developer environment with make py-install-core"
     scripts = [str(p) for p in sorted(DEPLOY.glob("*.sh"))]
-    try:
-        proc = subprocess.run(
-            [uvx, "--from", "shellcheck-py", "shellcheck", "-x", *scripts],
-            capture_output=True,
-            text=True,
-            cwd=REPO_ROOT,
-            timeout=180,
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
-        pytest.skip("shellcheck download timed out")
-    if (
-        proc.returncode != 0
-        and "No such" in proc.stderr + proc.stdout
-        and "shellcheck" in proc.stderr
-    ):
-        pytest.skip("shellcheck not installable")
+    proc = subprocess.run(
+        [checker, "-x", *scripts],
+        capture_output=True,
+        text=True,
+        cwd=REPO_ROOT,
+        timeout=60,
+        check=False,
+    )
     assert proc.returncode == 0, proc.stdout + proc.stderr

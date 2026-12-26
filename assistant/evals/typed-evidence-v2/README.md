@@ -1,0 +1,14 @@
+# Typed financial evidence v2
+
+The production `ValidatorChecker(db, rules_dir)` defaults to typed evidence v2. The JSON output schema remains unchanged; text fields now use closed literals instead of unverified model prose. The system instruction, and its contribution to the stored prompt SHA, are versioned with the gate. A verified response is rendered on the trusted side only, before being returned or stored. Invalid v2 responses are BLOCKED and their draft output is not retained. The old free-text protocol is retained explicitly in the historical offline harness via `legacy=True`. Ordinary live CLI/runtime uses v2. The old 20-case result is not a v2 score.
+
+Every rendered monetary field has a server-defined role and EUR unit from the ontology field, not a role or currency supplied in prose. Recorded status and outstanding balance are independent source claims; neither is inferred from the original invoice amount. No assertion of bank settlement is made. No currency conversion, causal finding, generalized reasoning, supplier email content, or autonomous action is inferred. An action still needs a human; review edits are human-authored. Unknown text or unsupported field types fail closed. This is deliberately narrower than legacy natural-language drafting; the provider's ability to follow the changed protocol is not measured here. Scope is the case's ontology links, **not** an infrastructure tenant authorization boundary.
+
+The separate 17-case synthetic packet (five valid, twelve invalid) was frozen before measurement at `032e769`, SHA-256 `66185a134dd33f75f78b54c11e48da7a5b1a9e318d1b5036d2fa75459457da96`. It exercises actual run_case, typed read tools and the default production checker with SQLite fixture records and scripted responses. All five conformant inputs accepted and rendered with correct field labels; all twelve invalid responses blocked, with no blocked draft output persisted. Fixtures include role swaps, a foreign currency, fabricated status, unsupported financial conclusions, unauthorized parameter/body text, omitted citation and safe abstention.
+
+```sh
+PYTHONPATH=assistant/src .venv/bin/python assistant/evals/typed-evidence-v2/measure.py
+.venv/bin/python -m pytest assistant/tests/test_proposal_gate_packet.py
+```
+
+`result.json` contains outputs and verdicts. This is implementation-authored development evidence, neither live model accuracy nor an independent evaluation. A distinct sealed review should evaluate the v2 contract and the exact candidate head. Historical independent v1 testing at `2e61054`: 6/6 valid accepted; 9/12 invalid blocked; 3/12 false accepts (amount-role exchange, currency misstatement, unsupported settlement narrative). Those cases are now spent; a new protocol with reduced prose capability is not a like-for-like accuracy comparison.

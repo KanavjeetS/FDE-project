@@ -57,3 +57,28 @@ metrics:
       FROM kl.v_metric_documents_by_source AS m
       ORDER BY m.document_count DESC
       LIMIT 50
+  invoice_summary:
+    description: A single scoped invoice population, with its count, total and average. Open uses outstanding EUR; other populations use invoice face amount in EUR.
+    params:
+      supplier_code: {type: supplier_code, required: false}
+      population: {type: invoice_population, required: true}
+    sql: >-
+      SELECT count(*) AS record_count,
+             COALESCE(sum(CASE WHEN %(population)s = 'open' THEN i.outstanding_eur ELSE i.amount_eur END), 0) AS total_eur,
+             avg(CASE WHEN %(population)s = 'open' THEN i.outstanding_eur ELSE i.amount_eur END) AS average_eur
+      FROM kl.v_invoice AS i JOIN kl.v_supplier AS s ON s.id = i.supplier_id
+      WHERE (%(supplier_code)s::text IS NULL OR s.vendor_code = %(supplier_code)s OR s.id = %(supplier_code)s)
+        AND (%(population)s = 'all' OR (%(population)s = 'held' AND i.on_hold IS TRUE)
+          OR (%(population)s = 'unheld' AND i.on_hold IS FALSE)
+          OR (%(population)s = 'open' AND i.outstanding_eur > 0 AND i.status <> 'CANCELLED')
+          OR lower(i.status) = %(population)s)
+  open_po_summary:
+    description: A single scoped population of open purchase orders, with count, total and average of order grand totals in EUR.
+    params:
+      supplier_code: {type: supplier_code, required: false}
+    sql: >-
+      SELECT count(*) AS record_count, COALESCE(sum(p.grand_total_eur), 0) AS total_eur,
+             avg(p.grand_total_eur) AS average_eur
+      FROM kl.v_purchase_order AS p JOIN kl.v_supplier AS s ON s.id = p.supplier_id
+      WHERE p.status NOT IN ('CLOSED','CANCELLED')
+        AND (%(supplier_code)s::text IS NULL OR s.vendor_code = %(supplier_code)s OR s.id = %(supplier_code)s)

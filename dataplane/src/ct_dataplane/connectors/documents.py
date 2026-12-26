@@ -14,6 +14,7 @@ from __future__ import annotations
 import tempfile
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime, timedelta
+from importlib import import_module
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -63,10 +64,17 @@ class DoclingConverter:
         self._converter: Any | None = None
 
     def to_text(self, data: bytes, suffix: str) -> str:
-        from docling.document_converter import DocumentConverter  # lazy: large import
+        try:
+            converter_module = import_module("docling.document_converter")
+        except ModuleNotFoundError as exc:
+            if exc.name != "docling":
+                raise
+            raise RuntimeError(
+                "binary document conversion requires ct-dataplane[documents]; run make py-install"
+            ) from exc
 
         if self._converter is None:
-            self._converter = DocumentConverter()
+            self._converter = converter_module.DocumentConverter()
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / f"document{suffix}"
             path.write_bytes(data)

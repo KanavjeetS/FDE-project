@@ -93,10 +93,51 @@ All retrieval runs inside `db.scoped`. Nothing here takes a user, principal or r
 - `retrieve.rerank.Reranker` (Protocol): `score(query: str, passages: Sequence[str]) -> list[float]`. `retrieve.rerank.FastReranker(model_dir, *, threads=4)` (fastembed TextCrossEncoder, optional, `KL_RERANK=1`). `retrieve.rerank.rerank(query: str, hits: Sequence[Hit], reranker: Reranker, *, top: int = 50) -> list[Hit]`. `stage_scores` gains `"rerank"`.
 - `retrieve.hybrid.search(cur, question: str, vector: Sequence[float], *, k: int = 10, reranker: Reranker | None = None, vector_mode: str = "hnsw", pool: int = 50) -> list[Hit]`. BM25 and vector, each `pool` deep, RRF, collapse, optional rerank of the top 50, then `k`.
 - `graph.traverse(cur, object_type: str, object_key: str, *, depth: int = 1) -> Graph`. `object_type` is `supplier`, `purchase_order` or `invoice`. `depth` 1 or 2, else `ValueError`. `Graph(nodes: tuple[tuple[str, str], ...], edges: tuple[tuple[str, str, str, str], ...], documents: tuple[str, ...])`. Walks `kl.v_ont_edge` in both directions, and returns the `content_hash` values of documents linked from `kl.v_doc_link` to any visited node.
-- `cache.normalise(question: str) -> str`. Lower case, whitespace collapsed, trailing punctuation dropped.
+- `cache.normalise(question: str) -> str`. Legacy lowercase form (not used to match current exact-cache keys).
 - `cache.has_entity(question: str) -> bool`. True when the question names an id or contains a number.
 - `cache.data_version(cur) -> int`. Reads `kl.data_version`.
-- `cache.get_exact(cur, scope: Scope, question: str, version: int) -> dict | None`. Key: `(scope.hash(), version, normalise(question))`.
-- `cache.get_semantic(cur, scope: Scope, vector: Sequence[float], version: int, *, threshold: float = 0.95) -> dict | None`. Only rows with `has_entity = false`. Cosine at least `threshold`.
-- `cache.put(cur, scope: Scope, question: str, version: int, answer: Mapping[str, object], *, vector: Sequence[float] | None = None) -> None`. Inserts once (no duplicate key). The RLS insert policy checks `scope_hash = kl.current_scope_hash()`.
+- `cache.get_exact(cur, scope: Scope, question: str, version: int) -> dict | None`. Key: `(scope.hash(), version, "KL2:" + whitespace_collapsed_question)`. Case and punctuation are preserved so distinct IDs never alias. The uppercase epoch marker cannot occur in legacy lowercase keys.
+- `cache.get_semantic(cur, scope: Scope, vector: Sequence[float], version: int, *, threshold: float = 0.95) -> dict | None`. Only rows from the current key epoch with `has_entity = false`. Cosine at least `threshold`.
+- `cache.get_current(cur, scope, question) -> (version, answer_or_none)`. Reads both fields at one PostgreSQL statement snapshot; absent version metadata is an error.
+- `cache.put(cur, scope: Scope, question: str, version: int, answer: Mapping[str, object], *, vector: Sequence[float] | None = None) -> None`. The caller passes the generation observed before retrieval, not a fresh version. Inserts once via the unique key; a duplicate is benign, an observed concurrent generation change raises a retryable request error instead of returning or storing the old answer. The RLS insert policy checks `scope_hash = kl.current_scope_hash()`.
 - Cache rows for an old `data_version` are deleted by the pipeline in the same transaction that bumps the version (D9 purge).
+
+
+### Cache rollout and evidence boundary
+
+The original unprefixed exact and semantic entries are deliberately cold after this release.
+No schema migration, table purge or permission change is required. Drain old readers before a
+rollback: legacy code did not enforce an epoch on semantic reads. The pipeline cleans up old
+generations on its next ingest. A writer racing the purge can leave an old-generation row; current
+reads cannot see it. All data/ACL mutations must publish a generation change atomically, as the
+ingest pipeline does. These checks cannot notice upstream changes that bypass that contract;
+they do not promise retroactive revocation after the final statement snapshot.
+
+A normal exact-hit transaction now issues **3 application statements instead of 7** (restricted
+role, transaction-local settings, scoped generation+answer); this excludes transaction control,
+connection setup, HTTP, authorization and audit. Ordinary metric/lookup setup now needs two
+statements instead of five. These are statement counts, **not** elapsed-time or Gate 8 passes.
+
+
+To verify concurrent inserts and invalidation natively, run
+`CT_KL_CACHE_NATIVE=1 uv run pytest knowledge/tests/test_kl_cache_postgres.py` with non-root
+PostgreSQL `initdb`/`pg_ctl` on PATH and pgvector available. The test starts its own private
+Unix-socket cluster (no TCP listener, no supplied DSN), installs the cache schema and RLS from
+migration 0016, and asserts a real blocking conflict, cross-scope isolation, legacy-epoch miss,
+and discarded pre-invalidation results. This narrow fixture is not a replay of the full service.
+
+For comparable before/after **local exact-cache** timings, copy that test file unchanged into a
+separate clean worktree at baseline `a56110c77807caffacc600a1a2f30357447621af`. Run on each
+worktree with its own source tree first in `PYTHONPATH`:
+`CT_KL_CACHE_NATIVE=1 CT_KL_CACHE_BENCH=1 uv run pytest -qs knowledge/tests/test_kl_cache_postgres.py -k mixed_scope_exact_lookup_latency`.
+Each run seeds 256 distinct answers across eight principal sets sharing one group, then reports
+three deterministic shuffled rounds of 256 hits / 64 misses with raw nanosecond timings. Each
+observation includes opening a new local connection plus scoped transaction and read; no simulated
+latency, full HTTP, cross-network traffic or production data. Compare per-arm p50/p95 on matched
+hardware and alternate baseline/candidate run order. Report wall time only after running it.
+
+In kernels that do not implement AF_UNIX sockets, explicitly set `CT_KL_CACHE_LOOPBACK=1`.
+This creates a new cluster bound **only** to ephemeral IPv4 loopback, with a random per-cluster
+SCRAM credential and no Unix listeners. The fixture verifies its listener and HBA rules, refuses
+an existing DSN, and stops its own postmaster before cleaning up. Never compare a TCP/SCRAM
+result with a Unix-socket result as though they were identical transports.

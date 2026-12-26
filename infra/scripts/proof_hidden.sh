@@ -192,7 +192,13 @@ fi
 
 probe="$ROOT"
 [ -d "$ROOT/data/work" ] && probe="$ROOT/data/work"
-free_bytes="$(df -B1 --output=avail "$probe" | tail -n1 | tr -dc '0-9')"
+if [ "$DRY_RUN" = 1 ] && [ -n "${DRY_RUN_FREE_BYTES:-}" ]; then
+  # Fixtures may model low or ample disk on a dry run. A real clone always measures df.
+  free_bytes="$DRY_RUN_FREE_BYTES"
+else
+  free_bytes="$(df -B1 --output=avail "$probe" | tail -n1 | tr -dc '0-9')"
+fi
+[[ "$free_bytes" =~ ^[0-9]+$ ]] || die 1 "could not read free disk space"
 need=$(( db_bytes + MIN_FREE_BYTES ))
 if [ "$free_bytes" -lt "$need" ]; then
   die 3 "refused: $(( free_bytes / GIB )) GB free; need the $LEARNER_DB size ($(( db_bytes / GIB )) GB) plus 15 GB"

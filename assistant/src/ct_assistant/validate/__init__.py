@@ -8,11 +8,12 @@ labels must sit in the sentence that states a synthetic or teaching value; the p
 
 from __future__ import annotations
 
-from ct_assistant.actions_allowed import static_precheck
+from ct_assistant.actions_allowed import AssistantAction, static_precheck
 from ct_assistant.schema import AssistantOutput, Fact
 from ct_assistant.tools.base import ToolContext
+from ct_assistant.tools.reader import read_object
 from ct_assistant.validate.action import target_state
-from ct_assistant.validate.facts import as_decimals, check_fact
+from ct_assistant.validate.facts import as_decimals, check_fact, percent_sources
 from ct_assistant.validate.numbers import check_text
 from ct_assistant.validate.provenance import LABEL_FOR, contact_violations, label_violations
 from ct_assistant.validate.types import Traced, ValidationResult, Violation
@@ -74,7 +75,11 @@ def validate_output(
 
     violations: list[Violation] = []
     verified: list[tuple[Fact, str]] = []
+    seen: set[str] = set()
     for index, fact in enumerate(output.facts):
+        if not fact.id.strip() or fact.id in seen:
+            violations.append(Violation("FACT_ID_AMBIGUOUS", fact.id, f"facts[{index}].id"))
+        seen.add(fact.id)
         stored, found = check_fact(ctx, fact, f"facts[{index}]")
         violations.extend(found)
         if stored is not None:
@@ -87,8 +92,34 @@ def validate_output(
 
     cited_ids = set(output.cited_fact_ids)
     cited = [(fact, value) for fact, value in verified if fact.id in cited_ids]
+    action = output.proposed_action
+    if action.type != AssistantAction.NO_ACTION and not any(value.strip() for _, value in cited):
+        violations.append(Violation("ACTION_EVIDENCE_MISSING", action.type.value, "cited_fact_ids"))
+    if action.type == AssistantAction.OPEN_SUPPLIER_QUERY and action.target_key != supplier_key:
+        violations.append(
+            Violation("TARGET_NOT_SUPPLIER_OF_RECORD", action.target_key, "proposed_action")
+        )
+    if (
+        action.type == AssistantAction.APPROVE_PURCHASE_ORDER
+        and action.target_key != ctx.subject_key
+    ):
+        violations.append(Violation("TARGET_NOT_SUBJECT", action.target_key, "proposed_action"))
+    if action.type == AssistantAction.HOLD_INVOICE:
+        target = read_object(ctx, action.target_key)
+        fields = target["fields"] if target else {}
+        linked_item = fields.get("po_item_id", {}).get("value")
+        if (
+            action.target_key != ctx.subject_key
+            and (not ctx.subject_key.startswith("poi.") or linked_item != ctx.subject_key)
+        ) or fields.get("supplier_id", {}).get("value") != supplier_key:
+            violations.append(
+                Violation("TARGET_OUTSIDE_CASE", action.target_key, "proposed_action")
+            )
     uncited = [(fact, value) for fact, value in verified if fact.id not in cited_ids]
+    percentages, groups = percent_sources(cited)
     traced = Traced(
+        percentages=percentages,
+        ratio_groups=groups,
         cited_numbers=as_decimals([value for _, value in cited]),
         other_numbers=as_decimals([value for _, value in uncited]),
         cited_texts=tuple(value for _, value in cited),

@@ -203,10 +203,10 @@ class FakeAnswerCache:
     def __init__(self) -> None:
         self.store: dict[tuple[str, str], Answer] = {}
 
-    def get(self, scope: Scope, question: str) -> Answer | None:
-        return self.store.get((scope.hash(), question))
+    def get(self, scope: Scope, question: str) -> tuple[int, Answer | None]:
+        return 0, self.store.get((scope.hash(), question))
 
-    def put(self, scope: Scope, question: str, answer: Answer) -> None:
+    def put(self, scope: Scope, question: str, generation: int, answer: Answer) -> None:
         self.store[(scope.hash(), question)] = answer
 
 

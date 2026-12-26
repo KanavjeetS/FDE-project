@@ -275,7 +275,7 @@ def test_a_judge_budget_stop_ends_the_run_early() -> None:
         model=model,
         judge=ConstantClient("claude-sonnet-5-5", _response("claude-sonnet-5-5", _judge_text())),
         judge_model="claude-sonnet-5-5",
-        tools=lambda s: RecordedTools({}),
+        tools=lambda s: RecordedTools({"get_rule": {}, "get_po_item": {}}),
         checker=lambda s: runner.RecordedChecker([]),
         budget=StopOnJudge(),  # type: ignore[arg-type]
         store=MemoryRunStore(),

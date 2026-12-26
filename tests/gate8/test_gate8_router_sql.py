@@ -66,8 +66,8 @@ def _direct_total(owner_conn: Any, sql: str, vendor_code: str) -> Decimal:
 
 
 def _reference() -> str:
-    """Letters only, so the router reads no new id from the suffix."""
-    return "".join(char for char in uuid.uuid4().hex if char.isalpha())
+    """A bounded metadata label; free-form appended prose is an unknown financial filter."""
+    return f"[request-id:{uuid.uuid4().hex}]"
 
 
 def _sql_kind(text: str) -> str:
@@ -92,7 +92,7 @@ def test_a_structured_question_is_answered_by_sql_and_equals_the_direct_total(
     }.get(metric)
     assert direct_sql is not None, f"no direct SQL for the metric {metric}"
     direct = _direct_total(owner_conn, direct_sql, vendor)
-    answer = gateway.ask(BUYER, f"{question.text} (gate check {_reference()})")
+    answer = gateway.ask(BUYER, f"{question.text} {_reference()}")
 
     assert answer.get("route") == "sql", f"the answer came from the {answer.get('route')} route"
     assert answer.get("value") is not None, "the SQL answer carries no value"
@@ -119,7 +119,7 @@ def test_an_on_hold_total_is_routed_to_the_on_hold_metric_and_equals_sql(
     gateway: Any, owner_conn: Any
 ) -> None:
     question = "What is the total value of invoices on hold for vendorID_0457?"
-    text = f"{question} (gate check {_reference()})"
+    text = f"{question} {_reference()}"
     direct = _direct_total(owner_conn, ON_HOLD_SQL, "vendorID_0457")
     answer = gateway.ask(BUYER, text)
 

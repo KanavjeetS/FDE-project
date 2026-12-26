@@ -38,11 +38,13 @@ def scoped(
     principals = ",".join(sorted(scope.principals))
     with conn.transaction(), conn.cursor() as cur:
         cur.execute(f"SET LOCAL ROLE {READER_ROLE}")
-        cur.execute("SELECT set_config('ct.principals', %s, true)", (principals,))
-        cur.execute("SELECT set_config('hnsw.ef_search', %s, true)", (str(int(ef_search)),))
-        cur.execute("SELECT set_config('hnsw.iterative_scan', %s, true)", (RELAXED_ORDER,))
+        # These settings are independent and transaction-local: one statement instead of four
+        # network round trips, after assuming the restricted role. Never reuse session settings.
         cur.execute(
-            "SELECT set_config('hnsw.max_scan_tuples', %s, true)",
-            (str(int(max_scan_tuples)),),
+            "SELECT set_config('ct.principals', %s, true), "
+            "set_config('hnsw.ef_search', %s, true), "
+            "set_config('hnsw.iterative_scan', %s, true), "
+            "set_config('hnsw.max_scan_tuples', %s, true)",
+            (principals, str(int(ef_search)), RELAXED_ORDER, str(int(max_scan_tuples))),
         )
         yield cur

@@ -60,7 +60,7 @@ def _good_samples() -> list[HostSample]:
 
 
 def _good_rows() -> tuple[RequestRow, list[RequestRow]]:
-    aggregated = _row("", "Aggregated", 1000, 2, 900.0, 4000.0)
+    aggregated = _row("", "Aggregated", 901, 2, 900.0, 4000.0)
     endpoints = [
         _row("GET", "/api/resource/Purchase Invoice", 500, 0, 800.0, 1500.0),
         _row("GET", "/api/resource/Purchase Order/[name]", 300, 1, 1200.0, 1900.0),
@@ -397,3 +397,81 @@ def test_cli_cpu_limit_flag_adds_cpu_check(tmp_path: Path) -> None:
     assert code == 0
     names = [c["name"] for c in json.loads(out.read_text(encoding="utf-8"))["checks"]]
     assert "erp_cpu_p95_pct" in names
+
+
+@pytest.mark.parametrize(
+    ("column", "bad"),
+    [
+        ("Request Count", "-2"),
+        ("Request Count", "3.7"),
+        ("Failure Count", "11"),
+        ("95%", ""),
+        ("95%", "nan"),
+        ("95%", "-0.1"),
+        ("Max Response Time", "inf"),
+    ],
+)
+def test_invalid_observations_cannot_pass(column: str, bad: str) -> None:
+    row = _csv_row("GET", "example", 10, 0, 1, 2).split(",")
+    row[HEADER.split(",").index(column)] = bad
+    with pytest.raises(ValueError):
+        load_stats_csv(_stats_text(",".join(row)))
+
+
+def test_duplicate_aggregate_is_not_last_write_wins() -> None:
+    row = _csv_row("", "Aggregated", 20, 0, 1, 2)
+    with pytest.raises(ValueError, match="duplicate"):
+        load_stats_csv(_stats_text(row, row))
+
+
+@pytest.mark.parametrize(
+    "sample",
+    [
+        {"ts": 1, "free_ram_mb": 3500},
+        {"ts": 1, "free_ram_mb": "Inf", "oom_killed": []},
+        {"ts": 1, "free_ram_mb": 3500, "oom_killed": "none"},
+        [],
+    ],
+)
+def test_invalid_samples_are_not_clean_observations(sample: object) -> None:
+    with pytest.raises(ValueError):
+        parse_samples_jsonl(json.dumps(sample))
+
+
+def test_aggregate_cannot_disguise_endpoint_failures() -> None:
+    summary = _row("", "Aggregated", 20, 0, 1, 2)
+    endpoints = [_row("GET", "read", 10, 5, 1, 2), _row("POST", "write", 10, 0, 1, 2)]
+    result = evaluate(summary, endpoints, _good_samples())
+    assert not result.passed
+    assert not _check(result.checks, "aggregate_matches_endpoints").passed
+
+
+def test_rejected_rerun_cannot_leave_old_passing_output(tmp_path: Path) -> None:
+    stats, samples = _write_fixture(tmp_path, failing=False)
+    out = tmp_path / "report.json"
+    args = ["--stats", str(stats), "--samples", str(samples), "--out", str(out)]
+    assert main(args) == 0
+    valid = json.loads(out.read_bytes())
+    assert valid["schema_version"] == 2
+    assert len(valid["input_sha256"]["stats_csv"]) == 64
+    samples.write_text("{}", encoding="utf8")
+    assert main(args) == 2
+    invalid = json.loads(out.read_bytes())
+    assert invalid["status"] == "invalid_input" and not invalid["passed"]
+    assert (
+        invalid["input_sha256"]["host_samples_jsonl"] != valid["input_sha256"]["host_samples_jsonl"]
+    )
+
+
+def test_cannot_overwrite_raw_observations(tmp_path: Path) -> None:
+    stats, samples = _write_fixture(tmp_path, failing=False)
+    before = stats.read_bytes()
+    assert main(["--stats", str(stats), "--samples", str(samples), "--out", str(stats)]) == 2
+    assert stats.read_bytes() == before
+
+
+def test_required_cpu_data_cannot_omit_middle_observation() -> None:
+    summary, requests = _good_rows()
+    samples = [*_good_samples(), HostSample(ts=30.0, free_ram_mb=3900)]
+    verdict = evaluate(summary, requests, samples, cpu_limit_pct=85)
+    assert not _check(verdict.checks, "erp_cpu_p95_pct").passed

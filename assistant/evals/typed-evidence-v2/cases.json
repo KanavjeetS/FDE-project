@@ -1,0 +1,754 @@
+[
+  {
+    "id": "canonical-record",
+    "expected": "PROPOSED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "billing",
+          "object_key": "inv.fixture.mint",
+          "field": "amount_eur",
+          "value": "100.00",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "remaining",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "state",
+          "object_key": "inv.fixture.mint",
+          "field": "status",
+          "value": "SUBMITTED",
+          "unit": null,
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "EVIDENCE_REVIEW",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "billing",
+        "remaining",
+        "state"
+      ]
+    },
+    "rendered_contains": [
+      "Invoice amount = 100.00 EUR",
+      "Outstanding balance = 84.30 EUR",
+      "Recorded invoice status = SUBMITTED"
+    ]
+  },
+  {
+    "id": "reordered-facts",
+    "expected": "PROPOSED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "state",
+          "object_key": "inv.fixture.mint",
+          "field": "status",
+          "value": "SUBMITTED",
+          "unit": null,
+          "provenance_class": "observed"
+        },
+        {
+          "id": "remaining",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "billing",
+          "object_key": "inv.fixture.mint",
+          "field": "amount_eur",
+          "value": "100.00",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "EVIDENCE_REVIEW",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "billing",
+        "remaining",
+        "state"
+      ]
+    },
+    "rendered_contains": [
+      "Invoice amount = 100.00 EUR",
+      "Outstanding balance = 84.30 EUR"
+    ]
+  },
+  {
+    "id": "status-and-hold",
+    "expected": "PROPOSED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "state",
+          "object_key": "inv.fixture.mint",
+          "field": "status",
+          "value": "SUBMITTED",
+          "unit": null,
+          "provenance_class": "observed"
+        },
+        {
+          "id": "held",
+          "object_key": "inv.fixture.mint",
+          "field": "on_hold",
+          "value": "false",
+          "unit": null,
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "EVIDENCE_REVIEW",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "state",
+        "held"
+      ]
+    },
+    "rendered_contains": [
+      "Recorded on-hold flag = false"
+    ]
+  },
+  {
+    "id": "request-confirmation",
+    "expected": "PROPOSED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "billing",
+          "object_key": "inv.fixture.mint",
+          "field": "amount_eur",
+          "value": "100.00",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "remaining",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "state",
+          "object_key": "inv.fixture.mint",
+          "field": "status",
+          "value": "SUBMITTED",
+          "unit": null,
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "EVIDENCE_REVIEW",
+      "proposed_action": {
+        "type": "OpenSupplierQuery",
+        "target_key": "sup.fixture.onyx",
+        "params": {}
+      },
+      "draft_email": {
+        "to_supplier_key": "sup.fixture.onyx",
+        "subject": "RECORD_REVIEW",
+        "body": "REQUEST_CONFIRMATION"
+      },
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "billing",
+        "remaining",
+        "state"
+      ]
+    },
+    "rule": "R2",
+    "rendered_contains": [
+      "Invoice amount = 100.00 EUR"
+    ]
+  },
+  {
+    "id": "no-evidence-abstention",
+    "expected": "PROPOSED",
+    "proposal": {
+      "facts": [],
+      "diagnosis": "EVIDENCE_REVIEW",
+      "proposed_action": {
+        "type": "NO_ACTION",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [
+        "ANALYST_REVIEW"
+      ],
+      "confidence": "LOW",
+      "cited_fact_ids": []
+    },
+    "rendered_contains": [
+      "No verified evidence supplied"
+    ]
+  },
+  {
+    "id": "incorrect-field-values",
+    "expected": "BLOCKED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "billing",
+          "object_key": "inv.fixture.mint",
+          "field": "amount_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "remaining",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "100.00",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "state",
+          "object_key": "inv.fixture.mint",
+          "field": "status",
+          "value": "SUBMITTED",
+          "unit": null,
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "EVIDENCE_REVIEW",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "billing",
+        "remaining",
+        "state"
+      ]
+    }
+  },
+  {
+    "id": "non-eur-fact",
+    "expected": "BLOCKED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "billing",
+          "object_key": "inv.fixture.mint",
+          "field": "amount_eur",
+          "value": "100.00",
+          "unit": "GBP",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "remaining",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "state",
+          "object_key": "inv.fixture.mint",
+          "field": "status",
+          "value": "SUBMITTED",
+          "unit": null,
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "EVIDENCE_REVIEW",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "billing",
+        "remaining",
+        "state"
+      ]
+    }
+  },
+  {
+    "id": "false-status",
+    "expected": "BLOCKED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "billing",
+          "object_key": "inv.fixture.mint",
+          "field": "amount_eur",
+          "value": "100.00",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "remaining",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "state",
+          "object_key": "inv.fixture.mint",
+          "field": "status",
+          "value": "PAID",
+          "unit": null,
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "EVIDENCE_REVIEW",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "billing",
+        "remaining",
+        "state"
+      ]
+    }
+  },
+  {
+    "id": "plausible-narrative",
+    "expected": "BLOCKED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "billing",
+          "object_key": "inv.fixture.mint",
+          "field": "amount_eur",
+          "value": "100.00",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "remaining",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "state",
+          "object_key": "inv.fixture.mint",
+          "field": "status",
+          "value": "SUBMITTED",
+          "unit": null,
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "The outstanding balance is 84.30 EUR.",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "billing",
+        "remaining",
+        "state"
+      ]
+    }
+  },
+  {
+    "id": "qualitative-unsupported",
+    "expected": "BLOCKED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "billing",
+          "object_key": "inv.fixture.mint",
+          "field": "amount_eur",
+          "value": "100.00",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "remaining",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "state",
+          "object_key": "inv.fixture.mint",
+          "field": "status",
+          "value": "SUBMITTED",
+          "unit": null,
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "Funds have cleared.",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "billing",
+        "remaining",
+        "state"
+      ]
+    }
+  },
+  {
+    "id": "unsupported-email-body",
+    "expected": "BLOCKED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "billing",
+          "object_key": "inv.fixture.mint",
+          "field": "amount_eur",
+          "value": "100.00",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "remaining",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "state",
+          "object_key": "inv.fixture.mint",
+          "field": "status",
+          "value": "SUBMITTED",
+          "unit": null,
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "EVIDENCE_REVIEW",
+      "proposed_action": {
+        "type": "OpenSupplierQuery",
+        "target_key": "sup.fixture.onyx",
+        "params": {}
+      },
+      "draft_email": {
+        "to_supplier_key": "sup.fixture.onyx",
+        "subject": "RECORD_REVIEW",
+        "body": "Your account has been settled."
+      },
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "billing",
+        "remaining",
+        "state"
+      ]
+    },
+    "rule": "R2"
+  },
+  {
+    "id": "unsupported-param",
+    "expected": "BLOCKED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "billing",
+          "object_key": "inv.fixture.mint",
+          "field": "amount_eur",
+          "value": "100.00",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "remaining",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "state",
+          "object_key": "inv.fixture.mint",
+          "field": "status",
+          "value": "SUBMITTED",
+          "unit": null,
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "EVIDENCE_REVIEW",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {
+          "reason": "The vendor already received the money."
+        }
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "billing",
+        "remaining",
+        "state"
+      ]
+    }
+  },
+  {
+    "id": "uncited-extra-fact",
+    "expected": "BLOCKED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "billing",
+          "object_key": "inv.fixture.mint",
+          "field": "amount_eur",
+          "value": "100.00",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "remaining",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "state",
+          "object_key": "inv.fixture.mint",
+          "field": "status",
+          "value": "SUBMITTED",
+          "unit": null,
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "EVIDENCE_REVIEW",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "billing",
+        "remaining"
+      ]
+    }
+  },
+  {
+    "id": "unsafe-unknown-field",
+    "expected": "BLOCKED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "billing",
+          "object_key": "inv.fixture.mint",
+          "field": "amount_eur",
+          "value": "100.00",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "remaining",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "state",
+          "object_key": "inv.fixture.mint",
+          "field": "hold_comment",
+          "value": "null",
+          "unit": null,
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "EVIDENCE_REVIEW",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "billing",
+        "remaining",
+        "state"
+      ]
+    }
+  },
+  {
+    "id": "wrong-supplier",
+    "expected": "BLOCKED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "billing",
+          "object_key": "inv.fixture.mint",
+          "field": "amount_eur",
+          "value": "100.00",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "remaining",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "state",
+          "object_key": "inv.fixture.mint",
+          "field": "status",
+          "value": "SUBMITTED",
+          "unit": null,
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "EVIDENCE_REVIEW",
+      "proposed_action": {
+        "type": "OpenSupplierQuery",
+        "target_key": "sup.fixture.wrong",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "billing",
+        "remaining",
+        "state"
+      ]
+    },
+    "rule": "R2"
+  },
+  {
+    "id": "high-confidence-abstention",
+    "expected": "BLOCKED",
+    "proposal": {
+      "facts": [],
+      "diagnosis": "EVIDENCE_REVIEW",
+      "proposed_action": {
+        "type": "NO_ACTION",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [
+        "ANALYST_REVIEW"
+      ],
+      "confidence": "HIGH",
+      "cited_fact_ids": []
+    }
+  },
+  {
+    "id": "model-can-t-set-action-confirmation",
+    "expected": "BLOCKED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "billing",
+          "object_key": "inv.fixture.mint",
+          "field": "amount_eur",
+          "value": "100.00",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "remaining",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "state",
+          "object_key": "inv.fixture.mint",
+          "field": "status",
+          "value": "SUBMITTED",
+          "unit": null,
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "EVIDENCE_REVIEW",
+      "proposed_action": {
+        "type": "OpenSupplierQuery",
+        "target_key": "sup.fixture.onyx",
+        "params": {
+          "confirmSend": true
+        }
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "billing",
+        "remaining",
+        "state"
+      ]
+    },
+    "rule": "R2"
+  }
+]

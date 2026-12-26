@@ -503,6 +503,12 @@ def _comparison(mode: str, summary: Mapping[str, Any], runs_dir: Path) -> dict[s
     }
 
 
+def _evidence_instruction() -> str:
+    from ct_assistant.validate.evidence import INSTRUCTION
+
+    return INSTRUCTION
+
+
 def run_eval(mode: str, *, environ: Mapping[str, str], paths: Paths) -> int:
     setup = _live_setup(environ, paths) if mode == "live" else _replay_setup(paths)
     now = datetime.now(UTC)
@@ -521,7 +527,10 @@ def run_eval(mode: str, *, environ: Mapping[str, str], paths: Paths) -> int:
         provider=setup.provider,
         model=setup.model,
         judge_model=setup.judge_model,
-        prompt_sha256=prompt_sha256(setup.model),
+        prompt_sha256=prompt_sha256(
+            setup.model,
+            evidence_instruction=(_evidence_instruction() if mode == "live" else ""),
+        ),
         budget_usd=setup.budget_usd,
         judge_bar_met=judge_bar_met(judge_means),
     )

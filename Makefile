@@ -116,7 +116,7 @@ reset-db: ## Drop the local Postgres volume so schemas re-initialise (needs CONF
 
 # ─── quality gates ──────────────────────────────────────────────────────────
 
-lint: py-install web-install ## Ruff, ruff format check, mypy strict, and ESLint for web/
+lint: py-install-core web-install ## Ruff, ruff format check, mypy strict, and ESLint for web/
 	uv run ruff check .
 	uv run ruff format --check .
 	uv run mypy
@@ -124,10 +124,16 @@ lint: py-install web-install ## Ruff, ruff format check, mypy strict, and ESLint
 
 test: test-py test-web smoke ## Python and web unit tests, then the stack smoke tests (needs make up first)
 
-py-install: ## Sync every uv workspace member from uv.lock (run by lint and test-py)
-	uv sync --locked --all-packages
+# Keep dependency sync inexact in the core path: running tests must not uninstall
+# the deliberately installed, heavyweight OCR extra from a developer environment.
+.PHONY: py-install-core py-install
+py-install-core: ## Locked base toolchain for the offline lint and test suite (no OCR needed)
+	uv sync --locked --all-packages --inexact
 
-test-py: py-install ## Python unit tests across the uv workspace (coverage gate 85%), then ct_hooks host tests
+py-install: ## Full toolchain including optional binary-document conversion and OCR
+	uv sync --locked --all-packages --extra documents
+
+test-py: py-install-core ## Python unit tests across the uv workspace (coverage gate 85%), then ct_hooks host tests
 	uv run pytest -q --cov --cov-report=term-missing
 	@# ct_hooks shares test file names with the workspace (test_run.py), so it is collected on its own.
 	uv run pytest -q --no-cov erpnext/ct_hooks/tests

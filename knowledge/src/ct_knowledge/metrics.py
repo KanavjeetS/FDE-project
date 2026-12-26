@@ -26,7 +26,10 @@ NAME_RE: Final = re.compile(r"^[a-z][a-z0-9_]{0,60}$")
 SUPPLIER_CODE_RE: Final = re.compile(
     r"^(vendorID_\d{1,9}|sup\.[a-z0-9]{1,40}\.[A-Za-z0-9._@-]{1,160})$"
 )
-TYPES: Final[dict[str, re.Pattern[str]]] = {"supplier_code": SUPPLIER_CODE_RE}
+TYPES: Final[dict[str, re.Pattern[str]]] = {
+    "supplier_code": SUPPLIER_CODE_RE,
+    "invoice_population": re.compile(r"(?:all|held|unheld|open|paid|draft|submitted|cancelled)"),
+}
 PLACEHOLDER: Final = re.compile(r"%\((\w+)\)s")
 FORBIDDEN: Final = re.compile(
     r"(;|--|/\*|\*/|\b(insert|update|delete|drop|alter|create|grant|revoke|truncate|copy|call|"
@@ -132,7 +135,7 @@ def build(
                 raise MetricError(f"{name}: parameter {spec.name} is required")
             values[spec.name] = None
             continue
-        if not isinstance(value, str) or not TYPES[spec.type].match(value):
+        if not isinstance(value, str) or not TYPES[spec.type].fullmatch(value):
             raise MetricError(f"{name}: {spec.name} is not a valid {spec.type}")
         values[spec.name] = value
     return metric.sql, values

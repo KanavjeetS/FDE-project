@@ -28,6 +28,7 @@ def _traced(
         other_numbers=tuple(Decimal(v) for v in other),
         cited_texts=(*cited, *texts),
         allowed_keys=keys,
+        ratio_groups=(tuple(Decimal(v) for v in cited),),
     )
 
 
@@ -72,8 +73,8 @@ def test_a_percentage_traces_to_a_ratio_of_two_cited_numbers() -> None:
     assert percent_traced(Decimal("130.00"), traced) is False
 
 
-def test_a_percentage_equal_to_one_cited_number_traces() -> None:
-    assert percent_traced(Decimal("12.50"), _traced(cited=("12.50",))) is True
+def test_an_untyped_number_alone_does_not_ground_a_percentage() -> None:
+    assert percent_traced(Decimal("12.50"), _traced(cited=("12.50",))) is False
 
 
 def test_check_text_accepts_traced_numbers_keys_and_dates() -> None:

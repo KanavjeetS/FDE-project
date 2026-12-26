@@ -7,9 +7,11 @@ with CT_BPI_FULL=1; the simulated-log checks need the simulated log loaded (task
 
 from __future__ import annotations
 
+import hashlib
 import os
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from pathlib import Path
 
 import psycopg
 import pytest
@@ -63,7 +65,7 @@ def test_source_columns_unchanged(reader: Conn) -> None:
     dq_bpi.apply(reader, table="sim_event", future_after=LOAD_DAY)
 
 
-def test_sim_reuse_counts(settings: dict[str, str]) -> None:
+def test_sim_reuse_counts(settings: dict[str, str], repo_root: Path) -> None:
     owner = connect(settings)
     try:
         data = load_input(PgExecutor(owner))
@@ -71,6 +73,19 @@ def test_sim_reuse_counts(settings: dict[str, str]) -> None:
         owner.rollback()
         owner.close()
     counts = {row.object_type: row.ids_reused for row in data.reuse}
+    # The public CI corpus is deliberately not the complete published simulated log.
+    # Prove its identity before using the independent, hand-counted expectations.
+    if os.environ.get("CT_SMOKE_CORPUS") == "ci-synthetic-v1":
+        assert os.environ.get("CT_SIM_FULL") != "1"
+        mini_sha = "c081eadf339e55bf242bbd8b0663f62acf50657b9be3fb489227ac660a2dff9e"
+        assert (
+            hashlib.sha256((repo_root / "data/raw/ocel_sim/02_p2p.xml").read_bytes()).hexdigest()
+            == mini_sha
+        )
+        # Invoice1 has two Receive Invoice events; PO2 has two Create PO events.
+        # Each of GRN1/2/3 and Payment1/2/3 occurs only once for its corresponding event.
+        assert counts == {"Invoice": 1, "Goods Receipt": 0, "Payment": 0, "Purchase Order": 1}
+        return
     assert counts == {
         "Invoice": 41,
         "Goods Receipt": 40,

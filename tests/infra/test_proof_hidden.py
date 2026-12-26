@@ -20,6 +20,7 @@ def run_script(*args: str, env: dict[str, str] | None = None) -> subprocess.Comp
     merged.pop("KEEP", None)
     merged.pop("DRY_RUN_DB_BYTES", None)
     merged["DRY_RUN_DB_BYTES"] = DRY_DB_BYTES
+    merged["DRY_RUN_FREE_BYTES"] = str(25 * 1024**3)
     merged.update(env or {})
     return subprocess.run(
         ["bash", str(SCRIPT), *args],

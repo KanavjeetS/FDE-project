@@ -10,13 +10,12 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation
 from typing import Final
 
 from ct_assistant.validate.types import Traced, Violation
 
 PERCENT_TOLERANCE: Final = Decimal("0.05")
-_CENT: Final = Decimal("0.01")
 _KEY_RE: Final = re.compile(
     r"\b(?:inv|poi|po|sup|gr|pay|emp|eml|evt|exc|le|org|mat|pr|rule|policy)\."
     r"[A-Za-z0-9_\-]+(?:\.[A-Za-z0-9_\-]+)*"
@@ -83,9 +82,9 @@ def extract(text: str) -> list[Token]:
 
 
 def parse_decimal(text: str) -> Decimal | None:
-    """A number as a cent-precision Decimal, or None when the text is not a plain number: only
+    """A number as an exact Decimal, or None when the text is not a plain number: only
     digits, one thousands grouping by comma, one decimal point, and an optional trailing percent."""
-    stripped = text.strip().rstrip("%").strip()
+    stripped = text.strip().removesuffix("%").strip()
     if _PLAIN_NUMBER_RE.fullmatch(stripped) is None:
         return None
     cleaned = stripped.replace(",", "")
@@ -95,20 +94,19 @@ def parse_decimal(text: str) -> Decimal | None:
         return None
     if not value.is_finite():
         return None
-    try:
-        return value.quantize(_CENT, rounding=ROUND_HALF_UP)
-    except InvalidOperation:
-        return None
+    return value
 
 
 def percent_traced(value: Decimal, traced: Traced) -> bool:
-    """A percentage traces to one cited number, or to a cited ratio within tolerance."""
-    if value in traced.cited_numbers:
+    """A percentage needs a percentage source or two distinct values of a compatible unit."""
+    if value in traced.percentages:
         return True
     return any(
         denominator != 0 and abs(numerator / denominator * 100 - value) <= PERCENT_TOLERANCE
-        for numerator in traced.cited_numbers
-        for denominator in traced.cited_numbers
+        for values in traced.ratio_groups
+        for i, numerator in enumerate(values)
+        for j, denominator in enumerate(values)
+        if i != j
     )
 
 

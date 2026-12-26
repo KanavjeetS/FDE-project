@@ -18,10 +18,12 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import io
 import json
 import math
 import sys
+import tempfile
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -114,6 +116,17 @@ class Verdict:
         return {"passed": self.passed, "checks": [asdict(c) for c in self.checks]}
 
 
+def _count(token: str, field: str, line: int) -> int:
+    token = token.strip()
+    if not token.isascii() or not token.isdecimal():
+        raise ValueError(f"invalid {field} on stats row {line}")
+    return int(token)
+
+
+def _duration(token: str, count: int, field: str) -> float:
+    return _nonnegative(token if token.strip() or count else 0, field)
+
+
 def load_stats_csv(text: str) -> tuple[RequestRow | None, list[RequestRow]]:
     """Parse Locust's stats CSV into (aggregate row or None, per-endpoint rows with requests)."""
     reader = csv.DictReader(io.StringIO(text))
@@ -121,22 +134,50 @@ def load_stats_csv(text: str) -> tuple[RequestRow | None, list[RequestRow]]:
     missing = [column for column in REQUIRED_COLUMNS if column not in fields]
     if missing:
         raise ValueError(f"stats csv is missing columns: {', '.join(missing)}")
+    if len(set(fields)) != len(fields):
+        raise ValueError("duplicate stats csv header")
     aggregated: RequestRow | None = None
     endpoints: list[RequestRow] = []
+    seen: set[tuple[str, str]] = set()
     for raw in reader:
+        if None in raw or any(raw.get(column) is None for column in REQUIRED_COLUMNS):
+            raise ValueError(f"malformed stats row {reader.line_num}")
+
+        # Locust emits integer request counts, never estimated or fractional counts.
+        n = _count(raw["Request Count"], "Request Count", reader.line_num)
+        failures = _count(raw["Failure Count"], "Failure Count", reader.line_num)
+        if failures > n:
+            raise ValueError(f"failure count exceeds requests on row {reader.line_num}")
+        method, name = raw["Type"].strip(), raw["Name"].strip()
+        key = (method, name)
+        if not name or (name == AGGREGATED_NAME) != (not method) or key in seen:
+            raise ValueError(f"missing or duplicate stats identity on row {reader.line_num}")
+        seen.add(key)
+
+        # Some zero-volume rows have no timing observation. Never replace a missing
+        # observation with 0 ms for a row that actually handled a request.
         row = RequestRow(
-            kind=raw["Type"] or "",
-            name=raw["Name"] or "",
-            count=int(float(raw["Request Count"] or 0)),
-            failures=int(float(raw["Failure Count"] or 0)),
-            p95_ms=float(raw["95%"] or 0),
-            max_ms=float(raw["Max Response Time"] or 0),
+            method,
+            name,
+            n,
+            failures,
+            _duration(raw["95%"], n, "95%"),
+            _duration(raw["Max Response Time"], n, "Max Response Time"),
         )
-        if row.name == AGGREGATED_NAME:
+        if name == AGGREGATED_NAME:
             aggregated = row
-        elif row.count > 0:
+        elif n:
             endpoints.append(row)
     return aggregated, endpoints
+
+
+def _nonnegative(value: object, field: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (float, int, str)):
+        raise ValueError(f"invalid {field}")
+    number = float(value)
+    if not math.isfinite(number) or number < 0:
+        raise ValueError(f"{field} must be finite and nonnegative")
+    return number
 
 
 def parse_samples_jsonl(text: str) -> list[HostSample]:
@@ -146,16 +187,21 @@ def parse_samples_jsonl(text: str) -> list[HostSample]:
         if not line.strip():
             continue
         obj = json.loads(line)
-        for key in ("ts", "free_ram_mb"):
+        if not isinstance(obj, dict):
+            raise ValueError("host sample is not an object")
+        for key in ("ts", "free_ram_mb", "oom_killed"):
             if key not in obj:
                 raise ValueError(f"sample is missing {key}")
+        oom = obj["oom_killed"]
+        if not isinstance(oom, list) or any(not isinstance(name, str) or not name for name in oom):
+            raise ValueError("oom_killed must be a list of container names")
         cpu = obj.get("erp_cpu_pct")
         samples.append(
             HostSample(
-                ts=float(obj["ts"]),
-                free_ram_mb=float(obj["free_ram_mb"]),
-                oom_killed=tuple(str(name) for name in obj.get("oom_killed", [])),
-                erp_cpu_pct=None if cpu is None else float(cpu),
+                ts=_nonnegative(obj["ts"], "ts"),
+                free_ram_mb=_nonnegative(obj["free_ram_mb"], "free_ram_mb"),
+                oom_killed=tuple(oom),
+                erp_cpu_pct=None if cpu is None else _nonnegative(cpu, "erp_cpu_pct"),
             )
         )
     return samples
@@ -181,6 +227,19 @@ def evaluate(
     total = aggregated.count if aggregated is not None else 0
     checks.append(Check("requests_recorded", total > 0, float(total), 1.0))
 
+    consistent = aggregated is not None and (aggregated.count, aggregated.failures) == (
+        sum(e.count for e in endpoints),
+        sum(e.failures for e in endpoints),
+    )
+    checks.append(
+        Check(
+            "aggregate_matches_endpoints",
+            consistent,
+            None,
+            None,
+            "request and failure totals must reconcile",
+        )
+    )
     reads = [e for e in endpoints if request_kind(e.kind) == "read"]
     writes = [e for e in endpoints if request_kind(e.kind) == "write"]
     resets = [e for e in endpoints if request_kind(e.kind) == "reset"]
@@ -230,12 +289,14 @@ def evaluate(
 
     if cpu_limit_pct is not None:
         cpu_values = [s.erp_cpu_pct for s in samples if s.erp_cpu_pct is not None]
-        if cpu_values:
+        if cpu_values and len(cpu_values) == len(samples):
             cpu_p95 = percentile_nearest_rank(cpu_values, 95)
             checks.append(Check("erp_cpu_p95_pct", cpu_p95 < cpu_limit_pct, cpu_p95, cpu_limit_pct))
         else:
             checks.append(
-                Check("erp_cpu_p95_pct", False, None, cpu_limit_pct, "no ERPNext CPU samples")
+                Check(
+                    "erp_cpu_p95_pct", False, None, cpu_limit_pct, "missing ERPNext CPU observation"
+                )
             )
 
     if resets:
@@ -247,6 +308,22 @@ def evaluate(
         )
 
     return Verdict(passed=all(c.passed for c in checks), checks=tuple(checks))
+
+
+def _write_evidence(path: Path, report: dict[str, object]) -> None:
+    """A crash while serializing never leaves a half-written verdict."""
+    payload = json.dumps(report, indent=2, allow_nan=False) + "\n"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        "w", dir=path.parent, encoding="utf-8", delete=False
+    ) as handle:
+        temporary = Path(handle.name)
+        try:
+            handle.write(payload)
+            handle.close()
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -263,18 +340,38 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    inputs = (args.stats, args.samples)
+    if args.out and any(args.out.resolve() == path.resolve() for path in inputs):
+        print("thresholds: output must not replace an input", file=sys.stderr)
+        return 2
+    metadata: dict[str, object] = {"schema_version": 2, "scale": args.scale}
     try:
-        aggregated, endpoints = load_stats_csv(args.stats.read_text(encoding="utf-8"))
-        samples = parse_samples_jsonl(args.samples.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
+        stats, observations = (path.read_bytes() for path in inputs)
+        metadata["input_sha256"] = {
+            "stats_csv": hashlib.sha256(stats).hexdigest(),
+            "host_samples_jsonl": hashlib.sha256(observations).hexdigest(),
+        }
+        aggregated, endpoints = load_stats_csv(stats.decode("utf-8"))
+        samples = parse_samples_jsonl(observations.decode("utf-8"))
+        if args.cpu_p95_limit is not None:
+            _nonnegative(args.cpu_p95_limit, "cpu-p95-limit")
+    except (OSError, ValueError, csv.Error) as exc:
+        # A failed attempt must not leave an old PASS at the requested output.
+        if args.out:
+            try:
+                _write_evidence(args.out, {**metadata, "passed": False, "status": "invalid_input"})
+            except OSError:
+                print("thresholds: could not write invalid-input evidence", file=sys.stderr)
         print(f"thresholds: cannot read input: {exc}", file=sys.stderr)
         return 2
 
     verdict = evaluate(aggregated, endpoints, samples, cpu_limit_pct=args.cpu_p95_limit)
-    evidence = {"scale": args.scale, **verdict.to_dict()}
-    if args.out is not None:
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
+    if args.out:
+        try:
+            _write_evidence(args.out, {**metadata, "status": "evaluated", **verdict.to_dict()})
+        except OSError as exc:
+            print(f"thresholds: cannot write evidence: {exc}", file=sys.stderr)
+            return 2
 
     for check in verdict.checks:
         status = "PASS" if check.passed else "FAIL"

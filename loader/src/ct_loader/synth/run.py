@@ -190,8 +190,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         only = parse_only(args.only)
     except ValueError as error:
         parser.error(str(error))
-    require_free(REPO_ROOT)
     seed = seed_from_env(settings())
+    require_free(REPO_ROOT)
     now = datetime.now(UTC)
     load_id = new_load_id("synth", now)
     conn = connect_loader()
