@@ -1,6 +1,7 @@
 """G8.2 and G8.4: the bench evidence is complete and meets the plan's thresholds.
 
-Reads docs/evidence/gate8/bench.json, written by `make bench`. The thresholds are the plan's D10
+Reads fresh build/kl-bench/results.json, written by `make bench`. A historical receipt is not a
+fresh run. The thresholds are the plan's D10
 latency budget (p95 at most 300 ms hybrid, 100 ms SQL and lookup, 20 ms cache hit, 800 ms with
 rerank),
 zero leaks and zero LLM tokens. A threshold the measured run does not meet FAILS. No threshold is
@@ -9,11 +10,14 @@ lowered here: a FAIL is a finding for ADR-23, not a reason to move a budget.
 
 from __future__ import annotations
 
-import json
+import os
 from typing import Any
 
 import pytest
 
+from ct_dataplane.db import settings
+from ct_knowledge.bench.provenance import bind
+from ct_knowledge.bench.receipts import read_complete
 from gate8.support import BENCH_JSON, BENCH_MD, BENCH_ROW_IDS, BUILD_REPORT, BUILD_RESULTS
 
 BUDGET_HYBRID_MS = 300.0
@@ -49,9 +53,9 @@ REQUIRED_MEASURED_FIELDS = (
 
 
 def _document() -> dict[str, Any]:
-    if not BENCH_JSON.is_file():
-        pytest.fail(f"{BENCH_JSON} is missing: run make bench")
-    return dict(json.loads(BENCH_JSON.read_text(encoding="utf-8")))
+    if not BUILD_RESULTS.is_file():
+        pytest.fail(f"{BUILD_RESULTS} is missing: run make bench against a dedicated fixture")
+    return read_complete(BUILD_RESULTS.parent, os.environ.get("BENCH_RUN_ID", ""), bind(settings()))
 
 
 def _latency_entry(name: str) -> dict[str, Any]:
@@ -64,7 +68,9 @@ def _latency_entry(name: str) -> dict[str, Any]:
 
 def test_the_bench_wrote_its_evidence_and_build_files() -> None:
     for path in (BENCH_JSON, BENCH_MD, BUILD_REPORT, BUILD_RESULTS):
-        assert path.is_file(), f"{path} is missing: make bench writes it"
+        assert path.is_file(), (
+            f"{path} is missing: check historical evidence and run make bench for fresh outputs"
+        )
 
 
 def test_rows_b0_to_b8_are_all_present() -> None:

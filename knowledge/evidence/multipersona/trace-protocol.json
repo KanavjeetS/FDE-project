@@ -1,0 +1,7 @@
+{
+  "purpose": "Diagnose original synchronized 139ms warm SQL batch, which affected four personas at the same supplier; do not optimize to this one sample.",
+  "original": "pg16-native-0411e03.json",
+  "execution": "One instrumented repeat of the identical 256-request protocol, no source behavior or resource settings changed. Same pool size and signed synthetic roles; all gold, denial and audit controls remain enforced. Trace-only, instrumentation changes wall time.",
+  "measurements": "Per-call answer stage timings; actual sink time for each successful audit insert; per-batch wall/process CPU, cgroup counters where accessible, psycopg_pool cumulative wait/count deltas; active pg_stat_activity wait classes sampled on a separate local fixture connection every ~10ms. No query text, credentials, model or production calls.",
+  "interpretation": "Report original tail in full; repeat may not reproduce. Do not attribute a cause using client timing alone, absence in sampled wait telemetry is not proof of absence. No performance acceptance threshold or tunings. If a verified fault appears, separately declare a matched comparison before changing it."
+}

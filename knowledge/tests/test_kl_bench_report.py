@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import socket
-import urllib.request
 from collections.abc import Sequence
 from contextlib import nullcontext
 from pathlib import Path
@@ -287,20 +286,21 @@ def test_render_markdown_states_the_measured_figures_and_the_verdict() -> None:
     assert "## Latency budget (G8.4, D10, MCP HTTP on loopback)" in markdown
 
 
-def test_write_outputs_writes_the_evidence_and_build_pairs(
+def test_write_outputs_preserves_historical_evidence_and_writes_only_build_pair(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
     evidence = tmp_path / "evidence"
     build = tmp_path / "build"
-    monkeypatch.setattr(rep, "EVIDENCE_DIR", evidence)
+    evidence.mkdir()
+    original = evidence / "bench.json"
+    original.write_bytes(b"historic baseline")
     monkeypatch.setattr(rep, "BUILD_DIR", build)
     results = _results()
 
-    written = rep.write_outputs(results)
+    written = rep.write_outputs(results, rep.begin_run(build, "a" * 32), {"tree": "sample"})
 
-    assert [p.name for p in written] == ["bench.json", "bench.md", "results.json", "report.md"]
-    assert json.loads((evidence / "bench.json").read_text("utf-8")) == results
-    assert (evidence / "bench.md").read_text("utf-8") == rep.render_markdown(results)
+    assert [p.name for p in written] == ["results.json", "report.md"]
+    assert original.read_bytes() == b"historic baseline"
     assert json.loads((build / "results.json").read_text("utf-8")) == results
     assert (build / "report.md").read_text("utf-8") == rep.render_markdown(results)
 
@@ -408,39 +408,17 @@ def test_tokens_for_names_a_missing_password_variable_but_never_prints_a_value(
 
 
 def test_fetch_token_returns_the_access_token_from_the_password_grant(monkeypatch: Any) -> None:
-    class _Reply:
-        def __enter__(self) -> _Reply:
-            return self
+    def exchange(url: str, data: bytes, timeout: float) -> dict[str, str]:
+        assert url.endswith("/protocol/openid-connect/token") and timeout > 0
+        assert b"grant_type=password" in data
+        return {"access_token": "synthetic-token"}
 
-        def __exit__(self, *exc: object) -> None:
-            return None
-
-        def read(self) -> bytes:
-            return json.dumps({"access_token": "tok-123"}).encode("utf-8")
-
-    def fake_urlopen(request: Any, timeout: float) -> _Reply:
-        assert request.full_url.endswith("/protocol/openid-connect/token")
-        assert b"grant_type=password" in request.data
-        return _Reply()
-
-    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
-
-    assert lat.fetch_token("http://issuer", "ct-buyer", "pw") == "tok-123"
+    monkeypatch.setattr(lat, "local_json", exchange)
+    assert lat.fetch_token("http://localhost", "ct-buyer", "fixture") == "synthetic-token"
 
 
 def test_fetch_token_refuses_a_reply_without_a_token(monkeypatch: Any) -> None:
-    class _Reply:
-        def __enter__(self) -> _Reply:
-            return self
-
-        def __exit__(self, *exc: object) -> None:
-            return None
-
-        def read(self) -> bytes:
-            return b'{"error": "invalid_grant"}'
-
-    monkeypatch.setattr(urllib.request, "urlopen", lambda request, timeout: _Reply())
-
+    monkeypatch.setattr(lat, "local_json", lambda *a, **kw: {"error": "invalid_grant"})
     try:
         lat.fetch_token("http://issuer", "ct-buyer", "pw")
     except RuntimeError as exc:

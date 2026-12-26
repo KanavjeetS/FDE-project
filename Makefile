@@ -354,7 +354,7 @@ kl-mcp: env py-install ## Run the knowledge MCP server on 127.0.0.1:$${KL_MCP_PO
 	set -a; . ./.env 2>/dev/null; set +a; uv run python -m ct_knowledge
 
 bench: env py-install ## Knowledge-layer before/after benchmark: build/kl-bench/report.md and results.json (Phase 8)
-	set -a; . ./.env 2>/dev/null; set +a; uv run python -m ct_knowledge.bench.report
+	set -a; . ./.env 2>/dev/null; set +a; uv run python -m ct_knowledge.bench.report --disposable-db "$${BENCH_DISPOSABLE_DB:?name the dedicated local ct_bench_* fixture}" --run-id "$${BENCH_RUN_ID:?generate a fresh benchmark invocation ID}"
 
 .PHONY: agent-bench-static agent-bench
 AGENT_BENCH_BUDGET_USD ?= 10

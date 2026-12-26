@@ -104,3 +104,21 @@ jobs:
           .venv/bin/python knowledge/tests/check_served_timing.py "$directory" > "$directory/result.json"
           .venv/bin/python -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))["pooled_by_mode"],indent=2))' \
             "$directory/result.json" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify dedicated benchmark DB identity, restore durability and four-persona HTTP
+        shell: bash
+        env:
+          CT_KL_RECOVERY_NATIVE: '1'
+          CT_KL_CACHE_LOOPBACK: '1'
+          CT_KL_MULTIPERSONA: '1'
+        run: |
+          set -euo pipefail
+          for kind in guard restore workload; do
+            case "$kind" in
+              guard) path=knowledge/tests/test_bench_guard_postgres.py ;;
+              restore) path=knowledge/tests/test_native_recovery.py ;;
+              workload) path=knowledge/tests/test_multipersona_served.py ;;
+            esac
+            .venv/bin/python -m pytest -qs "$path" --junitxml="$RUNNER_TEMP/$kind.xml" | tee "$RUNNER_TEMP/$kind.log"
+            .venv/bin/python knowledge/tests/check_operational_receipts.py "$kind" "$RUNNER_TEMP/$kind.xml" "$RUNNER_TEMP/$kind.log" --require-trgm | tee -a "$GITHUB_STEP_SUMMARY"
+          done
