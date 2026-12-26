@@ -185,11 +185,14 @@ def _fill(template: str, values: Mapping[str, str]) -> str:
     return text
 
 
-def prompt_sha256(model: str) -> str:
+def prompt_sha256(model: str, *, evidence_instruction: str = "") -> str:
     """The hash of the prompt templates and the model id: same prompts and model, same hash."""
     digest = hashlib.sha256()
     for name in PROMPT_FILES:
         digest.update(_template(name).encode("utf-8"))
+        digest.update(b"\x00")
+    if evidence_instruction:
+        digest.update(evidence_instruction.encode("utf-8"))
         digest.update(b"\x00")
     digest.update(model.encode("utf-8"))
     return digest.hexdigest()
@@ -280,6 +283,15 @@ def _prefetch(
                     "is_error": failed,
                 }
             )
+            if failed:
+                # These prefetches provide the minimum context, unlike optional follow-up reads.
+                raise _Stop("REQUIRED_CONTEXT_UNAVAILABLE")
+            if name == "get_rule" and isinstance(result, dict):
+                manifest_check = (
+                    result.get("object", {}).get("fields", {}).get("sha256_matches", {})
+                )
+                if manifest_check.get("value") == "false":
+                    raise _Stop("RULE_INTEGRITY_MISMATCH")
             fetched[name] = result
 
     first: list[tuple[str, dict[str, Any]]] = [("get_rule", {"rule_id": req.rule_id})]
@@ -378,13 +390,16 @@ def _check(state: _State, text: str) -> tuple[AssistantOutput | None, list[Viola
     except (ValidationError, ValueError):
         return None, [Violation("SCHEMA", "", "output")]
     checked = state.deps.checker.check(output, state.request, state.supplier_key)
+    render = getattr(state.deps.checker, "render_validated", None)
+    if not checked and render is not None:
+        output = render(output)
     return output, list(checked)
 
 
 def _execute(state: _State, pool: ThreadPoolExecutor) -> None:
     """The turns. Returns with state.output set and no violations, or raises _Stop."""
     req = state.request
-    system = _system(req)
+    system = _system(req) + getattr(state.deps.checker, "evidence_instruction", "")
     prefetch_uses, prefetch_results = _prefetch(state, pool)
     messages: list[dict[str, Any]] = [
         {"role": "user", "content": "Review the exception. The standard facts were fetched below."},
@@ -455,7 +470,10 @@ def _record(
         case_ref=req.case_ref,
         provider=client.provider,
         model=client.model,
-        prompt_sha256=prompt_sha256(client.model),
+        prompt_sha256=prompt_sha256(
+            client.model,
+            evidence_instruction=getattr(state.deps.checker, "evidence_instruction", ""),
+        ),
         input={
             "request": {
                 "rule_id": req.rule_id,
@@ -470,6 +488,7 @@ def _record(
         output=None if state.output is None else state.output.model_dump(mode="json"),
         validation={
             "ok": status == "PROPOSED",
+            "evidence_protocol": getattr(state.deps.checker, "evidence_protocol", "") or "legacy",
             "reason": reason,
             "stop": stop,
             "repaired": state.repaired,
@@ -504,6 +523,8 @@ def run_case(request: RunRequest, deps: RunDeps) -> RunResult:
             reason, stop = "BUDGET", "BUDGET"
     if reason == "BUDGET":
         stop = "BUDGET"
+    if status == "BLOCKED" and bool(getattr(deps.checker, "evidence_protocol", "")):
+        state.output = None  # Never expose unvalidated narrative through the strict run store.
     latency_ms = max(0, int((deps.clock() - started) * 1000))
     deps.store.save(_record(state, run_id, status, reason, stop, latency_ms))
     return RunResult(

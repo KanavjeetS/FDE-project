@@ -29,6 +29,7 @@ class Cur:
     """A cursor that answers each query with the rows of the first needle it contains."""
 
     def __init__(self, answers: Sequence[tuple[str, Sequence[tuple[Any, ...]]]]) -> None:
+        self.rowcount = 1
         self.answers = list(answers)
         self.log: list[tuple[str, Any]] = []
         self.rows: list[tuple[Any, ...]] = []
@@ -106,12 +107,16 @@ def test_scoped_runs_as_the_reader_with_the_principals_and_index_settings() -> N
     statements = cur.statements()
     assert statements[0] == "SET LOCAL ROLE ct_kl_reader"
     principal_call = next(p for s, p in cur.log if "ct.principals" in s)
-    assert principal_call == ("group:procurement,role:buyer,user:ct-buyer",)
+    assert principal_call == (
+        "group:procurement,role:buyer,user:ct-buyer",
+        "40",
+        "relaxed_order",
+        "20000",
+    )
     joined = " ".join(statements)
     assert "hnsw.iterative_scan" in joined and "hnsw.ef_search" in joined
     assert "hnsw.max_scan_tuples" in joined
-    bound = [params for _, params in cur.log if params]
-    assert ("relaxed_order",) in bound and ("40",) in bound and ("20000",) in bound
+    assert len(statements) == 2
 
 
 def test_scoped_refuses_an_empty_scope_before_any_statement() -> None:
@@ -127,7 +132,7 @@ def test_scoped_accepts_custom_search_settings() -> None:
     with db.scoped(Conn(cur), SCOPE, ef_search=80, max_scan_tuples=5000):
         pass
     values = [p for s, p in cur.log if "hnsw" in s and p]
-    assert ("80",) in values and ("5000",) in values
+    assert values == [("group:procurement,role:buyer,user:ct-buyer", "80", "relaxed_order", "5000")]
 
 
 # BM25 and vector -----------------------------------------------------------------------------
@@ -332,12 +337,12 @@ def test_data_version_reads_the_single_row() -> None:
     assert cache.data_version(Cur([])) == 0
 
 
-def test_get_exact_is_keyed_by_scope_version_and_normalised_question() -> None:
+def test_get_exact_is_keyed_by_scope_version_and_case_preserving_question() -> None:
     answer = {"text": "Net 30", "citations": []}
     cur = Cur([("answer_cache", [(answer,)])])
     assert cache.get_exact(cur, SCOPE, "Net  30 days?", 4) == answer
     _, params = cur.log[0]
-    assert params == (SCOPE.hash(), 4, "net 30 days")
+    assert params == (SCOPE.hash(), 4, "KL2:Net 30 days?")
 
 
 def test_get_exact_misses_when_there_is_no_row() -> None:
@@ -348,9 +353,11 @@ def test_put_inserts_once_with_the_scope_hash_and_the_vector() -> None:
     cur = Cur([])
     cache.put(cur, SCOPE, "What are the payment terms?", 2, {"text": "a"}, vector=VECTOR)
     sql, params = cur.log[-1]
-    assert "NOT EXISTS" in sql and "answer_cache" in sql
+    assert "ON CONFLICT (scope_hash, data_version, question_norm) DO NOTHING" in sql
+    assert "FROM kl.data_version WHERE id = 1 AND version = %s" in sql
+    assert params[-1] == 2
     assert params[0] == SCOPE.hash() and params[1] == 2
-    assert params[2] == "what are the payment terms"
+    assert params[2] == "KL2:What are the payment terms?"
     assert params[3].startswith("[") and params[4] == '{"text": "a"}'
     assert params[5] is False
 
@@ -374,3 +381,44 @@ def test_get_semantic_only_considers_questions_without_entities() -> None:
     cur = Cur([("question_vec", [])])
     cache.get_semantic(cur, SCOPE, VECTOR, 3)
     assert "NOT has_entity" in cur.statements()[-1]
+
+
+def test_current_cache_read_captures_generation_even_on_miss() -> None:
+    cur = Cur([("LEFT JOIN kl.answer_cache", [(17, None)])])
+    assert cache.get_current(cur, SCOPE, "Which invoices?") == (17, None)
+    assert len(cur.log) == 1 and cur.log[0][1] == (SCOPE.hash(), "KL2:Which invoices?")
+
+
+def test_current_cache_read_captures_hit_and_rejects_missing_metadata() -> None:
+    stored = {"text": "answer"}
+    assert cache.get_current(Cur([("LEFT JOIN", [(19, stored)])]), SCOPE, "q") == (19, stored)
+    with pytest.raises(RuntimeError, match="generation is missing"):
+        cache.get_current(Cur([]), SCOPE, "q")
+
+
+@pytest.mark.parametrize("current", [[], [(4,)], [(3,)]])
+def test_duplicate_writer_is_benign_only_if_generation_survives(current: list[Any]) -> None:
+    cur = Cur([("SELECT version FROM kl.data_version", current)])
+    cur.rowcount = 0
+    if current == [(3,)]:
+        cache.put(cur, SCOPE, "q", 3, {"text": "answer"})
+    else:
+        with pytest.raises(RuntimeError, match="data changed"):
+            cache.put(cur, SCOPE, "q", 3, {"text": "answer"})
+
+
+def test_new_semantic_candidates_cannot_reuse_old_router_answers() -> None:
+    cur = Cur([])
+    cache.get_semantic(cur, SCOPE, VECTOR, 3)
+    sql, params = cur.log[0]
+    assert "starts_with(question_norm, %s)" in sql
+    assert params[3] == cache.KEY_PREFIX
+    assert cache.normalise("KL2:question") != cache.KEY_PREFIX + "question"
+
+
+def test_exact_keys_keep_case_sensitive_identifiers_and_qualifiers_distinct() -> None:
+    questions = ["lookup sup.Acme.ID", "lookup sup.Acme.id", "lookup sup.Acme.ID?"]
+    cur = Cur([("LEFT JOIN", [(1, None)])])
+    for q in questions:
+        cache.get_current(cur, SCOPE, q)
+    assert len({params[1] for _, params in cur.log}) == len(questions)

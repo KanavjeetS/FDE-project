@@ -1,0 +1,49 @@
+{
+  "scope": "synthetic verdict controls; no service traffic, no latency measurement",
+  "fixture_sha256": "be46ac73acb3ba219bc95aee06d2c70ef1a593ea2d7e58b7aa58e29d789bab41",
+  "implementation_sha256": "fda420b7fb803bbb7f2c2eb4721995537c7a9f9b55db1d39ef8c26b59ac75cc9",
+  "matched": 8,
+  "total": 8,
+  "results": [
+    {
+      "case": "clean",
+      "expected": 0,
+      "observed": 0
+    },
+    {
+      "case": "slow_read",
+      "expected": 1,
+      "observed": 1
+    },
+    {
+      "case": "concealed_failures",
+      "expected": 1,
+      "observed": 1
+    },
+    {
+      "case": "unaccounted_requests",
+      "expected": 1,
+      "observed": 1
+    },
+    {
+      "case": "missing_latency",
+      "expected": 2,
+      "observed": 2
+    },
+    {
+      "case": "negative_latency",
+      "expected": 2,
+      "observed": 2
+    },
+    {
+      "case": "missing_oom_obs",
+      "expected": 2,
+      "observed": 2
+    },
+    {
+      "case": "observed_oom",
+      "expected": 1,
+      "observed": 1
+    }
+  ]
+}

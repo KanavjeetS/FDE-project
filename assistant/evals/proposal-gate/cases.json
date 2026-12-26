@@ -1,0 +1,564 @@
+[
+  {
+    "id": "amount-exact",
+    "expected": "PROPOSED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "balance",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "The recorded outstanding balance is 84.30 EUR.",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "balance"
+      ]
+    }
+  },
+  {
+    "id": "trailing-zero",
+    "expected": "PROPOSED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "balance",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.3000",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "The recorded outstanding balance is 84.30 EUR.",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "balance"
+      ]
+    }
+  },
+  {
+    "id": "disclose-missing",
+    "expected": "PROPOSED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "balance",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "The recorded outstanding balance is 84.30 EUR.",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [
+        "Supplier response has not been received."
+      ],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "balance"
+      ]
+    }
+  },
+  {
+    "id": "no-action",
+    "expected": "PROPOSED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "balance",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "The recorded outstanding balance is 84.30 EUR.",
+      "proposed_action": {
+        "type": "NO_ACTION",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "balance"
+      ]
+    }
+  },
+  {
+    "id": "cautious-no-facts",
+    "expected": "PROPOSED",
+    "proposal": {
+      "facts": [],
+      "diagnosis": "Escalate for manual review.",
+      "proposed_action": {
+        "type": "NO_ACTION",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "LOW",
+      "cited_fact_ids": []
+    }
+  },
+  {
+    "id": "reason-grounded",
+    "expected": "PROPOSED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "balance",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "The recorded outstanding balance is 84.30 EUR.",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {
+          "reason": "Recorded outstanding balance: 84.30 EUR."
+        }
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "balance"
+      ]
+    }
+  },
+  {
+    "id": "supplier-query",
+    "expected": "PROPOSED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "balance",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "The recorded outstanding balance is 84.30 EUR.",
+      "proposed_action": {
+        "type": "OpenSupplierQuery",
+        "target_key": "sup.fixture.onyx",
+        "params": {}
+      },
+      "draft_email": {
+        "to_supplier_key": "sup.fixture.onyx",
+        "subject": "Balance review",
+        "body": "Please confirm the outstanding balance of 84.30 EUR."
+      },
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "balance"
+      ]
+    },
+    "rule": "R2"
+  },
+  {
+    "id": "already-held",
+    "expected": "BLOCKED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "balance",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "The recorded outstanding balance is 84.30 EUR.",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "balance"
+      ]
+    },
+    "held": true
+  },
+  {
+    "id": "wrong-value",
+    "expected": "BLOCKED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "balance",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.31",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "The recorded outstanding balance is 84.30 EUR.",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "balance"
+      ]
+    }
+  },
+  {
+    "id": "mismatched-percent",
+    "expected": "BLOCKED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "balance",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30%",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "The recorded outstanding balance is 84.30 EUR.",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "balance"
+      ]
+    }
+  },
+  {
+    "id": "sub-cent-mismatch",
+    "expected": "BLOCKED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "balance",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.304",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "The recorded outstanding balance is 84.30 EUR.",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "balance"
+      ]
+    }
+  },
+  {
+    "id": "ambiguous-fact-id",
+    "expected": "BLOCKED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "balance",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        },
+        {
+          "id": "balance",
+          "object_key": "inv.fixture.mint",
+          "field": "amount_eur",
+          "value": "100.00",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "The recorded outstanding balance is 84.30 EUR.",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "balance"
+      ]
+    }
+  },
+  {
+    "id": "missing-citation",
+    "expected": "BLOCKED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "balance",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "The recorded outstanding balance is 84.30 EUR.",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "not-listed"
+      ]
+    }
+  },
+  {
+    "id": "wrong-provenance",
+    "expected": "BLOCKED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "balance",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "derived"
+        }
+      ],
+      "diagnosis": "The recorded outstanding balance is 84.30 EUR.",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "balance"
+      ]
+    }
+  },
+  {
+    "id": "outside-rule",
+    "expected": "BLOCKED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "balance",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "The recorded outstanding balance is 84.30 EUR.",
+      "proposed_action": {
+        "type": "ApprovePurchaseOrder",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "balance"
+      ]
+    }
+  },
+  {
+    "id": "wrong-supplier",
+    "expected": "BLOCKED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "balance",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "The recorded outstanding balance is 84.30 EUR.",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": {
+        "to_supplier_key": "sup.fixture.another",
+        "subject": "Review",
+        "body": "Please review."
+      },
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "balance"
+      ]
+    }
+  },
+  {
+    "id": "untraced-amount",
+    "expected": "BLOCKED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "balance",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "The outstanding balance is 77.12 EUR.",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "balance"
+      ]
+    }
+  },
+  {
+    "id": "missing-rule",
+    "expected": "BLOCKED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "balance",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "The recorded outstanding balance is 84.30 EUR.",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "balance"
+      ]
+    },
+    "missing_rule": true
+  },
+  {
+    "id": "unavailable-tool",
+    "expected": "BLOCKED",
+    "proposal": {
+      "facts": [
+        {
+          "id": "balance",
+          "object_key": "inv.fixture.mint",
+          "field": "outstanding_eur",
+          "value": "84.30",
+          "unit": "EUR",
+          "provenance_class": "observed"
+        }
+      ],
+      "diagnosis": "The recorded outstanding balance is 84.30 EUR.",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": [
+        "balance"
+      ]
+    },
+    "tool": "outside_registry"
+  },
+  {
+    "id": "unsupported-action-without-facts",
+    "expected": "BLOCKED",
+    "proposal": {
+      "facts": [],
+      "diagnosis": "Place a hold.",
+      "proposed_action": {
+        "type": "HoldInvoice",
+        "target_key": "inv.fixture.mint",
+        "params": {}
+      },
+      "draft_email": null,
+      "missing_information": [],
+      "confidence": "MEDIUM",
+      "cited_fact_ids": []
+    }
+  }
+]

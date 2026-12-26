@@ -29,7 +29,8 @@ def test_aggregate_on_hold_question_with_a_supplier_code_is_sql() -> None:
 
 
 def test_on_hold_question_without_a_supplier_uses_the_metric_with_no_params() -> None:
-    result = route("total value of invoices on hold for supplier X")
+    assert route("total value of invoices on hold for supplier X").kind == "clarify"
+    result = route("total value of invoices on hold")
     assert result.kind == "sql"
     assert result.params == {"metric": "invoices_on_hold", "params": {}}
 
@@ -49,7 +50,11 @@ def test_invoice_status_and_document_source_breakdowns_are_sql() -> None:
 def test_a_supplier_id_in_an_aggregate_question_still_routes_to_sql() -> None:
     result = route("How many invoices are on hold for sup.bpi.vendorID_0042?")
     assert result.kind == "sql"
-    assert result.params["params"] == {"supplier_code": "sup.bpi.vendorID_0042"}
+    assert result.params["params"] == {
+        "supplier_code": "sup.bpi.vendorID_0042",
+        "population": "held",
+    }
+    assert result.measure == "count"
 
 
 def test_a_lookup_of_a_supplier_id_is_lookup() -> None:
@@ -93,8 +98,10 @@ def test_an_open_question_without_rules_is_hybrid() -> None:
     assert result == Route(kind="hybrid", params={}, parts=[])
 
 
-def test_two_structured_halves_joined_by_and_are_composite() -> None:
-    result = route("invoices on hold for vendorID_0001 and open PO value for vendorID_0001")
+def test_two_explicit_structured_halves_joined_by_and_are_composite() -> None:
+    result = route(
+        "total value of invoices on hold for vendorID_0001 and open PO value for vendorID_0001"
+    )
     assert result.kind == "composite"
     assert [part.kind for part in result.parts] == ["sql", "sql"]
     assert result.parts[0].params["metric"] == "invoices_on_hold"
@@ -107,7 +114,7 @@ def test_and_inside_a_text_question_is_not_composite() -> None:
 
 
 def test_supplier_codes_are_normalised_and_trailing_dots_removed() -> None:
-    result = route("invoices on hold for VENDORID_0042")
+    result = route("total value of invoices on hold for VENDORID_0042")
     assert result.params["params"] == {"supplier_code": "vendorID_0042"}
     trailing = route("Show sup.bpi.vendorID_0042.")
     assert trailing.params["entities"]["supplier"] == ["sup.bpi.vendorID_0042"]
@@ -121,7 +128,7 @@ def test_whitespace_is_collapsed_and_empty_questions_are_refused() -> None:
 
 def test_every_metric_the_router_names_is_in_the_catalog() -> None:
     questions = [
-        "invoices on hold for vendorID_0001",
+        "total value of invoices on hold for vendorID_0001",
         "open purchase order value for vendorID_0001",
         "invoices by status",
         "documents by source",
@@ -134,13 +141,15 @@ def test_every_metric_the_router_names_is_in_the_catalog() -> None:
 # Metric catalog -------------------------------------------------------------------------------
 
 
-def test_catalog_has_the_five_named_metrics_over_kl_views() -> None:
+def test_catalog_has_only_named_metrics_over_kl_views() -> None:
     assert set(CATALOG) == {
         "invoices_on_hold",
         "open_invoice_value",
         "open_po_value",
         "invoices_by_status",
         "documents_by_source",
+        "invoice_summary",
+        "open_po_summary",
     }
     for metric in CATALOG.values():
         assert metric.sql.lstrip().upper().startswith("SELECT")

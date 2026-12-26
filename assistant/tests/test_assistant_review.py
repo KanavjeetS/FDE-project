@@ -7,8 +7,12 @@ from __future__ import annotations
 import ast
 import json
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from threading import Event
 from typing import Any
 
 import httpx
@@ -121,7 +125,7 @@ class Actions:
         )
         self.submit_reply = submit or (
             lambda: httpx.Response(
-                202, json={"status": "accepted", "of_action_id": "x", "duplicate": False}
+                202, json={"status": "accepted", "of_action_id": f"ai-{RUN_ID}", "duplicate": False}
             )
         )
         self.raises = raises
@@ -296,8 +300,8 @@ def test_a_refused_webhook_gives_its_reason_code_and_no_decision() -> None:
         )
     )
     outcome = _go(store, actions, _decision())
-    assert (outcome.status, outcome.reason) == ("REFUSED", "AUTHORITY_MISSING")
-    assert store.rows[RUN_ID].status == "PROPOSED"
+    assert (outcome.status, outcome.reason) == ("DISPATCH_REFUSED", "AUTHORITY_MISSING")
+    assert store.rows[RUN_ID].status == "DISPATCH_REFUSED"
     assert store.verdicts == []
 
 
@@ -313,7 +317,7 @@ def test_a_non_json_reply_from_the_service_is_refused_with_a_fixed_code() -> Non
     store = _store()
     actions = Actions(submit=lambda: httpx.Response(500, text="<html>boom " + TOKEN + "</html>"))
     outcome = _go(store, actions, _decision())
-    assert (outcome.status, outcome.reason) == ("REFUSED", "ACTIONS_UNAVAILABLE")
+    assert (outcome.status, outcome.reason) == ("DISPATCH_PENDING", "ACTIONS_UNAVAILABLE")
     assert TOKEN not in repr(outcome)
 
 
@@ -473,3 +477,183 @@ def test_only_the_review_module_talks_to_the_action_service() -> None:
                 ):
                     offenders.append(f"{path.name}: {name}")
     assert offenders == []
+
+
+def test_concurrent_rejection_during_precheck_prevents_submission() -> None:
+    store = _store()
+    entered = Event()
+    release = Event()
+
+    def precheck() -> httpx.Response:
+        entered.set()
+        assert release.wait(3)
+        return httpx.Response(200, json={"ok": True, "reason_code": "OK"})
+
+    actions = Actions(precheck=precheck)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        approval = pool.submit(_go, store, actions, _decision())
+        assert entered.wait(3)
+        result = _go(store, actions, Decision(RUN_ID, "analyst.two", "reject", note="Reject"))
+        assert result.status == "REJECTED"
+        release.set()
+        assert approval.result(timeout=3).reason == "RUN_NOT_PENDING"
+    assert not actions.submits()
+    assert store.rows[RUN_ID].status == "REJECTED"
+    assert len(store.verdicts) == 1
+
+
+def test_reservation_prevents_reject_and_competing_approval_during_submit() -> None:
+    store = _store()
+    entered = Event()
+    release = Event()
+
+    def submit() -> httpx.Response:
+        entered.set()
+        assert release.wait(3)
+        return httpx.Response(202, json={"status": "accepted", "of_action_id": f"ai-{RUN_ID}"})
+
+    actions = Actions(submit=submit)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        approval = pool.submit(_go, store, actions, _decision())
+        assert entered.wait(3)
+        rejected = _go(store, actions, Decision(RUN_ID, "analyst.two", "reject", note="Reject"))
+        assert rejected.reason == "DISPATCH_RESERVED"
+        retry = _go(store, actions, _decision())
+        assert retry.reason == "DISPATCH_IN_PROGRESS"
+        release.set()
+        assert approval.result(timeout=3).status == "APPROVED"
+    assert len(actions.submits()) == 1
+    assert store.rows[RUN_ID].status == "APPROVED"
+    assert [v.verdict for v in store.verdicts] == ["approve"]
+
+
+def test_lost_accepted_reply_reconciles_same_id_and_body_even_if_precheck_changed() -> None:
+    store = _store()
+    accepted: list[bytes] = []
+
+    class LostReply(Actions):
+        def handler(self, request: httpx.Request) -> httpx.Response:
+            if not request.url.path.endswith("/precheck"):
+                self.requests.append(request)
+                accepted.append(request.content)
+                raise httpx.ReadTimeout("lost accepted receipt")
+            return super().handler(request)
+
+    initial = LostReply()
+    outcome = _go(store, initial, _decision())
+    assert outcome.status == "DISPATCH_PENDING"
+    assert store.dispatches[RUN_ID].state == "UNCERTAIN"
+    assert (
+        _go(store, initial, Decision(RUN_ID, "analyst.two", "reject", note="Reject")).reason
+        == "DISPATCH_RESERVED"
+    )
+    assert (
+        _go(store, initial, Decision(RUN_ID, "analyst.two", "approve")).reason
+        == "DISPATCH_RESERVED"
+    )
+
+    replay = Actions(
+        submit=lambda: httpx.Response(
+            200,
+            json={
+                "status": "accepted",
+                "of_action_id": f"ai-{RUN_ID}",
+                "duplicate": True,
+            },
+        )
+    )
+    receipt = _go(store, replay, _decision(), erp=Erp({}))
+    assert receipt.status == "APPROVED"
+    assert len(replay.requests) == 1  # no mutable re-precheck/reconstruction on reconciliation
+    assert replay.requests[0].content == accepted[0]
+    assert replay.requests[0].headers["Idempotency-Key"] == f"ai-{RUN_ID}"
+    assert store.dispatches[RUN_ID].attempt == 2
+    assert len(store.verdicts) == 1
+
+
+def test_process_loss_before_settle_recovers_identical_intent_after_lease() -> None:
+    store = _store()
+    original = store.settle
+
+    def fail(*args: Any, **kwargs: Any) -> str:
+        raise RuntimeError("simulated process/DB loss after acceptance")
+
+    store.settle = fail  # type: ignore[method-assign]
+    accepted = Actions()
+    with pytest.raises(RuntimeError):
+        _go(store, accepted, _decision())
+    store.settle = original  # type: ignore[method-assign]
+    assert store.rows[RUN_ID].status == "DISPATCH_PENDING"
+    record = store.dispatches[RUN_ID]
+    store.dispatches[RUN_ID] = replace(record, lease_until=datetime.now(UTC) - timedelta(seconds=1))
+    replay = Actions(
+        submit=lambda: httpx.Response(
+            200,
+            json={
+                "status": "accepted",
+                "of_action_id": f"ai-{RUN_ID}",
+                "duplicate": True,
+            },
+        )
+    )
+    assert _go(store, replay, _decision()).status == "APPROVED"
+    assert replay.body() == accepted.body()
+    assert len(store.verdicts) == 1
+
+
+@pytest.mark.parametrize(
+    "status, payload",
+    [
+        (503, {"status": "error", "reason_code": "ERP_UNAVAILABLE"}),
+        (500, {"status": "error", "reason_code": "INTERNAL_ERROR"}),
+        (409, {"status": "refused", "reason_code": "ID_REUSED"}),
+        (202, {"status": "accepted", "of_action_id": "different"}),
+        (200, {"status": "accepted", "of_action_id": f"ai-{RUN_ID}", "duplicate": False}),
+    ],
+)
+def test_uncertain_or_mismatched_receipt_never_reopens_rejection(
+    status: int, payload: dict[str, Any]
+) -> None:
+    store = _store()
+    actions = Actions(submit=lambda: httpx.Response(status, json=payload))
+    response = _go(store, actions, _decision())
+    assert response.status == "DISPATCH_PENDING"
+    assert store.dispatches[RUN_ID].state == "UNCERTAIN"
+    assert (
+        _go(store, actions, Decision(RUN_ID, "analyst.two", "reject", note="Reject")).reason
+        == "DISPATCH_RESERVED"
+    )
+    assert not store.verdicts
+
+
+def test_refusal_after_uncertainty_leaves_reservation_for_reconciliation() -> None:
+    store = _store()
+    initial = Actions(
+        submit=lambda: httpx.Response(
+            503, json={"status": "error", "reason_code": "ERP_UNAVAILABLE"}
+        )
+    )
+    assert _go(store, initial, _decision()).status == "DISPATCH_PENDING"
+    refusal = Actions(
+        submit=lambda: httpx.Response(
+            409, json={"status": "refused", "reason_code": "AUTHORITY_MISSING"}
+        )
+    )
+    assert _go(store, refusal, _decision()).status == "DISPATCH_PENDING"
+    assert store.dispatches[RUN_ID].state == "UNCERTAIN"
+    assert not store.verdicts
+
+
+def test_inconsistent_wire_digest_blocks_without_network_or_claim() -> None:
+    store = _store()
+    actions = Actions(submit=lambda: httpx.Response(503, json={"status": "error"}))
+    assert _go(store, actions, _decision()).status == "DISPATCH_PENDING"
+    rec = store.dispatches[RUN_ID]
+    # Deliberately corrupt a memory-only receipt fixture; actual SQL guard refuses mutation.
+    store.dispatches[RUN_ID] = replace(rec, intent=replace(rec.intent, wire_sha256="a" * 64))
+    previous = len(actions.requests)
+    result = _go(store, actions, _decision())
+    assert result.status == "DISPATCH_PENDING"
+    assert result.reason == "DISPATCH_WIRE_MISMATCH"
+    assert len(actions.requests) == previous
+    assert store.dispatches[RUN_ID].attempt == 1

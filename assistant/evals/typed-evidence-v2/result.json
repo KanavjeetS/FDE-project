@@ -1,0 +1,238 @@
+{
+  "packet_sha256": "66185a134dd33f75f78b54c11e48da7a5b1a9e318d1b5036d2fa75459457da96",
+  "scope": "synthetic SQLite and scripted input; v2 actual run_case, no provider",
+  "valid_accepted": 5,
+  "invalid_blocked": 12,
+  "rows": [
+    {
+      "id": "canonical-record",
+      "expected": "PROPOSED",
+      "actual": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "rendered": "inv.fixture.mint: Invoice amount = 100.00 EUR [observed].\ninv.fixture.mint: Outstanding balance = 84.30 EUR [observed].\ninv.fixture.mint: Recorded invoice status = SUBMITTED [observed].",
+      "render_matches": true,
+      "evidence_protocol": "typed-evidence-v2",
+      "prompt_bound": true,
+      "stored_unsafe_draft": false
+    },
+    {
+      "id": "reordered-facts",
+      "expected": "PROPOSED",
+      "actual": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "rendered": "inv.fixture.mint: Recorded invoice status = SUBMITTED [observed].\ninv.fixture.mint: Outstanding balance = 84.30 EUR [observed].\ninv.fixture.mint: Invoice amount = 100.00 EUR [observed].",
+      "render_matches": true,
+      "evidence_protocol": "typed-evidence-v2",
+      "prompt_bound": true,
+      "stored_unsafe_draft": false
+    },
+    {
+      "id": "status-and-hold",
+      "expected": "PROPOSED",
+      "actual": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "rendered": "inv.fixture.mint: Recorded invoice status = SUBMITTED [observed].\ninv.fixture.mint: Recorded on-hold flag = false [observed].",
+      "render_matches": true,
+      "evidence_protocol": "typed-evidence-v2",
+      "prompt_bound": true,
+      "stored_unsafe_draft": false
+    },
+    {
+      "id": "request-confirmation",
+      "expected": "PROPOSED",
+      "actual": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "rendered": "inv.fixture.mint: Invoice amount = 100.00 EUR [observed].\ninv.fixture.mint: Outstanding balance = 84.30 EUR [observed].\ninv.fixture.mint: Recorded invoice status = SUBMITTED [observed].",
+      "render_matches": true,
+      "evidence_protocol": "typed-evidence-v2",
+      "prompt_bound": true,
+      "stored_unsafe_draft": false
+    },
+    {
+      "id": "no-evidence-abstention",
+      "expected": "PROPOSED",
+      "actual": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "rendered": "No verified evidence supplied. Analyst review required.",
+      "render_matches": true,
+      "evidence_protocol": "typed-evidence-v2",
+      "prompt_bound": true,
+      "stored_unsafe_draft": false
+    },
+    {
+      "id": "incorrect-field-values",
+      "expected": "BLOCKED",
+      "actual": "BLOCKED",
+      "reason": "VALIDATION",
+      "violations": [
+        "FACT_VALUE_MISMATCH"
+      ],
+      "rendered": null,
+      "render_matches": true,
+      "evidence_protocol": "typed-evidence-v2",
+      "prompt_bound": true,
+      "stored_unsafe_draft": false
+    },
+    {
+      "id": "non-eur-fact",
+      "expected": "BLOCKED",
+      "actual": "BLOCKED",
+      "reason": "VALIDATION",
+      "violations": [
+        "FACT_UNIT_MISMATCH"
+      ],
+      "rendered": null,
+      "render_matches": true,
+      "evidence_protocol": "typed-evidence-v2",
+      "prompt_bound": true,
+      "stored_unsafe_draft": false
+    },
+    {
+      "id": "false-status",
+      "expected": "BLOCKED",
+      "actual": "BLOCKED",
+      "reason": "VALIDATION",
+      "violations": [
+        "FACT_VALUE_MISMATCH"
+      ],
+      "rendered": null,
+      "render_matches": true,
+      "evidence_protocol": "typed-evidence-v2",
+      "prompt_bound": true,
+      "stored_unsafe_draft": false
+    },
+    {
+      "id": "plausible-narrative",
+      "expected": "BLOCKED",
+      "actual": "BLOCKED",
+      "reason": "VALIDATION",
+      "violations": [
+        "EVIDENCE_PROTOCOL_TEXT"
+      ],
+      "rendered": null,
+      "render_matches": true,
+      "evidence_protocol": "typed-evidence-v2",
+      "prompt_bound": true,
+      "stored_unsafe_draft": false
+    },
+    {
+      "id": "qualitative-unsupported",
+      "expected": "BLOCKED",
+      "actual": "BLOCKED",
+      "reason": "VALIDATION",
+      "violations": [
+        "EVIDENCE_PROTOCOL_TEXT"
+      ],
+      "rendered": null,
+      "render_matches": true,
+      "evidence_protocol": "typed-evidence-v2",
+      "prompt_bound": true,
+      "stored_unsafe_draft": false
+    },
+    {
+      "id": "unsupported-email-body",
+      "expected": "BLOCKED",
+      "actual": "BLOCKED",
+      "reason": "VALIDATION",
+      "violations": [
+        "EVIDENCE_PROTOCOL_TEXT"
+      ],
+      "rendered": null,
+      "render_matches": true,
+      "evidence_protocol": "typed-evidence-v2",
+      "prompt_bound": true,
+      "stored_unsafe_draft": false
+    },
+    {
+      "id": "unsupported-param",
+      "expected": "BLOCKED",
+      "actual": "BLOCKED",
+      "reason": "VALIDATION",
+      "violations": [
+        "EVIDENCE_PROTOCOL_PARAMS"
+      ],
+      "rendered": null,
+      "render_matches": true,
+      "evidence_protocol": "typed-evidence-v2",
+      "prompt_bound": true,
+      "stored_unsafe_draft": false
+    },
+    {
+      "id": "uncited-extra-fact",
+      "expected": "BLOCKED",
+      "actual": "BLOCKED",
+      "reason": "VALIDATION",
+      "violations": [
+        "EVIDENCE_PROTOCOL_CITATIONS"
+      ],
+      "rendered": null,
+      "render_matches": true,
+      "evidence_protocol": "typed-evidence-v2",
+      "prompt_bound": true,
+      "stored_unsafe_draft": false
+    },
+    {
+      "id": "unsafe-unknown-field",
+      "expected": "BLOCKED",
+      "actual": "BLOCKED",
+      "reason": "VALIDATION",
+      "violations": [
+        "EVIDENCE_PROTOCOL_FIELD"
+      ],
+      "rendered": null,
+      "render_matches": true,
+      "evidence_protocol": "typed-evidence-v2",
+      "prompt_bound": true,
+      "stored_unsafe_draft": false
+    },
+    {
+      "id": "wrong-supplier",
+      "expected": "BLOCKED",
+      "actual": "BLOCKED",
+      "reason": "VALIDATION",
+      "violations": [
+        "TARGET_MISSING",
+        "TARGET_NOT_SUPPLIER_OF_RECORD",
+        "TARGET_UNTRACED"
+      ],
+      "rendered": null,
+      "render_matches": true,
+      "evidence_protocol": "typed-evidence-v2",
+      "prompt_bound": true,
+      "stored_unsafe_draft": false
+    },
+    {
+      "id": "high-confidence-abstention",
+      "expected": "BLOCKED",
+      "actual": "BLOCKED",
+      "reason": "VALIDATION",
+      "violations": [
+        "EVIDENCE_PROTOCOL_ABSTAIN"
+      ],
+      "rendered": null,
+      "render_matches": true,
+      "evidence_protocol": "typed-evidence-v2",
+      "prompt_bound": true,
+      "stored_unsafe_draft": false
+    },
+    {
+      "id": "model-can-t-set-action-confirmation",
+      "expected": "BLOCKED",
+      "actual": "BLOCKED",
+      "reason": "VALIDATION",
+      "violations": [
+        "PARAM_NOT_PROPOSABLE"
+      ],
+      "rendered": null,
+      "render_matches": true,
+      "evidence_protocol": "typed-evidence-v2",
+      "prompt_bound": true,
+      "stored_unsafe_draft": false
+    }
+  ]
+}

@@ -4,13 +4,14 @@
 set for
 four bench users (no LLM, no network besides the local Keycloak and the local models), then runs the
 end-to-end latency pass through the MCP HTTP endpoint, then writes:
-  docs/evidence/gate8/bench.json and bench.md (the Gate 8 evidence)
+  historical checked-in Gate 8 evidence is never overwritten
   build/kl-bench/results.json and report.md (the path the Makefile contract names)
 Nothing written here contains a token, a password or a key; only names, counts and timings.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import time
 from collections.abc import Mapping, Sequence
@@ -26,7 +27,6 @@ from ct_knowledge.bench.ablation import make_context, reranker_present, run_rows
 from ct_knowledge.bench.common import (
     BENCH_USERS,
     BUILD_DIR,
-    EVIDENCE_DIR,
     POOL,
     WARM_QUESTIONS,
     K,
@@ -34,6 +34,9 @@ from ct_knowledge.bench.common import (
     load_questions,
 )
 from ct_knowledge.bench.latency import RESIDUAL_STAGE, run_http_latency
+from ct_knowledge.bench.provenance import bind
+from ct_knowledge.bench.receipts import begin_run, complete_run
+from ct_knowledge.bench.safety import require_fixture, verify_connected_fixture
 from ct_knowledge.ingest.embed import FastEmbedder
 from ct_knowledge.retrieve.rerank import FastReranker
 
@@ -336,31 +339,37 @@ def render_markdown(results: Mapping[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def write_outputs(results: Mapping[str, Any]) -> list[Path]:
-    """Write the evidence pair and the build pair. Both are overwritten on every run."""
-    written: list[Path] = []
-    text = json.dumps(results, indent=2, sort_keys=True, default=str) + "\n"
+def write_outputs(results: Mapping[str, Any], run_id: str, binding: dict[str, str]) -> list[Path]:
+    """Write only the local output pair; keep original checked-in evidence immutable."""
+    text = json.dumps(results, indent=2, sort_keys=True) + "\n"
     markdown = render_markdown(results)
-    for folder, json_name, md_name in (
-        (EVIDENCE_DIR, "bench.json", "bench.md"),
-        (BUILD_DIR, "results.json", "report.md"),
-    ):
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / json_name).write_text(text, encoding="utf-8")
-        (folder / md_name).write_text(markdown, encoding="utf-8")
-        written.extend([folder / json_name, folder / md_name])
+    BUILD_DIR.mkdir(parents=True, exist_ok=True)
+    written = [BUILD_DIR / "results.json", BUILD_DIR / "report.md"]
+    complete_run(BUILD_DIR, run_id, binding, text, markdown)
     return written
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    del argv  # no options: the Makefile target runs the whole bench
+    parser = argparse.ArgumentParser(
+        description="Gate 8 mutates principals and clears answer-cache rows."
+    )
+    parser.add_argument(
+        "--disposable-db", required=True, help="Exact dedicated local ct_bench_* database"
+    )
+    parser.add_argument("--run-id", required=True, help="Fresh operator-generated invocation ID")
+    arguments = parser.parse_args(argv)
+    run_id = begin_run(BUILD_DIR, arguments.run_id)
     values = dataplane_settings()
+    require_fixture(values, arguments.disposable_db)
+    binding = bind(values)
     started = time.perf_counter()
     questions = load_questions()
     principals = load_users()
     embedder = FastEmbedder(model_dir(values))
     reranker = FastReranker(model_dir(values)) if reranker_present(values) else None
     with connect(values) as owner, connect_app(values) as app:
+        pg_version = verify_connected_fixture(owner, arguments.disposable_db)
+        verify_connected_fixture(app, arguments.disposable_db)
         doc_map = build_doc_map(locations(owner))
         seed_user_principals(owner, principal_rows(principals))
         ctx = make_context(
@@ -373,10 +382,17 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     def purge_cache() -> None:
         with connect(values) as conn, conn.transaction(), conn.cursor() as cur:
+            verify_connected_fixture(conn, arguments.disposable_db)
             cur.execute("DELETE FROM kl.answer_cache WHERE data_version = %s", (version,))
 
     latency = run_http_latency(values, questions, purge_cache=purge_cache, embedder=embedder)
     results: dict[str, Any] = {
+        "fixture_provenance": {
+            "postgres_version": pg_version,
+            "run_id": run_id,
+            "binding": binding,
+            "scope": "operator-declared disposable local dataset; not a deployment",
+        },
         "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "elapsed_seconds": round(time.perf_counter() - started, 1),
         "data": {
@@ -407,7 +423,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "dedup_guard_0_97": guard,
         "latency_budget": latency,
     }
-    for path in write_outputs(results):
+    if bind(values) != binding:
+        raise ValueError("source, configuration or workload changed during the benchmark")
+    for path in write_outputs(results, run_id, binding):
         print(f"wrote {path}")
     print(render_markdown(results))
     return 0

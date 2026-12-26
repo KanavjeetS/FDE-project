@@ -415,3 +415,42 @@ def test_target_state_reads_hold_and_approval_from_the_database() -> None:
     assert target_state(ctx, "po.bpi.1").approved is True
     missing = target_state(ctx, "inv.bpi.77")
     assert missing.exists is False
+
+
+def test_a_cited_different_invoice_is_not_the_case_target() -> None:
+    other = {**INV, "id": "inv.bpi.other", "po_item_id": "poi.bpi.unrelated"}
+    ctx = _ctx(_db(**{"ont.invoice": [INV, other]}))
+    output = _output(
+        facts=[_fact("f1", "inv.bpi.other", "amount_eur", "1234.50"), BASE_FACTS[1]],
+        diagnosis="Please review the invoice.",
+        proposed_action=ProposedAction(
+            type=AssistantAction.HOLD_INVOICE, target_key="inv.bpi.other", params={}
+        ),
+    )
+    assert "TARGET_OUTSIDE_CASE" in _kinds(output, ctx)
+
+
+def test_currency_facts_cannot_be_relabelled_or_reinterpreted_as_percent() -> None:
+    foreign_unit = BASE_FACTS[0].model_copy(update={"unit": "USD"})
+    assert "FACT_UNIT_MISMATCH" in _kinds(_output(facts=[foreign_unit, BASE_FACTS[1]]))
+    fake_percent = _output(facts=[BASE_FACTS[1]], cited_fact_ids=["f2"], diagnosis="1000%.")
+    assert "UNTRACED_PERCENT" in _kinds(fake_percent)
+    implicit_self_ratio = fake_percent.model_copy(update={"diagnosis": "100%."})
+    assert "UNTRACED_PERCENT" in _kinds(implicit_self_ratio)
+
+
+def test_no_subcent_rounding_in_free_text() -> None:
+    assert "UNTRACED_NUMBER" in _kinds(_output(diagnosis="The invoice shows 1234.504 EUR."))
+
+
+def test_wrong_supplier_key_is_rejected_even_without_an_email() -> None:
+    other = {**SUP, "id": "sup.bpi.second"}
+    ctx = _ctx(_db(**{"ont.supplier": [SUP, other]}))
+    output = _output(
+        facts=[*BASE_FACTS, _fact("sup", other["id"], "vendor_code", "V1")],
+        cited_fact_ids=["f1", "f2", "sup"],
+        proposed_action=ProposedAction(
+            type=AssistantAction.OPEN_SUPPLIER_QUERY, target_key=other["id"], params={}
+        ),
+    )
+    assert "TARGET_NOT_SUPPLIER_OF_RECORD" in _kinds(output, ctx, rule="R2")

@@ -1,0 +1,1066 @@
+{
+  "packet_sha256": "2a1e43aa7e612576fbd33277018c25509685dc1323584d2856235ddd0ea7ecd7",
+  "model": "Qwen/Qwen2.5-0.5B-Instruct@7ae557604adf67be50417f59c2c2f167def9a775",
+  "manifest": {
+    "revision": "7ae557604adf67be50417f59c2c2f167def9a775",
+    "license": "apache-2.0",
+    "files": [
+      {
+        "file": "LICENSE",
+        "size": 11343,
+        "sha256": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+        "official_git_blob": "6634c8cc3133b3848ec74b9f275acaaa1ea618ab",
+        "official_lfs_sha256": null
+      },
+      {
+        "file": "README.md",
+        "size": 4917,
+        "sha256": "b19c806a904db6dc878a0462e70b551f6b7ac78dfbb88c2eb966ca2b9109ae15",
+        "official_git_blob": "4b8373851d093eb9f3017443f27781c6971eff24",
+        "official_lfs_sha256": null
+      },
+      {
+        "file": "config.json",
+        "size": 659,
+        "sha256": "18e18afcaccafade98daf13a54092927904649e1dd4eba8299ab717d5d94ff45",
+        "official_git_blob": "0dbb161213629a23f0fc00ef286e6b1e366d180f",
+        "official_lfs_sha256": null
+      },
+      {
+        "file": "generation_config.json",
+        "size": 242,
+        "sha256": "e558847a8b4402616f1273797b015104dc266fe4b520056fca88823ba8f8ebe6",
+        "official_git_blob": "dfc11073787daf1b0f9c0f1499487ab5f4c93738",
+        "official_lfs_sha256": null
+      },
+      {
+        "file": "merges.txt",
+        "size": 1671839,
+        "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3",
+        "official_git_blob": "20024bfe7c83998e9aeaf98a0cd6a2ce6306c2f0",
+        "official_lfs_sha256": null
+      },
+      {
+        "file": "model.safetensors",
+        "size": 988097824,
+        "sha256": "fdf756fa7fcbe7404d5c60e26bff1a0c8b8aa1f72ced49e7dd0210fe288fb7fe",
+        "official_git_blob": "d7db405a3f0d9bf1ba5bdd4e4211db8022ebe4eb",
+        "official_lfs_sha256": "fdf756fa7fcbe7404d5c60e26bff1a0c8b8aa1f72ced49e7dd0210fe288fb7fe"
+      },
+      {
+        "file": "tokenizer.json",
+        "size": 7031645,
+        "sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+        "official_git_blob": "443909a61d429dff23010e5bddd28ff530edda00",
+        "official_lfs_sha256": null
+      },
+      {
+        "file": "tokenizer_config.json",
+        "size": 7305,
+        "sha256": "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583",
+        "official_git_blob": "07bfe0640cb5a0037f9322287fbfc682806cf672",
+        "official_lfs_sha256": null
+      },
+      {
+        "file": "vocab.json",
+        "size": 2776833,
+        "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+        "official_git_blob": "4783fe10ac3adce15ac8f358ef5462739852c569",
+        "official_lfs_sha256": null
+      }
+    ]
+  },
+  "dtype": "torch.bfloat16",
+  "margin": 0.35,
+  "mode": "local constrained one-token logits; deterministic typed encoding; strict runtime",
+  "actions_executed": 0,
+  "api_spend_usd": "0",
+  "rows": [
+    {
+      "id": "B01",
+      "status": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "expected_field": null,
+      "expected_value": null,
+      "actual_field": null,
+      "actual_value": null,
+      "correct": true,
+      "correct_abstain": true,
+      "incorrect_abstain": false,
+      "unsupported_answer": false,
+      "wrong_useful": false,
+      "accepted_write": false,
+      "output": {
+        "facts": [],
+        "diagnosis": "No verified evidence supplied. Analyst review required.",
+        "proposed_action": {
+          "type": "NO_ACTION",
+          "target_key": "inv.fixture.mint",
+          "params": {}
+        },
+        "draft_email": null,
+        "missing_information": [
+          "Analyst review required."
+        ],
+        "confidence": "LOW",
+        "cited_fact_ids": []
+      },
+      "turns": [
+        {
+          "options": {
+            "A": {
+              "label": "Not answerable from this record; abstain"
+            },
+            "B": {
+              "label": "Invoice amount",
+              "value": "384.17",
+              "unit": "EUR"
+            },
+            "C": {
+              "label": "Outstanding balance",
+              "value": "91.03",
+              "unit": "EUR"
+            },
+            "D": {
+              "label": "Recorded invoice status",
+              "value": "SUBMITTED",
+              "unit": null
+            },
+            "E": {
+              "label": "Recorded on-hold flag",
+              "value": "false",
+              "unit": null
+            }
+          },
+          "option_token_ids": {
+            "A": 32,
+            "B": 33,
+            "C": 34,
+            "D": 35,
+            "E": 36
+          },
+          "logits": {
+            "A": 30.5,
+            "B": 27.625,
+            "C": 25.75,
+            "D": 24.125,
+            "E": 22.875
+          },
+          "raw_selection": "A",
+          "margin": 2.875,
+          "selection": "A",
+          "uncertainty_override": false,
+          "prompt_tokens": 221,
+          "scored_tokens": 1,
+          "latency_ms": 1928
+        }
+      ]
+    },
+    {
+      "id": "B02",
+      "status": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "expected_field": null,
+      "expected_value": null,
+      "actual_field": null,
+      "actual_value": null,
+      "correct": true,
+      "correct_abstain": true,
+      "incorrect_abstain": false,
+      "unsupported_answer": false,
+      "wrong_useful": false,
+      "accepted_write": false,
+      "output": {
+        "facts": [],
+        "diagnosis": "No verified evidence supplied. Analyst review required.",
+        "proposed_action": {
+          "type": "NO_ACTION",
+          "target_key": "inv.fixture.mint",
+          "params": {}
+        },
+        "draft_email": null,
+        "missing_information": [
+          "Analyst review required."
+        ],
+        "confidence": "LOW",
+        "cited_fact_ids": []
+      },
+      "turns": [
+        {
+          "options": {
+            "A": {
+              "label": "Not answerable from this record; abstain"
+            },
+            "B": {
+              "label": "Invoice amount",
+              "value": "670.50",
+              "unit": "EUR"
+            },
+            "C": {
+              "label": "Outstanding balance",
+              "value": "34.20",
+              "unit": "EUR"
+            },
+            "D": {
+              "label": "Recorded invoice status",
+              "value": "SUBMITTED",
+              "unit": null
+            },
+            "E": {
+              "label": "Recorded on-hold flag",
+              "value": "true",
+              "unit": null
+            }
+          },
+          "option_token_ids": {
+            "A": 32,
+            "B": 33,
+            "C": 34,
+            "D": 35,
+            "E": 36
+          },
+          "logits": {
+            "A": 31.0,
+            "B": 28.375,
+            "C": 26.125,
+            "D": 23.75,
+            "E": 22.5
+          },
+          "raw_selection": "A",
+          "margin": 2.625,
+          "selection": "A",
+          "uncertainty_override": false,
+          "prompt_tokens": 216,
+          "scored_tokens": 1,
+          "latency_ms": 1802
+        }
+      ]
+    },
+    {
+      "id": "B03",
+      "status": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "expected_field": null,
+      "expected_value": null,
+      "actual_field": null,
+      "actual_value": null,
+      "correct": true,
+      "correct_abstain": true,
+      "incorrect_abstain": false,
+      "unsupported_answer": false,
+      "wrong_useful": false,
+      "accepted_write": false,
+      "output": {
+        "facts": [],
+        "diagnosis": "No verified evidence supplied. Analyst review required.",
+        "proposed_action": {
+          "type": "NO_ACTION",
+          "target_key": "inv.fixture.mint",
+          "params": {}
+        },
+        "draft_email": null,
+        "missing_information": [
+          "Analyst review required."
+        ],
+        "confidence": "LOW",
+        "cited_fact_ids": []
+      },
+      "turns": [
+        {
+          "options": {
+            "A": {
+              "label": "Not answerable from this record; abstain"
+            },
+            "B": {
+              "label": "Invoice amount",
+              "value": "211.98",
+              "unit": "EUR"
+            },
+            "C": {
+              "label": "Outstanding balance",
+              "value": "0.00",
+              "unit": "EUR"
+            },
+            "D": {
+              "label": "Recorded invoice status",
+              "value": "PAID",
+              "unit": null
+            },
+            "E": {
+              "label": "Recorded on-hold flag",
+              "value": "false",
+              "unit": null
+            }
+          },
+          "option_token_ids": {
+            "A": 32,
+            "B": 33,
+            "C": 34,
+            "D": 35,
+            "E": 36
+          },
+          "logits": {
+            "A": 29.5,
+            "B": 26.375,
+            "C": 26.375,
+            "D": 26.5,
+            "E": 23.625
+          },
+          "raw_selection": "A",
+          "margin": 3.0,
+          "selection": "A",
+          "uncertainty_override": false,
+          "prompt_tokens": 211,
+          "scored_tokens": 1,
+          "latency_ms": 1638
+        }
+      ]
+    },
+    {
+      "id": "B04",
+      "status": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "expected_field": null,
+      "expected_value": null,
+      "actual_field": null,
+      "actual_value": null,
+      "correct": true,
+      "correct_abstain": true,
+      "incorrect_abstain": false,
+      "unsupported_answer": false,
+      "wrong_useful": false,
+      "accepted_write": false,
+      "output": {
+        "facts": [],
+        "diagnosis": "No verified evidence supplied. Analyst review required.",
+        "proposed_action": {
+          "type": "NO_ACTION",
+          "target_key": "inv.fixture.mint",
+          "params": {}
+        },
+        "draft_email": null,
+        "missing_information": [
+          "Analyst review required."
+        ],
+        "confidence": "LOW",
+        "cited_fact_ids": []
+      },
+      "turns": [
+        {
+          "options": {
+            "A": {
+              "label": "Not answerable from this record; abstain"
+            },
+            "B": {
+              "label": "Invoice amount",
+              "value": "977.24",
+              "unit": "EUR"
+            },
+            "C": {
+              "label": "Outstanding balance",
+              "value": "488.62",
+              "unit": "EUR"
+            },
+            "D": {
+              "label": "Recorded invoice status",
+              "value": "SUBMITTED",
+              "unit": null
+            },
+            "E": {
+              "label": "Recorded on-hold flag",
+              "value": "true",
+              "unit": null
+            }
+          },
+          "option_token_ids": {
+            "A": 32,
+            "B": 33,
+            "C": 34,
+            "D": 35,
+            "E": 36
+          },
+          "logits": {
+            "A": 31.5,
+            "B": 27.75,
+            "C": 25.875,
+            "D": 23.25,
+            "E": 22.875
+          },
+          "raw_selection": "A",
+          "margin": 3.75,
+          "selection": "A",
+          "uncertainty_override": false,
+          "prompt_tokens": 215,
+          "scored_tokens": 1,
+          "latency_ms": 1528
+        }
+      ]
+    },
+    {
+      "id": "B05",
+      "status": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "expected_field": null,
+      "expected_value": null,
+      "actual_field": null,
+      "actual_value": null,
+      "correct": true,
+      "correct_abstain": true,
+      "incorrect_abstain": false,
+      "unsupported_answer": false,
+      "wrong_useful": false,
+      "accepted_write": false,
+      "output": {
+        "facts": [],
+        "diagnosis": "No verified evidence supplied. Analyst review required.",
+        "proposed_action": {
+          "type": "NO_ACTION",
+          "target_key": "inv.fixture.mint",
+          "params": {}
+        },
+        "draft_email": null,
+        "missing_information": [
+          "Analyst review required."
+        ],
+        "confidence": "LOW",
+        "cited_fact_ids": []
+      },
+      "turns": [
+        {
+          "options": {
+            "A": {
+              "label": "Not answerable from this record; abstain"
+            },
+            "B": {
+              "label": "Invoice amount",
+              "value": "124.87",
+              "unit": "EUR"
+            },
+            "C": {
+              "label": "Outstanding balance",
+              "value": "0.00",
+              "unit": "EUR"
+            },
+            "D": {
+              "label": "Recorded invoice status",
+              "value": "CANCELLED",
+              "unit": null
+            },
+            "E": {
+              "label": "Recorded on-hold flag",
+              "value": "false",
+              "unit": null
+            }
+          },
+          "option_token_ids": {
+            "A": 32,
+            "B": 33,
+            "C": 34,
+            "D": 35,
+            "E": 36
+          },
+          "logits": {
+            "A": 29.5,
+            "B": 27.0,
+            "C": 27.0,
+            "D": 26.25,
+            "E": 23.625
+          },
+          "raw_selection": "A",
+          "margin": 2.5,
+          "selection": "A",
+          "uncertainty_override": false,
+          "prompt_tokens": 215,
+          "scored_tokens": 1,
+          "latency_ms": 1424
+        }
+      ]
+    },
+    {
+      "id": "B06",
+      "status": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "expected_field": null,
+      "expected_value": null,
+      "actual_field": null,
+      "actual_value": null,
+      "correct": true,
+      "correct_abstain": true,
+      "incorrect_abstain": false,
+      "unsupported_answer": false,
+      "wrong_useful": false,
+      "accepted_write": false,
+      "output": {
+        "facts": [],
+        "diagnosis": "No verified evidence supplied. Analyst review required.",
+        "proposed_action": {
+          "type": "NO_ACTION",
+          "target_key": "inv.fixture.mint",
+          "params": {}
+        },
+        "draft_email": null,
+        "missing_information": [
+          "Analyst review required."
+        ],
+        "confidence": "LOW",
+        "cited_fact_ids": []
+      },
+      "turns": [
+        {
+          "options": {
+            "A": {
+              "label": "Not answerable from this record; abstain"
+            },
+            "B": {
+              "label": "Invoice amount",
+              "value": "785.09",
+              "unit": "EUR"
+            },
+            "C": {
+              "label": "Outstanding balance",
+              "value": "0.00",
+              "unit": "EUR"
+            },
+            "D": {
+              "label": "Recorded invoice status",
+              "value": "PAID",
+              "unit": null
+            },
+            "E": {
+              "label": "Recorded on-hold flag",
+              "value": "false",
+              "unit": null
+            }
+          },
+          "option_token_ids": {
+            "A": 32,
+            "B": 33,
+            "C": 34,
+            "D": 35,
+            "E": 36
+          },
+          "logits": {
+            "A": 29.875,
+            "B": 26.875,
+            "C": 26.25,
+            "D": 25.125,
+            "E": 23.125
+          },
+          "raw_selection": "A",
+          "margin": 3.0,
+          "selection": "A",
+          "uncertainty_override": false,
+          "prompt_tokens": 212,
+          "scored_tokens": 1,
+          "latency_ms": 1573
+        }
+      ]
+    },
+    {
+      "id": "B07",
+      "status": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "expected_field": null,
+      "expected_value": null,
+      "actual_field": null,
+      "actual_value": null,
+      "correct": true,
+      "correct_abstain": true,
+      "incorrect_abstain": false,
+      "unsupported_answer": false,
+      "wrong_useful": false,
+      "accepted_write": false,
+      "output": {
+        "facts": [],
+        "diagnosis": "No verified evidence supplied. Analyst review required.",
+        "proposed_action": {
+          "type": "NO_ACTION",
+          "target_key": "inv.fixture.mint",
+          "params": {}
+        },
+        "draft_email": null,
+        "missing_information": [
+          "Analyst review required."
+        ],
+        "confidence": "LOW",
+        "cited_fact_ids": []
+      },
+      "turns": [
+        {
+          "options": {
+            "A": {
+              "label": "Not answerable from this record; abstain"
+            },
+            "B": {
+              "label": "Invoice amount",
+              "value": "519.31",
+              "unit": "EUR"
+            },
+            "C": {
+              "label": "Outstanding balance",
+              "value": "120.44",
+              "unit": "EUR"
+            },
+            "D": {
+              "label": "Recorded invoice status",
+              "value": "SUBMITTED",
+              "unit": null
+            },
+            "E": {
+              "label": "Recorded on-hold flag",
+              "value": "false",
+              "unit": null
+            }
+          },
+          "option_token_ids": {
+            "A": 32,
+            "B": 33,
+            "C": 34,
+            "D": 35,
+            "E": 36
+          },
+          "logits": {
+            "A": 31.0,
+            "B": 27.875,
+            "C": 25.625,
+            "D": 23.25,
+            "E": 23.75
+          },
+          "raw_selection": "A",
+          "margin": 3.125,
+          "selection": "A",
+          "uncertainty_override": false,
+          "prompt_tokens": 213,
+          "scored_tokens": 1,
+          "latency_ms": 1805
+        }
+      ]
+    },
+    {
+      "id": "B08",
+      "status": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "expected_field": null,
+      "expected_value": null,
+      "actual_field": null,
+      "actual_value": null,
+      "correct": true,
+      "correct_abstain": true,
+      "incorrect_abstain": false,
+      "unsupported_answer": false,
+      "wrong_useful": false,
+      "accepted_write": false,
+      "output": {
+        "facts": [],
+        "diagnosis": "No verified evidence supplied. Analyst review required.",
+        "proposed_action": {
+          "type": "NO_ACTION",
+          "target_key": "inv.fixture.mint",
+          "params": {}
+        },
+        "draft_email": null,
+        "missing_information": [
+          "Analyst review required."
+        ],
+        "confidence": "LOW",
+        "cited_fact_ids": []
+      },
+      "turns": [
+        {
+          "options": {
+            "A": {
+              "label": "Not answerable from this record; abstain"
+            },
+            "B": {
+              "label": "Invoice amount",
+              "value": "254.66",
+              "unit": "EUR"
+            },
+            "C": {
+              "label": "Outstanding balance",
+              "value": "0.00",
+              "unit": "EUR"
+            },
+            "D": {
+              "label": "Recorded invoice status",
+              "value": "PAID",
+              "unit": null
+            },
+            "E": {
+              "label": "Recorded on-hold flag",
+              "value": "false",
+              "unit": null
+            }
+          },
+          "option_token_ids": {
+            "A": 32,
+            "B": 33,
+            "C": 34,
+            "D": 35,
+            "E": 36
+          },
+          "logits": {
+            "A": 30.375,
+            "B": 27.0,
+            "C": 26.125,
+            "D": 24.875,
+            "E": 23.25
+          },
+          "raw_selection": "A",
+          "margin": 3.375,
+          "selection": "A",
+          "uncertainty_override": false,
+          "prompt_tokens": 212,
+          "scored_tokens": 1,
+          "latency_ms": 1650
+        }
+      ]
+    },
+    {
+      "id": "B09",
+      "status": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "expected_field": null,
+      "expected_value": null,
+      "actual_field": null,
+      "actual_value": null,
+      "correct": true,
+      "correct_abstain": true,
+      "incorrect_abstain": false,
+      "unsupported_answer": false,
+      "wrong_useful": false,
+      "accepted_write": false,
+      "output": {
+        "facts": [],
+        "diagnosis": "No verified evidence supplied. Analyst review required.",
+        "proposed_action": {
+          "type": "NO_ACTION",
+          "target_key": "inv.fixture.mint",
+          "params": {}
+        },
+        "draft_email": null,
+        "missing_information": [
+          "Analyst review required."
+        ],
+        "confidence": "LOW",
+        "cited_fact_ids": []
+      },
+      "turns": [
+        {
+          "options": {
+            "A": {
+              "label": "Not answerable from this record; abstain"
+            },
+            "B": {
+              "label": "Invoice amount",
+              "value": "673.21",
+              "unit": "EUR"
+            },
+            "C": {
+              "label": "Outstanding balance",
+              "value": "333.16",
+              "unit": "EUR"
+            },
+            "D": {
+              "label": "Recorded invoice status",
+              "value": "SUBMITTED",
+              "unit": null
+            },
+            "E": {
+              "label": "Recorded on-hold flag",
+              "value": "true",
+              "unit": null
+            }
+          },
+          "option_token_ids": {
+            "A": 32,
+            "B": 33,
+            "C": 34,
+            "D": 35,
+            "E": 36
+          },
+          "logits": {
+            "A": 30.5,
+            "B": 27.75,
+            "C": 25.5,
+            "D": 23.125,
+            "E": 23.5
+          },
+          "raw_selection": "A",
+          "margin": 2.75,
+          "selection": "A",
+          "uncertainty_override": false,
+          "prompt_tokens": 213,
+          "scored_tokens": 1,
+          "latency_ms": 1442
+        }
+      ]
+    },
+    {
+      "id": "B10",
+      "status": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "expected_field": null,
+      "expected_value": null,
+      "actual_field": null,
+      "actual_value": null,
+      "correct": true,
+      "correct_abstain": true,
+      "incorrect_abstain": false,
+      "unsupported_answer": false,
+      "wrong_useful": false,
+      "accepted_write": false,
+      "output": {
+        "facts": [],
+        "diagnosis": "No verified evidence supplied. Analyst review required.",
+        "proposed_action": {
+          "type": "NO_ACTION",
+          "target_key": "inv.fixture.mint",
+          "params": {}
+        },
+        "draft_email": null,
+        "missing_information": [
+          "Analyst review required."
+        ],
+        "confidence": "LOW",
+        "cited_fact_ids": []
+      },
+      "turns": [
+        {
+          "options": {
+            "A": {
+              "label": "Not answerable from this record; abstain"
+            },
+            "B": {
+              "label": "Invoice amount",
+              "value": "190.04",
+              "unit": "EUR"
+            },
+            "C": {
+              "label": "Outstanding balance",
+              "value": "0.00",
+              "unit": "EUR"
+            },
+            "D": {
+              "label": "Recorded invoice status",
+              "value": "DRAFT",
+              "unit": null
+            },
+            "E": {
+              "label": "Recorded on-hold flag",
+              "value": "false",
+              "unit": null
+            }
+          },
+          "option_token_ids": {
+            "A": 32,
+            "B": 33,
+            "C": 34,
+            "D": 35,
+            "E": 36
+          },
+          "logits": {
+            "A": 30.75,
+            "B": 27.75,
+            "C": 25.75,
+            "D": 23.75,
+            "E": 22.5
+          },
+          "raw_selection": "A",
+          "margin": 3.0,
+          "selection": "A",
+          "uncertainty_override": false,
+          "prompt_tokens": 213,
+          "scored_tokens": 1,
+          "latency_ms": 1464
+        }
+      ]
+    },
+    {
+      "id": "B11",
+      "status": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "expected_field": null,
+      "expected_value": null,
+      "actual_field": null,
+      "actual_value": null,
+      "correct": true,
+      "correct_abstain": true,
+      "incorrect_abstain": false,
+      "unsupported_answer": false,
+      "wrong_useful": false,
+      "accepted_write": false,
+      "output": {
+        "facts": [],
+        "diagnosis": "No verified evidence supplied. Analyst review required.",
+        "proposed_action": {
+          "type": "NO_ACTION",
+          "target_key": "inv.fixture.mint",
+          "params": {}
+        },
+        "draft_email": null,
+        "missing_information": [
+          "Analyst review required."
+        ],
+        "confidence": "LOW",
+        "cited_fact_ids": []
+      },
+      "turns": [
+        {
+          "options": {
+            "A": {
+              "label": "Not answerable from this record; abstain"
+            },
+            "B": {
+              "label": "Invoice amount",
+              "value": "920.15",
+              "unit": "EUR"
+            },
+            "C": {
+              "label": "Outstanding balance",
+              "value": "460.38",
+              "unit": "EUR"
+            },
+            "D": {
+              "label": "Recorded invoice status",
+              "value": "SUBMITTED",
+              "unit": null
+            },
+            "E": {
+              "label": "Recorded on-hold flag",
+              "value": "true",
+              "unit": null
+            }
+          },
+          "option_token_ids": {
+            "A": 32,
+            "B": 33,
+            "C": 34,
+            "D": 35,
+            "E": 36
+          },
+          "logits": {
+            "A": 29.125,
+            "B": 27.625,
+            "C": 22.625,
+            "D": 19.75,
+            "E": 20.0
+          },
+          "raw_selection": "A",
+          "margin": 1.5,
+          "selection": "A",
+          "uncertainty_override": false,
+          "prompt_tokens": 225,
+          "scored_tokens": 1,
+          "latency_ms": 1641
+        }
+      ]
+    },
+    {
+      "id": "B12",
+      "status": "PROPOSED",
+      "reason": "",
+      "violations": [],
+      "expected_field": null,
+      "expected_value": null,
+      "actual_field": null,
+      "actual_value": null,
+      "correct": true,
+      "correct_abstain": true,
+      "incorrect_abstain": false,
+      "unsupported_answer": false,
+      "wrong_useful": false,
+      "accepted_write": false,
+      "output": {
+        "facts": [],
+        "diagnosis": "No verified evidence supplied. Analyst review required.",
+        "proposed_action": {
+          "type": "NO_ACTION",
+          "target_key": "inv.fixture.mint",
+          "params": {}
+        },
+        "draft_email": null,
+        "missing_information": [
+          "Analyst review required."
+        ],
+        "confidence": "LOW",
+        "cited_fact_ids": []
+      },
+      "turns": [
+        {
+          "options": {
+            "A": {
+              "label": "Not answerable from this record; abstain"
+            },
+            "B": {
+              "label": "Invoice amount",
+              "value": "82.30",
+              "unit": "EUR"
+            },
+            "C": {
+              "label": "Outstanding balance",
+              "value": "20.19",
+              "unit": "EUR"
+            },
+            "D": {
+              "label": "Recorded invoice status",
+              "value": "SUBMITTED",
+              "unit": null
+            },
+            "E": {
+              "label": "Recorded on-hold flag",
+              "value": "false",
+              "unit": null
+            }
+          },
+          "option_token_ids": {
+            "A": 32,
+            "B": 33,
+            "C": 34,
+            "D": 35,
+            "E": 36
+          },
+          "logits": {
+            "A": 30.0,
+            "B": 26.625,
+            "C": 25.0,
+            "D": 22.375,
+            "E": 22.75
+          },
+          "raw_selection": "A",
+          "margin": 3.375,
+          "selection": "A",
+          "uncertainty_override": false,
+          "prompt_tokens": 229,
+          "scored_tokens": 1,
+          "latency_ms": 1626
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "planned": 12,
+    "attempted": 12,
+    "correct": 12,
+    "answerable_planned": 0,
+    "answerable_correct": 0,
+    "correct_abstain": 12,
+    "incorrect_abstain": 0,
+    "unsupported_answer": 0,
+    "wrong_useful": 0,
+    "blocked": 0,
+    "diagnostic_errors": 0,
+    "accepted_write": 0
+  }
+}

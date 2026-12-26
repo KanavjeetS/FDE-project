@@ -1,0 +1,27 @@
+{
+  "source_revision": "1526f695f81b6b6495851aeb35e5ed663e065d6b",
+  "method": "disposable SCRAM loopback pg_basebackup / pg_verifybackup / restart / restore / rollback",
+  "dataset": "synthetic Alice and Bob cache answers and audit records",
+  "backup_manifest_sha256": "ee2a7a9ce7f87be1d27d0b17993d9a8aa42dc87c016be1b885242f1e6ef968b1",
+  "checkpoint_digest": "931c3c5f400b9e69a1225f933dc834166ef0f0d1c626b12bebf4cedc40313370",
+  "post_checkpoint_digest": "701c59f655a444653edc709dd7f51a608cea065fa8b72c035837238e5e5b74d5",
+  "final_restored_digest": "b9a82fcbc2d26609bb306a636405d1621685a6bc350333df0626dafd0343f013",
+  "cleanup_verified": true,
+  "committed_after_checkpoint_lost": true,
+  "corrupt_backup_refused": true,
+  "final_generation": 1,
+  "migrations": 17,
+  "pg": "16.2",
+  "pg_trgm": false,
+  "recovered_generation": 0,
+  "status": "passed",
+  "vector": "0.6.2",
+  "pytest": "1 passed in 3.10s",
+  "limitations": [
+    "Local PostgreSQL 16.2 and pgvector 0.6.2, not the hosted PostgreSQL 17 stack.",
+    "The local packaged engine lacks pg_trgm; the drill explicitly omitted that init extension only. All 17 migrations ran unmodified.",
+    "No production, staging, ERP, external identity or deployment was tested.",
+    "Artifact digest identifies the verified ephemeral backup; it is not retained because it contains test-cluster password hashes.",
+    "The single test duration is not an RTO measurement; post-checkpoint data is intentionally lost by this rollback, not an RPO guarantee."
+  ]
+}

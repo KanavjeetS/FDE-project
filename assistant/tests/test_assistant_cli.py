@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import psycopg
 import pytest
 
 from ct_assistant import cli
@@ -80,7 +81,7 @@ class Actions:
         if request.url.path.endswith("/precheck"):
             return httpx.Response(200, json={"ok": True, "reason_code": "OK", "message": ""})
         return httpx.Response(
-            202, json={"status": "accepted", "of_action_id": "x", "duplicate": False}
+            202, json={"status": "accepted", "of_action_id": f"ai-{RUN_ID}", "duplicate": False}
         )
 
     def client(self) -> ActionsClient:
@@ -331,3 +332,28 @@ def test_missing_action_settings_are_a_usage_error_not_a_traceback(
     assert code == 2
     assert "ACTIONS_URL" in capsys.readouterr().err
     assert store.rows[RUN_ID].status == "PROPOSED"
+
+
+def test_cli_reports_pending_without_success_and_masks_database_error(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    class FailedSettlement(MemoryRunStore):
+        def settle(self, run_id: str, attempt: int, outcome: str, reason: str = "") -> str:
+            raise psycopg.OperationalError("private postgres DSN and token " + TOKEN)
+
+    store = FailedSettlement()
+    store.save(_record())
+    services, _, actions = _services(store=store)
+    code = cli.main(
+        ["review", "approve", RUN_ID, "--person", "analyst.one"], environ={}, services=services
+    )
+    assert code == 1
+    assert store.get(RUN_ID).status == "DISPATCH_PENDING"
+    assert len(actions.bodies()) == 1
+    output = capsys.readouterr()
+    assert "DATABASE_UNAVAILABLE" in output.err
+    assert TOKEN not in output.err
+    assert "approved" not in output.out
+    show = cli.main(["review", "show", RUN_ID], environ={}, services=services)
+    assert show == 0
+    assert "DISPATCH_PENDING" in capsys.readouterr().out

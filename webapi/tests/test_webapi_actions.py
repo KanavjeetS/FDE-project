@@ -10,8 +10,8 @@ from typing import Any
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
 from webapi_support import TOKEN, FakeConn, FakePool, login, make_settings
+from webapi_support import LoopbackClient as TestClient
 
 from ct_webapi.actions_client import ActionsClient
 from ct_webapi.app import create_app

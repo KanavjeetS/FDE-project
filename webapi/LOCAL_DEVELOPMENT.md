@@ -1,0 +1,7 @@
+# Workbench authentication boundary
+
+The BFF's only supported identity mode is `WEBAPI_AUTH=dev`: a person on the same machine can select an enabled demo user without proving their identity. A signed cookie and CSRF checks protect later requests but do not turn the picker into authentication. Do not put real users or customer records in this demo.
+
+`python -m ct_webapi` binds to 127.0.0.1 and disables trusted proxy headers; Vite's development and preview servers also default to 127.0.0.1. The ASGI app requires the socket peer to be a loopback IP and Host to be localhost, 127.0.0.1 or [::1], optionally with a valid port. Browser writes require a matching Origin; cross-site requests, forwarding headers and ambiguous duplicate origins are refused **before** session or data access. A local non-browser client need not send an Origin. Diagnostic health is subject to the same restriction.
+
+Use `WEBAPI_DEPLOYMENT=local` (the default). Other values fail startup; this repository does not provide a supported staging/public workbench login. An external tunnel or reverse proxy that strips forwarding information and rewrites Host can impersonate a loopback client: **never route public traffic to this service**, even through HTTPS. Production use requires a separately designed, verified identity provider integration and server-side role mapping. The independently authenticated knowledge MCP service is a different entry point.

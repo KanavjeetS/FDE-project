@@ -1,18 +1,17 @@
-# Integration on main (task 0.12, ADR-9 / D3): the core and erp profiles on the standard runner, then the
-# stack smoke tests that do not need open-foundry. The foundry checks run locally at each gate, because
-# the full stack does not fit the standard runner (PHASE_0_PLAN F4).
+# Disposable GitHub-hosted integration only. No model credentials, environments, deploys or OIDC.
 name: integration
 
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: integration-main
+  group: integration-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -24,6 +23,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           submodules: recursive
+          persist-credentials: false
 
       - name: Free runner disk before the image build
         run: |
@@ -39,7 +39,25 @@ jobs:
         run: uv sync --locked --all-packages
 
       - name: Generate local-only secrets (.env)
-        run: make env
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test ! -e .env
+          make env
+          python - <<'PYTHON'
+          from pathlib import Path
+          values = dict(line.split("=", 1) for line in Path(".env").read_text().splitlines()
+                        if line and not line.startswith("#") and "=" in line)
+          for key in values["LOCAL_SECRET_KEYS"].split():
+              value = values[key]
+              if not value.isalnum() or len(value) != 32:
+                  raise SystemExit(f"invalid generated local credential: {key}")
+              print(f"::add-mask::{value}")
+          PYTHON
+
+      - name: Build and verify public synthetic inputs before Docker mounts any data paths
+        run: |
+          uv run --locked pytest -q tests/infra/test_ci_smoke_fixtures.py
+          python infra/scripts/ci_smoke_fixtures.py --data data
 
       - name: Build ct-erpnext image
         run: make build-erp
@@ -47,12 +65,12 @@ jobs:
       - name: Start core and erp profiles
         run: make up-erp
 
-      - name: Smoke tests (no open-foundry)
-        run: uv run pytest -q tests/smoke -k "not openfoundry"
+      - name: Smoke tests on disposable clean and synthetic databases (no open-foundry)
+        run: bash infra/scripts/ci_smoke.sh
 
-      - name: Dump logs on failure
+      - name: Report service status on failure (no raw container logs or credentials)
         if: failure()
-        run: docker compose --env-file .env -f infra/docker-compose.yml --profile core --profile erp logs --no-color --tail=200
+        run: docker compose --env-file .env -f infra/docker-compose.yml --profile core --profile erp ps --all
 
       - name: Tear down
         if: always()

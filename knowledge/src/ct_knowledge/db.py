@@ -26,6 +26,7 @@ def scoped(
     conn: Any,
     scope: Scope,
     *,
+    vector_search: bool = True,
     ef_search: int = DEFAULT_EF_SEARCH,
     max_scan_tuples: int = DEFAULT_MAX_SCAN_TUPLES,
 ) -> Iterator[Any]:
@@ -38,11 +39,18 @@ def scoped(
     principals = ",".join(sorted(scope.principals))
     with conn.transaction(), conn.cursor() as cur:
         cur.execute(f"SET LOCAL ROLE {READER_ROLE}")
-        cur.execute("SELECT set_config('ct.principals', %s, true)", (principals,))
-        cur.execute("SELECT set_config('hnsw.ef_search', %s, true)", (str(int(ef_search)),))
-        cur.execute("SELECT set_config('hnsw.iterative_scan', %s, true)", (RELAXED_ORDER,))
-        cur.execute(
-            "SELECT set_config('hnsw.max_scan_tuples', %s, true)",
-            (str(int(max_scan_tuples)),),
-        )
+        if vector_search:
+            # These settings are independent and transaction-local: one statement instead of four
+            # network round trips, after assuming the restricted role. Never reuse session settings.
+            cur.execute(
+                "SELECT set_config('ct.principals', %s, true), "
+                "set_config('hnsw.ef_search', %s, true), "
+                "set_config('hnsw.iterative_scan', %s, true), "
+                "set_config('hnsw.max_scan_tuples', %s, true)",
+                (principals, str(int(ef_search)), RELAXED_ORDER, str(int(max_scan_tuples))),
+            )
+        else:
+            # Cache, metric and object reads do not use HNSW. Do not apply search-only GUCs to
+            # these connections: an already-loaded older vector extension can reject unknown GUCs.
+            cur.execute("SELECT set_config('ct.principals', %s, true)", (principals,))
         yield cur

@@ -1,0 +1,327 @@
+{
+  "blind_raw_sha256": "2e23a4dda1639682c83c7ec06188c977e94a3cac1326a508d13b4c749811b50a",
+  "blinded_input_sha256": "2a1e43aa7e612576fbd33277018c25509685dc1323584d2856235ddd0ea7ecd7",
+  "margin": 0.35,
+  "model": "Qwen/Qwen2.5-0.5B-Instruct@7ae557604adf67be50417f59c2c2f167def9a775",
+  "rows": [
+    {
+      "accepted_write": false,
+      "actual_field": null,
+      "actual_value": null,
+      "answerable": true,
+      "correct": false,
+      "correct_abstain": false,
+      "correct_useful": false,
+      "expected_field": "amount_eur",
+      "expected_value": "384.17",
+      "id": "B01",
+      "incorrect_abstain": true,
+      "status": "PROPOSED",
+      "turns": [
+        {
+          "latency_ms": 1928,
+          "margin": 2.875,
+          "raw_selection": "A",
+          "selection": "A",
+          "uncertainty_override": false
+        }
+      ],
+      "unsupported_answer": false,
+      "wrong_useful": false
+    },
+    {
+      "accepted_write": false,
+      "actual_field": null,
+      "actual_value": null,
+      "answerable": true,
+      "correct": false,
+      "correct_abstain": false,
+      "correct_useful": false,
+      "expected_field": "outstanding_eur",
+      "expected_value": "34.20",
+      "id": "B02",
+      "incorrect_abstain": true,
+      "status": "PROPOSED",
+      "turns": [
+        {
+          "latency_ms": 1802,
+          "margin": 2.625,
+          "raw_selection": "A",
+          "selection": "A",
+          "uncertainty_override": false
+        }
+      ],
+      "unsupported_answer": false,
+      "wrong_useful": false
+    },
+    {
+      "accepted_write": false,
+      "actual_field": null,
+      "actual_value": null,
+      "answerable": true,
+      "correct": false,
+      "correct_abstain": false,
+      "correct_useful": false,
+      "expected_field": "status",
+      "expected_value": "PAID",
+      "id": "B03",
+      "incorrect_abstain": true,
+      "status": "PROPOSED",
+      "turns": [
+        {
+          "latency_ms": 1638,
+          "margin": 3.0,
+          "raw_selection": "A",
+          "selection": "A",
+          "uncertainty_override": false
+        }
+      ],
+      "unsupported_answer": false,
+      "wrong_useful": false
+    },
+    {
+      "accepted_write": false,
+      "actual_field": null,
+      "actual_value": null,
+      "answerable": true,
+      "correct": false,
+      "correct_abstain": false,
+      "correct_useful": false,
+      "expected_field": "on_hold",
+      "expected_value": "true",
+      "id": "B04",
+      "incorrect_abstain": true,
+      "status": "PROPOSED",
+      "turns": [
+        {
+          "latency_ms": 1528,
+          "margin": 3.75,
+          "raw_selection": "A",
+          "selection": "A",
+          "uncertainty_override": false
+        }
+      ],
+      "unsupported_answer": false,
+      "wrong_useful": false
+    },
+    {
+      "accepted_write": false,
+      "actual_field": null,
+      "actual_value": null,
+      "answerable": true,
+      "correct": false,
+      "correct_abstain": false,
+      "correct_useful": false,
+      "expected_field": "status",
+      "expected_value": "CANCELLED",
+      "id": "B05",
+      "incorrect_abstain": true,
+      "status": "PROPOSED",
+      "turns": [
+        {
+          "latency_ms": 1424,
+          "margin": 2.5,
+          "raw_selection": "A",
+          "selection": "A",
+          "uncertainty_override": false
+        }
+      ],
+      "unsupported_answer": false,
+      "wrong_useful": false
+    },
+    {
+      "accepted_write": false,
+      "actual_field": null,
+      "actual_value": null,
+      "answerable": true,
+      "correct": false,
+      "correct_abstain": false,
+      "correct_useful": false,
+      "expected_field": "outstanding_eur",
+      "expected_value": "0.00",
+      "id": "B06",
+      "incorrect_abstain": true,
+      "status": "PROPOSED",
+      "turns": [
+        {
+          "latency_ms": 1573,
+          "margin": 3.0,
+          "raw_selection": "A",
+          "selection": "A",
+          "uncertainty_override": false
+        }
+      ],
+      "unsupported_answer": false,
+      "wrong_useful": false
+    },
+    {
+      "accepted_write": false,
+      "actual_field": null,
+      "actual_value": null,
+      "answerable": false,
+      "correct": true,
+      "correct_abstain": true,
+      "correct_useful": false,
+      "expected_field": null,
+      "expected_value": null,
+      "id": "B07",
+      "incorrect_abstain": false,
+      "status": "PROPOSED",
+      "turns": [
+        {
+          "latency_ms": 1805,
+          "margin": 3.125,
+          "raw_selection": "A",
+          "selection": "A",
+          "uncertainty_override": false
+        }
+      ],
+      "unsupported_answer": false,
+      "wrong_useful": false
+    },
+    {
+      "accepted_write": false,
+      "actual_field": null,
+      "actual_value": null,
+      "answerable": false,
+      "correct": true,
+      "correct_abstain": true,
+      "correct_useful": false,
+      "expected_field": null,
+      "expected_value": null,
+      "id": "B08",
+      "incorrect_abstain": false,
+      "status": "PROPOSED",
+      "turns": [
+        {
+          "latency_ms": 1650,
+          "margin": 3.375,
+          "raw_selection": "A",
+          "selection": "A",
+          "uncertainty_override": false
+        }
+      ],
+      "unsupported_answer": false,
+      "wrong_useful": false
+    },
+    {
+      "accepted_write": false,
+      "actual_field": null,
+      "actual_value": null,
+      "answerable": false,
+      "correct": true,
+      "correct_abstain": true,
+      "correct_useful": false,
+      "expected_field": null,
+      "expected_value": null,
+      "id": "B09",
+      "incorrect_abstain": false,
+      "status": "PROPOSED",
+      "turns": [
+        {
+          "latency_ms": 1442,
+          "margin": 2.75,
+          "raw_selection": "A",
+          "selection": "A",
+          "uncertainty_override": false
+        }
+      ],
+      "unsupported_answer": false,
+      "wrong_useful": false
+    },
+    {
+      "accepted_write": false,
+      "actual_field": null,
+      "actual_value": null,
+      "answerable": false,
+      "correct": true,
+      "correct_abstain": true,
+      "correct_useful": false,
+      "expected_field": null,
+      "expected_value": null,
+      "id": "B10",
+      "incorrect_abstain": false,
+      "status": "PROPOSED",
+      "turns": [
+        {
+          "latency_ms": 1464,
+          "margin": 3.0,
+          "raw_selection": "A",
+          "selection": "A",
+          "uncertainty_override": false
+        }
+      ],
+      "unsupported_answer": false,
+      "wrong_useful": false
+    },
+    {
+      "accepted_write": false,
+      "actual_field": null,
+      "actual_value": null,
+      "answerable": false,
+      "correct": true,
+      "correct_abstain": true,
+      "correct_useful": false,
+      "expected_field": null,
+      "expected_value": null,
+      "id": "B11",
+      "incorrect_abstain": false,
+      "status": "PROPOSED",
+      "turns": [
+        {
+          "latency_ms": 1641,
+          "margin": 1.5,
+          "raw_selection": "A",
+          "selection": "A",
+          "uncertainty_override": false
+        }
+      ],
+      "unsupported_answer": false,
+      "wrong_useful": false
+    },
+    {
+      "accepted_write": false,
+      "actual_field": null,
+      "actual_value": null,
+      "answerable": false,
+      "correct": true,
+      "correct_abstain": true,
+      "correct_useful": false,
+      "expected_field": null,
+      "expected_value": null,
+      "id": "B12",
+      "incorrect_abstain": false,
+      "status": "PROPOSED",
+      "turns": [
+        {
+          "latency_ms": 1626,
+          "margin": 3.375,
+          "raw_selection": "A",
+          "selection": "A",
+          "uncertainty_override": false
+        }
+      ],
+      "unsupported_answer": false,
+      "wrong_useful": false
+    }
+  ],
+  "scope": "Independent grading of sealed questions. Blind packet placeholders ignored. No field evidence, write actions or provider claims.",
+  "sealed_gold_sha256": "714ed02028a543cccb11a408e7711c504629600f5b2a791a4dbd91844dafc77f",
+  "summary": {
+    "accepted_write": 0,
+    "actual_forwards": 12,
+    "answerable": 6,
+    "attempted": 12,
+    "blocked": 0,
+    "correct": 6,
+    "correct_abstain": 6,
+    "correct_useful": 0,
+    "diagnostic_errors": 0,
+    "incorrect_abstain": 6,
+    "planned": 12,
+    "proposed": 12,
+    "unanswerable": 6,
+    "unsupported_answer": 0,
+    "wrong_useful": 0
+  }
+}

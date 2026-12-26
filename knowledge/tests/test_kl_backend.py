@@ -263,33 +263,31 @@ def test_the_answer_cache_hits_on_the_same_scope_and_version(
         "timings_ms": {"route": 0.1},
         "cached": "none",
     }
-    monkeypatch.setattr(backend_mod.cache_store, "data_version", lambda cur: 7)
     seen: dict[str, Any] = {}
 
-    def fake_get(cur: Any, scope: Scope, question: str, version: int) -> dict[str, Any]:
-        seen.update(scope=scope, question=question, version=version)
-        return stored
+    def fake_get(cur: Any, scope: Scope, question: str) -> tuple[int, dict[str, Any]]:
+        seen.update(scope=scope, question=question)
+        return 7, stored
 
-    monkeypatch.setattr(backend_mod.cache_store, "get_exact", fake_get)
+    monkeypatch.setattr(backend_mod.cache_store, "get_current", fake_get)
     run_as(FakeCursor())
-    hit = DbAnswerCache(FakeConnection).get(BUYER, "What is the total?")
-    assert seen == {"scope": BUYER, "question": "What is the total?", "version": 7}
+    generation, hit = DbAnswerCache(FakeConnection).get(BUYER, "What is the total?")
+    assert seen == {"scope": BUYER, "question": "What is the total?"}
+    assert generation == 7
     assert isinstance(hit, Answer)
     assert hit.value == Decimal("1200.50")
     assert hit.text == stored["text"]
 
 
 def test_the_answer_cache_misses_cleanly(run_as: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(backend_mod.cache_store, "data_version", lambda cur: 1)
-    monkeypatch.setattr(backend_mod.cache_store, "get_exact", lambda *a: None)
+    monkeypatch.setattr(backend_mod.cache_store, "get_current", lambda *a: (1, None))
     run_as(FakeCursor())
-    assert DbAnswerCache(FakeConnection).get(BUYER, "unseen") is None
+    assert DbAnswerCache(FakeConnection).get(BUYER, "unseen") == (1, None)
 
 
-def test_the_answer_cache_stores_the_answer_under_the_current_version(
+def test_the_answer_cache_stores_only_under_the_generation_that_was_read(
     run_as: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(backend_mod.cache_store, "data_version", lambda cur: 3)
     written: dict[str, Any] = {}
 
     def fake_put(
@@ -300,7 +298,7 @@ def test_the_answer_cache_stores_the_answer_under_the_current_version(
     monkeypatch.setattr(backend_mod.cache_store, "put", fake_put)
     run_as(FakeCursor())
     answer = Answer("hybrid", "text", (), None, {"route": 0.1})
-    DbAnswerCache(FakeConnection).put(BUYER, "q", answer)
+    DbAnswerCache(FakeConnection).put(BUYER, "q", 3, answer)
     assert written["version"] == 3
     assert written["answer"]["text"] == "text"
 

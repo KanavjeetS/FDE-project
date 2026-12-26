@@ -1,0 +1,14 @@
+{
+  "status": "predeclared before native execution",
+  "baseline": "1526f695f81b6b6495851aeb35e5ed663e065d6b",
+  "scope": "Synthetic signed local HTTP via actual MCP, PostgreSQL, cache and audit, no model nor external traffic.",
+  "personas": ["ct-buyer", "ct-ap-manager", "ct-ap-manager-2", "ct-nobody"],
+  "policy": "The first three see all fixture ontology rows under the existing views; nobody sees no rows. AP managers share finance role/group but have different principal hashes.",
+  "arms": [{"name": "sequential", "supplier_ids": [0,1,2,3,4,5,6,999], "max_active_clients": 1}, {"name":"concurrent","supplier_ids":[8,9,10,11,12,13,14,998],"max_active_clients":4}],
+  "schedule": "Sequential then concurrent, each cold then warm; seeded shuffled order within each cohort (seed=92641). All four clients ask the same key and route; different cohorts have disjoint keys. One session per identity, pool size four. A round waits for all responses before proceeding.",
+  "gold": "For present suppliers, open counts are i modulo 4; hidden or absent counts are zero. Object citations for authorized present suppliers must identify the exact supplier and contain its name; hidden/absent must not expose names. Three authorized scopes and one denied scope have identical-question isolated keys. Absent controls are not ranked as production negatives.",
+  "controls": "Malformed signer yields 401 and denied audit; unauthorized extra scope parameter rejected with RPC invalid params; no successful cache/audit receipt from either. Count and cache-state mutation controls exercise the gold oracle.",
+  "pass": "256 expected gold responses (128 cold, 128 exact warm), 128 unique cache keys across four independently derived scope hashes, one ok and cached audit per user/question, explicit denied controls, actual client overlap in concurrent arm, no failures nor skipped native test.",
+  "timings": "All raw wall time in ns, grouped by arm/route/cold-or-warm with p50/p95; per-call overlap is client-observed, not measured database parallelism. No preset latency target; report adverse tails and failed attempts.",
+  "limits": "One bounded test, extractive deterministic answers, four principals under one role schema, no live IDP, cross-tenant proof, production, original Gate8 corpus or peak throughput."
+}

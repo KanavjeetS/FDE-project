@@ -24,6 +24,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Final
+from uuid import uuid4
 
 import psycopg
 
@@ -642,7 +643,9 @@ def _run(size: int, seed: str, no_force: bool) -> int:
         frozenset() if no_force else read_forced(WORK_DIR / FORCED_NAME, WORK_DIR / FORCED_SHA_NAME)
     )
     now = datetime.now(UTC)
-    load_id = new_load_id(STEP, now)
+    # Each invocation needs its own journal receipt, even at the very same timestamp.
+    # This nonce is not an input to selection, rendering or the reproducible sample hash.
+    load_id = f"{new_load_id(STEP, now)}-{uuid4().hex}"
     conn = connect_loader()
     try:
         pop = population(conn, settings, forced)

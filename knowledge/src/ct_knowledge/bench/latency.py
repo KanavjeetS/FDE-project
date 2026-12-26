@@ -18,7 +18,6 @@ import socket
 import threading
 import time
 import urllib.parse
-import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Final
@@ -27,11 +26,12 @@ import uvicorn
 
 from ct_dataplane.db import connect_app
 from ct_knowledge import timing
-from ct_knowledge.__main__ import fetch_jwks, server_config
+from ct_knowledge.__main__ import server_config
 from ct_knowledge.audit import PgAuditSink
 from ct_knowledge.auth import JwksCache, load_users
 from ct_knowledge.backend import DbAnswerCache, open_backend
 from ct_knowledge.bench.common import BENCH_USERS, Question, password_envs, percentile
+from ct_knowledge.bench.safety import local_json
 from ct_knowledge.ingest.embed import Embedder
 from ct_knowledge.mcp_server import KnowledgeService, build_app
 
@@ -81,14 +81,7 @@ def fetch_token(issuer: str, username: str, password: str, *, client_id: str = "
             "scope": "openid",
         }
     ).encode("utf-8")
-    request = urllib.request.Request(  # noqa: S310 - the realm token URL, http or https only
-        f"{issuer}/protocol/openid-connect/token",
-        data=body,
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-        method="POST",
-    )
-    with urllib.request.urlopen(request, timeout=TOKEN_TIMEOUT_S) as reply:  # noqa: S310
-        document = json.loads(reply.read().decode("utf-8"))
+    document = local_json(f"{issuer}/protocol/openid-connect/token", body, timeout=TOKEN_TIMEOUT_S)
     token = document.get("access_token")
     if not isinstance(token, str) or not token:
         raise RuntimeError(f"no access token for {username}")
@@ -347,7 +340,7 @@ def build_app_for(values: Mapping[str, str], *, embedder: Embedder | None = None
     return build_app(
         service,
         issuer=config.issuer,
-        jwks=JwksCache(lambda: fetch_jwks(config.jwks_url)),
+        jwks=JwksCache(lambda: local_json(config.jwks_url)),
         users=load_users(),
         sink=PgAuditSink(lambda: connect_app(values)),
     )

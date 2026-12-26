@@ -6,8 +6,8 @@ from __future__ import annotations
 from typing import Any
 
 import httpx
-from fastapi.testclient import TestClient
 from webapi_support import FakeConn, FakePool, login, make_settings
+from webapi_support import LoopbackClient as TestClient
 
 from ct_webapi import limits
 from ct_webapi.actions_client import ActionsClient

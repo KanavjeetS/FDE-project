@@ -116,7 +116,7 @@ reset-db: ## Drop the local Postgres volume so schemas re-initialise (needs CONF
 
 # ─── quality gates ──────────────────────────────────────────────────────────
 
-lint: py-install web-install ## Ruff, ruff format check, mypy strict, and ESLint for web/
+lint: py-install-core web-install ## Ruff, ruff format check, mypy strict, and ESLint for web/
 	uv run ruff check .
 	uv run ruff format --check .
 	uv run mypy
@@ -124,10 +124,16 @@ lint: py-install web-install ## Ruff, ruff format check, mypy strict, and ESLint
 
 test: test-py test-web smoke ## Python and web unit tests, then the stack smoke tests (needs make up first)
 
-py-install: ## Sync every uv workspace member from uv.lock (run by lint and test-py)
-	uv sync --locked --all-packages
+# Keep dependency sync inexact in the core path: running tests must not uninstall
+# the deliberately installed, heavyweight OCR extra from a developer environment.
+.PHONY: py-install-core py-install
+py-install-core: ## Locked base toolchain for the offline lint and test suite (no OCR needed)
+	uv sync --locked --all-packages --inexact
 
-test-py: py-install ## Python unit tests across the uv workspace (coverage gate 85%), then ct_hooks host tests
+py-install: ## Full toolchain including optional binary-document conversion and OCR
+	uv sync --locked --all-packages --extra documents
+
+test-py: py-install-core ## Python unit tests across the uv workspace (coverage gate 85%), then ct_hooks host tests
 	uv run pytest -q --cov --cov-report=term-missing
 	@# ct_hooks shares test file names with the workspace (test_run.py), so it is collected on its own.
 	uv run pytest -q --no-cov erpnext/ct_hooks/tests
@@ -348,7 +354,7 @@ kl-mcp: env py-install ## Run the knowledge MCP server on 127.0.0.1:$${KL_MCP_PO
 	set -a; . ./.env 2>/dev/null; set +a; uv run python -m ct_knowledge
 
 bench: env py-install ## Knowledge-layer before/after benchmark: build/kl-bench/report.md and results.json (Phase 8)
-	set -a; . ./.env 2>/dev/null; set +a; uv run python -m ct_knowledge.bench.report
+	set -a; . ./.env 2>/dev/null; set +a; uv run python -m ct_knowledge.bench.report --disposable-db "$${BENCH_DISPOSABLE_DB:?name the dedicated local ct_bench_* fixture}" --run-id "$${BENCH_RUN_ID:?generate a fresh benchmark invocation ID}"
 
 .PHONY: agent-bench-static agent-bench
 AGENT_BENCH_BUDGET_USD ?= 10

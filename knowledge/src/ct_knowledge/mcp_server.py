@@ -26,13 +26,17 @@ from mcp.server.mcpserver import MCPServer
 
 from ct_knowledge import metrics, router, timing
 from ct_knowledge.answer import (
+    CAPPED_BREAKDOWNS,
+    SUPPLIER_ROW_LIMIT,
     Answer,
+    Clarification,
     Evidence,
     GraphEvidence,
     LlmClient,
     MetricEvidence,
     ObjectEvidence,
     Passage,
+    TypedMetric,
     build,
     metric_value,
 )
@@ -115,9 +119,9 @@ class KnowledgeBackend(Protocol):
 class AnswerCache(Protocol):
     """Keyed by scope and question (D9). A hit is returned with cached='exact'."""
 
-    def get(self, scope: Scope, question: str) -> Answer | None: ...
+    def get(self, scope: Scope, question: str) -> tuple[int, Answer | None]: ...
 
-    def put(self, scope: Scope, question: str, answer: Answer) -> None: ...
+    def put(self, scope: Scope, question: str, generation: int, answer: Answer) -> None: ...
 
 
 def _clean_query(text: str) -> str:
@@ -213,9 +217,10 @@ class KnowledgeService:
         # Each figure below is this request's own: a cache hit reports its cache read, a cold answer
         # reports its cache read and write (one "cache" stage) plus route, retrieve and answer.
         with timing.recording() as stages:
+            generation: int | None = None
             if self._cache is not None:
                 with timing.stage("cache"):
-                    hit = self._cache.get(scope, text)
+                    generation, hit = self._cache.get(scope, text)
                 if hit is not None:
                     return replace(hit.with_cache("exact"), timings_ms=dict(stages))
             with timing.stage("route"):
@@ -224,12 +229,14 @@ class KnowledgeService:
                 evidence = self._gather(scope, route, text)
             with timing.stage("answer"):
                 built = build(route.kind, text, evidence, llm=self._llm)
-            if self._cache is not None:
+            if self._cache is not None and generation is not None:
                 with timing.stage("cache"):
-                    self._cache.put(scope, text, built)
+                    self._cache.put(scope, text, generation, built)
         return replace(built, timings_ms=dict(stages))
 
     def _gather(self, scope: Scope, route: router.Route, text: str) -> list[Evidence]:
+        if route.kind == "clarify":
+            return [Clarification()]
         if route.kind == "composite":
             gathered: list[Evidence] = []
             for part in route.parts:
@@ -237,7 +244,29 @@ class KnowledgeService:
             return gathered
         if route.kind == "sql":
             params = route.params.get("params") or {}
-            return [self.query_metric(scope, str(route.params["metric"]), params)]
+            evidence = self.query_metric(scope, str(route.params["metric"]), params)
+            if evidence.name in {"invoice_summary", "open_po_summary", "invoices_by_status"}:
+                if route.measure is None:
+                    return [Clarification()]
+                return [TypedMetric(evidence, route.measure, params)]
+            # Legacy breakdowns cap the displayed suppliers. If the cap is
+            # reached, evaluate the scalar over the complete scoped population.
+            if (
+                not params.get("supplier_code")
+                and evidence.name in CAPPED_BREAKDOWNS
+                and len(evidence.rows) >= SUPPLIER_ROW_LIMIT
+            ):
+                is_po = evidence.name == "open_po_value"
+                scalar_params = (
+                    {}
+                    if is_po
+                    else {"population": "held" if evidence.name == "invoices_on_hold" else "open"}
+                )
+                scalar = self.query_metric(
+                    scope, "open_po_summary" if is_po else "invoice_summary", scalar_params
+                )
+                return [TypedMetric(scalar, "sum", scalar_params)]
+            return [evidence]
         if route.kind == "lookup":
             entities = route.params.get("entities", {})
             return [self._backend.lookup(scope, kind, key) for kind, key in _entity_pairs(entities)]

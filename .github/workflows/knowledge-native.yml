@@ -1,0 +1,130 @@
+# Disposable synthetic database and action-boundary proofs: no project credentials or deployment.
+name: knowledge-native
+on:
+  pull_request:
+    paths:
+      - 'knowledge/**'
+      - 'assistant/**'
+      - 'actions/**'
+      - 'infra/scripts/check_dispatch_fixture.py'
+      - 'infra/postgres/**'
+      - 'uv.lock'
+      - '.github/workflows/knowledge-native.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: knowledge-native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  private-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      BASELINE: a56110c77807caffacc600a1a2f30357447621af
+      CT_KL_CACHE_NATIVE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          enable-cache: false
+      - name: Install PostgreSQL 17 and pgvector from signed packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get -qq update
+          if ! apt-cache show postgresql-17-pgvector >/dev/null 2>&1; then
+            # https://www.postgresql.org/download/linux/ubuntu/ (official apt key and fingerprint)
+            curl --proto '=https' --tlsv1.2 -fsSL --max-time 30 https://www.postgresql.org/media/keys/ACCC4CF8.asc -o "$RUNNER_TEMP/pgdg.asc"
+            test "$(gpg --batch --show-keys --with-colons "$RUNNER_TEMP/pgdg.asc" | awk -F: '$1=="fpr" && !seen {print $10; seen=1}')" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+            sudo install -m 0644 "$RUNNER_TEMP/pgdg.asc" /usr/share/keyrings/ct-scratch-pgdg.asc
+            echo 'deb [signed-by=/usr/share/keyrings/ct-scratch-pgdg.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/ct-scratch-pgdg.list >/dev/null
+            sudo apt-get -qq update
+          fi
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y postgresql-17 postgresql-17-pgvector
+          dpkg-query -W postgresql-17 postgresql-17-pgvector
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+      - name: Install locked Python environment
+        run: uv sync --locked --package ct-workspace --package ct-assistant --package ct-actions --group dev
+      - name: Verify restricted-role RLS, invalidation and a real unique-index conflict
+        shell: bash
+        run: |
+          set -euo pipefail
+          .venv/bin/python -m pytest -q knowledge/tests/test_kl_cache_postgres.py -k 'not mixed_scope' --junitxml="$RUNNER_TEMP/cache-proof.xml"
+          .venv/bin/python knowledge/tests/check_native_cache_receipt.py junit "$RUNNER_TEMP/cache-proof.xml" 2
+          .venv/bin/python -m pytest -q knowledge/tests/test_kl_reader_pool_postgres.py --junitxml="$RUNNER_TEMP/pool-proof.xml"
+          .venv/bin/python knowledge/tests/check_native_cache_receipt.py junit "$RUNNER_TEMP/pool-proof.xml" 6
+      - name: Matched synthetic exact-cache timings on baseline and candidate
+        shell: bash
+        env:
+          CT_KL_CACHE_BENCH: '1'
+        run: |
+          set -euo pipefail
+          base="$RUNNER_TEMP/fde-cache-baseline"
+          git worktree add --detach "$base" "$BASELINE"
+          cp knowledge/tests/test_kl_cache_postgres.py "$base/knowledge/tests/"
+          candidate=$(git rev-parse HEAD)
+          printf 'candidate=%s baseline=%s\n' "$candidate" "$BASELINE"
+          for pass in baseline-1 candidate-1 candidate-2 baseline-2; do
+            tree="$GITHUB_WORKSPACE"
+            if [[ $pass == baseline-* ]]; then tree="$base"; fi
+            (cd "$tree"; PYTHONPATH="$tree/knowledge/src:$tree/dataplane/src" "$GITHUB_WORKSPACE/.venv/bin/python" -m pytest -qs knowledge/tests/test_kl_cache_postgres.py -k mixed_scope_exact_lookup_latency --junitxml="$RUNNER_TEMP/$pass.xml") | tee "$RUNNER_TEMP/$pass.log"
+            .venv/bin/python knowledge/tests/check_native_cache_receipt.py junit "$RUNNER_TEMP/$pass.xml" 1
+            .venv/bin/python knowledge/tests/check_native_cache_receipt.py timings "$RUNNER_TEMP/$pass.log" "$pass" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Isolate the connection strategy on one candidate and unprivileged login
+        shell: bash
+        env:
+          CT_KL_CACHE_BENCH: '1'
+        run: |
+          set -euo pipefail
+          for pass in direct-1 pooled-1 pooled-2 direct-2; do
+            CT_KL_CACHE_TRANSPORT_ARM="${pass%-*}" .venv/bin/python -m pytest -qs knowledge/tests/test_kl_cache_postgres.py -k mixed_scope_exact_lookup_latency --junitxml="$RUNNER_TEMP/$pass.xml" | tee "$RUNNER_TEMP/$pass.log"
+            .venv/bin/python knowledge/tests/check_native_cache_receipt.py junit "$RUNNER_TEMP/$pass.xml" 1
+            .venv/bin/python knowledge/tests/check_native_cache_receipt.py timings "$RUNNER_TEMP/$pass.log" "$pass" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Measure actual authenticated HTTP lookup and count routes on disposable synthetic data
+        shell: bash
+        env:
+          CT_KL_HTTP_DIAGNOSTIC: '1'
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/served-timings"
+          mkdir -p "$directory"
+          for trial in direct-1 pooled-1 pooled-2 direct-2; do
+            CT_KL_HTTP_ARM="${trial%-*}" .venv/bin/python -m pytest -qs knowledge/tests/test_served_financial_timing.py \
+              --junitxml="$directory/$trial.xml" | tee "$directory/$trial.log"
+          done
+          .venv/bin/python knowledge/tests/check_served_timing.py "$directory" > "$directory/result.json"
+          .venv/bin/python -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))["pooled_by_mode"],indent=2))' \
+            "$directory/result.json" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify dedicated benchmark DB identity, restore durability and four-persona HTTP
+        shell: bash
+        env:
+          CT_KL_RECOVERY_NATIVE: '1'
+          CT_KL_CACHE_LOOPBACK: '1'
+          CT_KL_MULTIPERSONA: '1'
+        run: |
+          set -euo pipefail
+          for kind in guard restore workload; do
+            case "$kind" in
+              guard) path=knowledge/tests/test_bench_guard_postgres.py ;;
+              restore) path=knowledge/tests/test_native_recovery.py ;;
+              workload) path=knowledge/tests/test_multipersona_served.py ;;
+            esac
+            .venv/bin/python -m pytest -qs "$path" --junitxml="$RUNNER_TEMP/$kind.xml" | tee "$RUNNER_TEMP/$kind.log"
+            .venv/bin/python knowledge/tests/check_operational_receipts.py "$kind" "$RUNNER_TEMP/$kind.xml" "$RUNNER_TEMP/$kind.log" --require-trgm | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Verify durable reviewer decisions and matching retry receipts with fake actions
+        run: .venv/bin/python infra/scripts/check_dispatch_fixture.py "$RUNNER_TEMP/dispatch-proof.xml"

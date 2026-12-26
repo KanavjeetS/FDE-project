@@ -248,3 +248,15 @@ def test_the_docling_converter_writes_the_bytes_and_returns_markdown(
 
     assert DoclingConverter().to_text(b"%PDF-1.4", ".pdf") == "# Invoice"
     assert seen == {"name": "document.pdf", "bytes": b"%PDF-1.4"}
+
+
+def test_missing_optional_converter_explains_binary_install(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def blocked(name: str) -> object:
+        assert name == "docling.document_converter"
+        raise ModuleNotFoundError("not installed", name="docling")
+
+    monkeypatch.setattr("ct_dataplane.connectors.documents.import_module", blocked)
+    with pytest.raises(RuntimeError, match=r"ct-dataplane\[documents\]"):
+        DoclingConverter().to_text(b"dummy", ".pdf")

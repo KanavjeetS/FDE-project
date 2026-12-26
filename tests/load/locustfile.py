@@ -285,7 +285,7 @@ def _free_ram_mb() -> float:
     return 0.0
 
 
-def _docker_lines(args: list[str]) -> list[str]:
+def _docker_lines(args: list[str]) -> list[str] | None:
     try:
         # Fixed argv: docker with a subcommand from this module only, no shell.
         proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
@@ -296,21 +296,27 @@ def _docker_lines(args: list[str]) -> list[str]:
             check=False,
         )
     except (OSError, subprocess.SubprocessError):
-        return []
-    return proc.stdout.splitlines() if proc.returncode == 0 else []
+        return None
+    return proc.stdout.splitlines() if proc.returncode == 0 else None
 
 
-def _oom_killed() -> list[str]:
+def _oom_killed() -> list[str] | None:
     ids = _docker_lines(["ps", "-aq"])
     if not ids:
-        return []
+        return None  # an absent/unobservable stack is not evidence of zero OOMs
     lines = _docker_lines(["inspect", "-f", "{{.Name}} {{.State.OOMKilled}}", *ids])
-    return [line.split()[0].lstrip("/") for line in lines if line.endswith("true")]
+    if lines is None or len(lines) != len(ids):
+        return None
+    observed = [line.rsplit(" ", 1) for line in lines]
+    if any(len(row) != 2 or not row[0] or row[1] not in {"true", "false"} for row in observed):
+        return None
+    return [name.lstrip("/") for name, killed in observed if killed == "true"]
 
 
 def _erp_cpu_pct() -> float | None:
     values: list[float] = []
-    for line in _docker_lines(["stats", "--no-stream", "--format", "{{.Name}}|{{.CPUPerc}}"]):
+    lines = _docker_lines(["stats", "--no-stream", "--format", "{{.Name}}|{{.CPUPerc}}"])
+    for line in lines or []:
         name, _, pct = line.partition("|")
         if ERP_MATCH in name:
             try:

@@ -669,6 +669,39 @@ def test_main_with_no_force_writes_the_three_files(
     assert (tmp_path / "sample_summary.json").exists()
 
 
+def test_same_timestamp_runs_get_distinct_receipts_for_identical_sample(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # ops.load_run's real PK is (load_id), not (load_id, started_at).
+    import sqlite3
+
+    class FrozenClock(datetime):
+        @classmethod
+        def now(cls, tz: object = None) -> datetime:
+            return CREATED
+
+    _main_setup(monkeypatch, tmp_path, [_po("po.bpi.1"), _po("po.bpi.2")])
+    monkeypatch.setattr(sample, "datetime", FrozenClock)
+    journal = sqlite3.connect(":memory:")
+    try:
+        journal.execute("CREATE TABLE receipt (load_id TEXT PRIMARY KEY, digest TEXT)")
+
+        def start(conn: object, *, load_id: str, file_sha256: str, **kwargs: object) -> None:
+            journal.execute("INSERT INTO receipt VALUES (?, ?)", (load_id, file_sha256))
+
+        monkeypatch.setattr(sample.runlog, "start", start)
+        for _ in range(2):
+            assert sample.main(["--size", "2", "--no-force", "--seed", SEED_A]) == 0
+        assert journal.execute(
+            "SELECT count(*), count(DISTINCT digest) FROM receipt"
+        ).fetchone() == (2, 1)
+        assert journal.execute("SELECT digest FROM receipt LIMIT 1").fetchone() == (
+            hashlib.sha256((tmp_path / "sample.jsonl").read_bytes()).hexdigest(),
+        )
+    finally:
+        journal.close()
+
+
 def test_main_exits_3_when_a_forced_po_is_outside_the_population(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

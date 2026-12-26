@@ -185,10 +185,15 @@ def run(
 def _s3_client(settings: Settings) -> ObjectStore:
     import boto3  # type: ignore[import-untyped]  # boto3 ships no type hints
     from botocore.config import Config  # type: ignore[import-untyped]  # no stubs
+    from botocore.configprovider import ConstantProvider  # type: ignore[import-untyped]
+    from botocore.session import Session  # type: ignore[import-untyped]
 
-    # The keys are explicit and the profile is pinned to `default`: an AWS_PROFILE that names no
-    # profile of this machine must not stop the anchor (botocore raises ProfileNotFound for it).
-    session = boto3.session.Session(profile_name="default")
+    # This endpoint uses explicit S3-compatible credentials. Disable ambient profile
+    # selection on this private session only. Forcing "default" requires a file-backed
+    # profile on pristine hosts, even when credentials are supplied explicitly.
+    local = Session()
+    local.get_component("config_store").set_config_provider("profile", ConstantProvider(None))
+    session = boto3.session.Session(botocore_session=local)
     client: Any = session.client(
         "s3",
         endpoint_url=settings.s3_endpoint,

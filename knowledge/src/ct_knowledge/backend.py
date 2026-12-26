@@ -32,6 +32,8 @@ VALUE_COLUMNS: Final[dict[str, str | None]] = {
     "open_po_value": "open_po_value_eur",
     "invoices_by_status": "total_amount_eur",
     "documents_by_source": None,
+    "invoice_summary": None,
+    "open_po_summary": None,
 }
 # Fixed statements, one per kind. Ontology kinds read the role-guarded kl.v_* views.
 OBJECT_SQL: Final[dict[str, str]] = {
@@ -59,9 +61,9 @@ Connect = Callable[[], Any]
 
 
 @contextmanager
-def _reader(connect: Connect, scope: Scope) -> Iterator[Any]:
+def _reader(connect: Connect, scope: Scope, *, vector_search: bool = False) -> Iterator[Any]:
     """One connection and one scoped transaction, yielding its cursor."""
-    with connect() as conn, scoped(conn, scope) as cur:
+    with connect() as conn, scoped(conn, scope, vector_search=vector_search) as cur:
         yield cur
 
 
@@ -91,7 +93,7 @@ class DbBackend:
     def search(self, scope: Scope, query: str, k: int) -> list[Passage]:
         with timing.stage("embed"):
             vector = self._embedder.embed([query])[0]
-        with _reader(self._connect, scope) as cur, timing.stage("sql"):
+        with _reader(self._connect, scope, vector_search=True) as cur, timing.stage("sql"):
             hits = hybrid.search(cur, query, vector, k=k, reranker=self._reranker)
             ordinals = _ordinals(cur, [hit.chunk_id for hit in hits])
         return [
@@ -124,7 +126,11 @@ class DbBackend:
             rows = tuple(dict(zip(names, row, strict=True)) for row in cur.fetchall())
         return MetricEvidence(
             name=name,
-            view=f"kl.v_metric_{name}",
+            view={
+                "invoice_summary": "kl.v_invoice",
+                "open_invoice_value": "kl.v_invoice",
+                "open_po_summary": "kl.v_purchase_order",
+            }.get(name, f"kl.v_metric_{name}"),
             rows=rows,
             value_column=VALUE_COLUMNS[name],
         )
@@ -160,16 +166,14 @@ class DbAnswerCache:
     def __init__(self, connect: Connect) -> None:
         self._connect = connect
 
-    def get(self, scope: Scope, question: str) -> Answer | None:
+    def get(self, scope: Scope, question: str) -> tuple[int, Answer | None]:
         with _reader(self._connect, scope) as cur:
-            version = cache_store.data_version(cur)
-            stored = cache_store.get_exact(cur, scope, question, version)
-        return None if stored is None else answer_from_dict(stored)
+            generation, stored = cache_store.get_current(cur, scope, question)
+        return generation, None if stored is None else answer_from_dict(stored)
 
-    def put(self, scope: Scope, question: str, answer: Answer) -> None:
+    def put(self, scope: Scope, question: str, generation: int, answer: Answer) -> None:
         with _reader(self._connect, scope) as cur:
-            version = cache_store.data_version(cur)
-            cache_store.put(cur, scope, question, version, answer.to_dict())
+            cache_store.put(cur, scope, question, generation, answer.to_dict())
 
 
 def answer_from_dict(stored: Mapping[str, Any]) -> Answer:
@@ -194,14 +198,16 @@ def model_dir(values: Mapping[str, str]) -> Path:
     return path if path.is_absolute() else REPO_ROOT / path
 
 
-def open_backend(values: Mapping[str, str], *, embedder: Embedder | None = None) -> DbBackend:
+def open_backend(
+    values: Mapping[str, str], *, embedder: Embedder | None = None, connect: Connect | None = None
+) -> DbBackend:
     """The backend the server runs: the app role's connections, the pinned embedder, the reranker
     only when KL_RERANK is on. The models load on first use, not here."""
     directory = model_dir(values)
     rerank_on = values.get("KL_RERANK", "0").strip().lower() in RERANK_ON
     reranker: Reranker | None = FastReranker(directory) if rerank_on else None
     return DbBackend(
-        lambda: connect_app(values),
+        connect if connect is not None else lambda: connect_app(values),
         embedder=embedder if embedder is not None else FastEmbedder(directory),
         catalog=metrics.load_catalog(),
         reranker=reranker,
