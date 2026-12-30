@@ -21,10 +21,11 @@ REFS = {
     "draft": "dcb69a896d13daa39171d2e6bcd9e6923a63e17c",
 }
 OPS = "b7d17c18cb353cecc74d4f2807ed6271547d9adeba3b8463e06d46d244c15b4e"
+BILLING = "06923c951400e6244f6cc0eb7323e6e0552d1624f169965bfc869f3f3c0b5716"
 BOOKS = {
     "local/reports/operations_workbook.xlsx": OPS,
     "s3/reports/operations_workbook.xlsx": OPS,
-    "sharepoint/finance/billing_snapshot.xlsx": "06923c951400e6244f6cc0eb7323e6e0552d1624f169965bfc869f3f3c0b5716",
+    "sharepoint/finance/billing_snapshot.xlsx": BILLING,
 }
 
 
