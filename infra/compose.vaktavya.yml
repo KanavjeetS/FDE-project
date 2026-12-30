@@ -1,0 +1,20 @@
+# Public control tests only. Supply a preloaded, reviewed Python 3.12 digest.
+name: vaktavya-m1-controls
+services:
+  controls:
+    image: "python@${VE_PYTHON_DIGEST:?supply approved local Python 3.12 sha256 digest}"
+    pull_policy: never
+    network_mode: none
+    read_only: true
+    user: "65534:65534"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 32
+    mem_limit: 256m
+    cpus: 1.0
+    working_dir: /control
+    volumes:
+      - ../tests/vaktavya:/control:ro
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
+    command: ["python", "-IB", "-m", "unittest", "discover", "-s", ".", "-v"]
