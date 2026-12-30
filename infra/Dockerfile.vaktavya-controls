@@ -1,0 +1,10 @@
+# Build with a dedicated wheelhouse context and reviewed Python 3.12 base.
+ARG VE_PYTHON_DIGEST
+FROM python@${VE_PYTHON_DIGEST}
+COPY requirements.txt /tmp/controls.txt
+COPY wheels/ /tmp/wheels/
+RUN python -Im pip install --no-index --no-cache-dir --disable-pip-version-check \
+    --only-binary=:all: --require-hashes --find-links=/tmp/wheels -r /tmp/controls.txt \
+    && python -Im pip check && rm -rf /tmp/wheels /tmp/controls.txt
+WORKDIR /control
+USER 65534:65534

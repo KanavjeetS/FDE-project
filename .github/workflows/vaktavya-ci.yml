@@ -1,0 +1,27 @@
+name: Vaktavya public controls
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  public-controls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: "0.13.15"
+          enable-cache: false
+      - name: Prepare only the locked public-control dependencies
+        run: |
+          uv lock --check --offline --no-python-downloads
+          uv sync --locked --only-group vaktavya-controls --no-build --no-python-downloads
+      - name: Require all registered baseline and evaluation controls
+        run: .venv/bin/python -IB tests/vaktavya/run_public.py

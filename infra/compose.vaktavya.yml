@@ -1,0 +1,31 @@
+# Prebuilt local controls image only. The test process has no network or service credentials.
+name: vaktavya-m1-controls
+services:
+  controls:
+    image: "${VE_CONTROLS_IMAGE:?supply the approved local controls image ID}"
+    pull_policy: never
+    network_mode: none
+    read_only: true
+    user: "65534:65534"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 32
+    mem_limit: 256m
+    cpus: 1.0
+    working_dir: /control
+    volumes:
+      - ../uv.lock:/control/uv.lock:ro
+      - ../tests/vaktavya/run_public.py:/control/tests/vaktavya/run_public.py:ro
+      - ../tests/vaktavya/public-tests.json:/control/tests/vaktavya/public-tests.json:ro
+      - ../tests/vaktavya/replay.py:/control/tests/vaktavya/replay.py:ro
+      - ../tests/vaktavya/evaluator.py:/control/tests/vaktavya/evaluator.py:ro
+      - ../tests/vaktavya/test_baseline.py:/control/tests/vaktavya/test_baseline.py:ro
+      - ../tests/vaktavya/test_evaluator_controls.py:/control/tests/vaktavya/test_evaluator_controls.py:ro
+      - ../tests/vaktavya/freeze/receipt.py:/control/tests/vaktavya/freeze/receipt.py:ro
+      - ../tests/vaktavya/freeze/custody.py:/control/tests/vaktavya/freeze/custody.py:ro
+      - ../tests/vaktavya/freeze/rehearsal.py:/control/tests/vaktavya/freeze/rehearsal.py:ro
+      - ../tests/vaktavya/freeze/gold.schema.json:/control/tests/vaktavya/freeze/gold.schema.json:ro
+      - ../tests/vaktavya/freeze/test_freeze.py:/control/tests/vaktavya/freeze/test_freeze.py:ro
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
+    command: ["python", "-IB", "tests/vaktavya/run_public.py"]

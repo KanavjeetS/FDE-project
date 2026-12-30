@@ -20,6 +20,7 @@ members = [
 ]
 
 [dependency-groups]
+vaktavya-controls = ["cryptography", "jsonschema"]
 dev = [
   "pytest>=8.3",
   "pytest-cov>=5.0",

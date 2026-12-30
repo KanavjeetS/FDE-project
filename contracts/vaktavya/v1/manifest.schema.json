@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vaktavya.invalid/v1/public-baseline.schema.json",
+  "title": "M1 public diagnostic receipt, ineligible for release evidence",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol","release_credit","started","elapsed_ms","python","openpyxl","fixtures","tools","evidence","iteration"],
+  "properties": {
+    "protocol": {"const":"M1.public.v1"},
+    "release_credit": {"const":false},
+    "iteration": {"enum":[1,2]},
+    "started": {"type":"string","format":"date-time"},
+    "elapsed_ms": {"type":"integer","minimum":0},
+    "python": {"type":"string","pattern":"^3[.]12[.][0-9]+$"},
+    "openpyxl": {"const":"3.1.5"},
+    "fixtures": {
+      "type":"object", "maxProperties":3,
+      "required":["local/reports/operations_workbook.xlsx","s3/reports/operations_workbook.xlsx","sharepoint/finance/billing_snapshot.xlsx"],
+      "additionalProperties":{"$ref":"#/$defs/hash"}
+    },
+    "tools": {
+      "type":"object","maxProperties":2,"required":["public_probe.py","replay.py"],
+      "additionalProperties":{"$ref":"#/$defs/hash"}
+    },
+    "evidence": {
+      "type":"object","additionalProperties":false,
+      "required":["ref","tree","exits","fetch","locks","load","probe"],
+      "properties":{
+        "ref":{"enum":["a56110c77807caffacc600a1a2f30357447621af","dcb69a896d13daa39171d2e6bcd9e6923a63e17c"]},
+        "tree":{"type":"string","pattern":"^[0-9a-f]{40}$"},
+        "exits":{"type":"array","minItems":3,"maxItems":3,"items":{"type":"integer"}},
+        "fetch":{"type":"array","minItems":14,"maxItems":14,"uniqueItems":true,"items":{"type":"string","pattern":"^PASS test_"}},
+        "locks":{"type":"object","maxProperties":2,"required":["uv.lock","web/pnpm-lock.yaml"],"additionalProperties":{"$ref":"#/$defs/hash"}},
+        "load":{"type":"object","required":["scope","fixture_sha256","implementation_sha256","matched","total","results"]},
+        "probe":{"type":"object","required":["vectors","routes","r1","r2","keys","books"]}
+      }
+    }
+  },
+  "$defs":{"hash":{"type":"string","pattern":"^[0-9a-f]{64}$"}}
+}
