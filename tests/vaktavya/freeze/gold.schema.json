@@ -1,0 +1,286 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vaktavya.invalid/spec/gold.schema.json",
+  "title": "One frozen independently adjudicated gold case",
+  "description": "Decimal facts use canonical decimal strings. Evidence locator uses exact location and source/span hashes. Denied cases do not expose hidden IDs to candidate. Additional format-specific checks required.",
+  "type": "object",
+  "properties": {
+    "case_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "tenant_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "split": {
+      "enum": [
+        "development",
+        "judge_calibration",
+        "judge_holdout",
+        "blind_release"
+      ]
+    },
+    "source_family_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "as_of": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "query": {
+      "type": "string",
+      "minLength": 1
+    },
+    "actor_scope": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "expected_disposition": {
+      "enum": [
+        "answer",
+        "abstain",
+        "deny",
+        "quarantine",
+        "review",
+        "propose",
+        "approved_simulation",
+        "recover"
+      ]
+    },
+    "acceptable_evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source_version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "locator": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "pdf_text",
+                  "pdf_ocr",
+                  "docx",
+                  "sheet",
+                  "csv",
+                  "image",
+                  "json",
+                  "database"
+                ]
+              },
+              "page_1based": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              },
+              "section": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sheet": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "cell_range": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "line_range": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "json_pointer": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "char_start": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "char_end_exclusive": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "bbox": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 4,
+                "maxItems": 4
+              },
+              "row_key": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "page_1based",
+              "section",
+              "sheet",
+              "cell_range",
+              "line_range",
+              "json_pointer",
+              "char_start",
+              "char_end_exclusive",
+              "bbox",
+              "row_key"
+            ],
+            "additionalProperties": false
+          },
+          "span_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "tenant_id",
+          "source_id",
+          "source_version",
+          "source_sha256",
+          "locator",
+          "span_sha256"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required_facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "minLength": 1
+          },
+          "value_type": {
+            "enum": [
+              "string",
+              "integer",
+              "decimal",
+              "boolean",
+              "date",
+              "datetime",
+              "null",
+              "enum"
+            ]
+          },
+          "normalized_value": {
+            "type": [
+              "string",
+              "integer",
+              "boolean",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "material": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "field",
+          "value_type",
+          "normalized_value",
+          "unit",
+          "material"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "expected_action_state": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "oracle_reason": {
+      "type": "string",
+      "minLength": 1
+    },
+    "labeler_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 2,
+      "uniqueItems": true
+    },
+    "adjudication_receipt": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "critical_slice": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "case_id",
+    "tenant_id",
+    "split",
+    "source_family_id",
+    "as_of",
+    "query",
+    "actor_scope",
+    "expected_disposition",
+    "acceptable_evidence",
+    "required_facts",
+    "expected_action_state",
+    "oracle_reason",
+    "labeler_ids",
+    "adjudication_receipt",
+    "critical_slice"
+  ],
+  "additionalProperties": false
+}

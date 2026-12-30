@@ -12,10 +12,10 @@
 
 ## Public rehearsal
 
-From the repository root on Linux use a reviewed Python 3.12 environment containing cryptography and jsonschema. The first command runs the earlier standard-library tests. The nested freeze suite is separate and fails if the hash-pinned public schema is missing. Provide only the original public schema at the indicated path. No evaluation data directory is required.
+From the repository root on Linux use a reviewed Python 3.12 environment containing cryptography and jsonschema. The first command runs the earlier standard-library tests. The combined CI runner checks both suites. The individual commands below are for troubleshooting and fail on a missing public schema. The local copy contains only the unmodified handoff schema. No evaluation data directory is required.
 
 ~~~bash
-export VE_M1_SCHEMA=../spec/05_quality_security/eval/gold.schema.json
+export VE_M1_SCHEMA=tests/vaktavya/freeze/gold.schema.json
 python -IB -m unittest discover -s tests/vaktavya -v
 python -IB -m unittest discover -s tests/vaktavya/freeze -v
 python -EsB tests/vaktavya/freeze/rehearsal.py "$VE_M1_SCHEMA"

@@ -640,6 +640,10 @@ dev = [
     { name = "socksio" },
     { name = "types-pyyaml" },
 ]
+vaktavya-controls = [
+    { name = "cryptography" },
+    { name = "jsonschema" },
+]
 
 [package.metadata]
 
@@ -656,6 +660,10 @@ dev = [
     { name = "shellcheck-py", specifier = ">=0.10,<1" },
     { name = "socksio", specifier = ">=1,<2" },
     { name = "types-pyyaml", specifier = ">=6.0" },
+]
+vaktavya-controls = [
+    { name = "cryptography" },
+    { name = "jsonschema" },
 ]
 
 [[package]]
