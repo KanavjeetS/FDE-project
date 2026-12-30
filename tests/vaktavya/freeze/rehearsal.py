@@ -5,7 +5,6 @@ import tempfile
 from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-
 from custody import FILES, prepare
 from receipt import COHORTS, GOLD, LANES, NEGATIVES, decode, encode, read, require, sha, verify
 
@@ -28,20 +27,32 @@ def sample():
             release = cohort == "blind_release"
             lane = lanes[n] if release else None
             case = {
-                "case_id": key, "tenant_id": "synthetic", "as_of": "2027-03-01T12:00:00Z",
-                "query": f"PUBLIC TEST ONLY {key}", "actor_scope": ["mock"],
+                "case_id": key,
+                "tenant_id": "synthetic",
+                "as_of": "2027-03-01T12:00:00Z",
+                "query": f"PUBLIC TEST ONLY {key}",
+                "actor_scope": ["mock"],
                 "split": "development" if cohort == "validation" else cohort,
-                "source_family_id": f"family-{cohort}", "expected_disposition": "abstain",
-                "acceptable_evidence": [], "required_facts": [], "expected_action_state": None,
-                "oracle_reason": "test-only placeholder", "labeler_ids": ["fake-a", "fake-b"],
+                "source_family_id": f"family-{cohort}",
+                "expected_disposition": "abstain",
+                "acceptable_evidence": [],
+                "required_facts": [],
+                "expected_action_state": None,
+                "oracle_reason": "test-only placeholder",
+                "labeler_ids": ["fake-a", "fake-b"],
                 "adjudication_receipt": token(key),
                 "critical_slice": "plumbing",
             }
             meta = {
-                "cohort": cohort, "case_id": key, "question_cluster": token(key),
-                "entity_clusters": [token(cohort)], "related_families": [],
-                "dataset": source_id(n), "seed": token(f"seed-{n % 3}"),
-                "primary": lane, "lanes": [lane] if release else [],
+                "cohort": cohort,
+                "case_id": key,
+                "question_cluster": token(key),
+                "entity_clusters": [token(cohort)],
+                "related_families": [],
+                "dataset": source_id(n),
+                "seed": token(f"seed-{n % 3}"),
+                "primary": lane,
+                "lanes": [lane] if release else [],
                 "negatives": [sorted(NEGATIVES)[n % 8]] if release and n < 100 else [],
             }
             if release and n == 0:
@@ -63,9 +74,9 @@ def build(root, schema):
             f"public plumbing example source-{i}".encode()
         )
     data["sources.json"] = encode({source_id(i): [token(f"source-{i}")] for i in range(2)})
-    data["seeds.json"] = encode({
-        token(f"seed-{i}"): f"public plumbing example seed-{i}" for i in range(3)
-    })
+    data["seeds.json"] = encode(
+        {token(f"seed-{i}"): f"public plumbing example seed-{i}" for i in range(3)}
+    )
     for name, value in data.items():
         (root / name).write_bytes(value)
     artifacts = {k: sha(v) for k, v in data.items()}

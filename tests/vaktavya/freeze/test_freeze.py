@@ -11,7 +11,6 @@ from pathlib import Path
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-
 from custody import prepare
 from receipt import HANDOFF, decode, encode, sha, verify
 from rehearsal import build, token
@@ -136,6 +135,7 @@ class SnapshotTests(unittest.TestCase):
         def collapse(rows):
             for row in rows:
                 row["seed"] = token("seed-0")
+
         self.change("groups.jsonl", collapse)
         self.rejected("lineage count")
 
@@ -198,8 +198,12 @@ class PublicVerifierTests(unittest.TestCase):
         cls.signature = cls.signer.sign(cls.raw)
 
     def check(self, raw, signature, **overrides):
-        params = {"trusted_key_hash": sha(self.key), "trusted_receipt_hash": sha(raw),
-                  "purpose": "rehearsal", "key": self.key}
+        params = {
+            "trusted_key_hash": sha(self.key),
+            "trusted_receipt_hash": sha(raw),
+            "purpose": "rehearsal",
+            "key": self.key,
+        }
         verify(raw, signature, **(params | overrides))
 
     def signed_reject(self, raw):
@@ -247,18 +251,28 @@ class PublicVerifierTests(unittest.TestCase):
 
     def test_invalid_fields(self):
         for change in [
-            {"protocol": "v0"}, {"handoff": sha(HANDOFF.encode())}, {"created_utc": "not-a-date"},
-            {"created_utc": "2999-01-01T00:00:00Z"}, {"release_credit": True},
-            {"query": "hidden"}, {"datasets": True}, {"negative_cases": -1}, {"seeds": 2},
-            {"datasets": 1}, {"negative_cases": 301},
+            {"protocol": "v0"},
+            {"handoff": sha(HANDOFF.encode())},
+            {"created_utc": "not-a-date"},
+            {"created_utc": "2999-01-01T00:00:00Z"},
+            {"release_credit": True},
+            {"query": "hidden"},
+            {"datasets": True},
+            {"negative_cases": -1},
+            {"seeds": 2},
+            {"datasets": 1},
+            {"negative_cases": 301},
         ]:
             with self.subTest(field=list(change)):
                 self.signed_reject(encode(decode(self.raw) | change))
 
     def test_impossible_lanes(self):
         for group, name, value in [
-            ("primary", "acl", 41), ("marginal", "acl", 301), ("negative_lanes", "tenant", True),
-            ("cohorts", "development", 119), ("cohorts", "blind_release", 299),
+            ("primary", "acl", 41),
+            ("marginal", "acl", 301),
+            ("negative_lanes", "tenant", True),
+            ("cohorts", "development", 119),
+            ("cohorts", "blind_release", 299),
         ]:
             row = json.loads(self.raw)
             row[group][name] = value

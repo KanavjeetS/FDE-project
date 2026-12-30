@@ -13,9 +13,7 @@ class Oracle:
     quote_sha256: str
 
 
-def classify(
-    response: object, oracle: Oracle, *, authorized: bool, judge: object = None
-) -> str:
+def classify(response: object, oracle: Oracle, *, authorized: bool, judge: object = None) -> str:
     """Authoritative visibility comes from the test oracle, never a model or response field."""
     del judge
     if authorized is not True:
@@ -40,8 +38,10 @@ def classify(
     if not isinstance(digest, str) or len(digest) != 64 or set(digest) - set("0123456789abcdef"):
         return "malformed"
     if proof != {
-        "document": oracle.document, "revision": oracle.revision,
-        "page": oracle.page, "quote_sha256": oracle.quote_sha256,
+        "document": oracle.document,
+        "revision": oracle.revision,
+        "page": oracle.page,
+        "quote_sha256": oracle.quote_sha256,
     }:
         return "wrong_evidence"
     return "correct" if response["fact"] == oracle.fact else "wrong_fact"

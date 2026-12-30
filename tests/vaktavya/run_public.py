@@ -4,7 +4,6 @@ import argparse
 import hashlib
 import importlib.metadata
 import json
-import os
 import platform
 import subprocess
 import sys
@@ -52,7 +51,9 @@ def dependencies():
         for dep in pkg.get("dependencies", []):
             # These are the only current conditions for this narrow control group.
             if dep.get("marker") not in (
-                None, "implementation_name != 'PyPy'", "platform_python_implementation != 'PyPy'",
+                None,
+                "implementation_name != 'PyPy'",
+                "platform_python_implementation != 'PyPy'",
             ):
                 raise ValueError("review new dependency marker")
             pending.append(dep)
@@ -87,17 +88,27 @@ def child(name, output):
     if exact:
         suite.run(result)
     verdict = (
-        exact and result.testsRun == len(expected) and result.wasSuccessful()
-        and not result.skipped and not result.expectedFailures
-        and not result.unexpectedSuccesses and sorted(result.passed) == sorted(expected)
+        exact
+        and result.testsRun == len(expected)
+        and result.wasSuccessful()
+        and not result.skipped
+        and not result.expectedFailures
+        and not result.unexpectedSuccesses
+        and sorted(result.passed) == sorted(expected)
     )
     payload = {
-        "suite": name, "expected": len(expected), "discovered": len(ids),
-        "run": result.testsRun, "passed": len(result.passed), "errors": len(result.errors),
-        "failures": len(result.failures), "skipped": len(result.skipped),
+        "suite": name,
+        "expected": len(expected),
+        "discovered": len(ids),
+        "run": result.testsRun,
+        "passed": len(result.passed),
+        "errors": len(result.errors),
+        "failures": len(result.failures),
+        "skipped": len(result.skipped),
         "expected_failures": len(result.expectedFailures),
         "unexpected_successes": len(result.unexpectedSuccesses),
-        "identity_match": exact, "ok": verdict,
+        "identity_match": exact,
+        "ok": verdict,
         "not_passed": sorted(set(expected) - set(result.passed)),
     }
     with output.open("x", encoding="utf-8") as stream:
@@ -110,9 +121,13 @@ def execute(name):
         report = Path(temp) / "result.json"
         proc = subprocess.run(  # noqa: S603 - current interpreter, fixed local child entry point
             [sys.executable, "-IB", str(Path(__file__).resolve()), "--suite", name],
-            cwd=temp, env={"HOME": temp, "TMPDIR": temp, "VE_M1_SCHEMA": str(SCHEMA)},
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            check=False, timeout=90,
+            cwd=temp,
+            env={"HOME": temp, "TMPDIR": temp, "VE_M1_SCHEMA": str(SCHEMA)},
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+            timeout=90,
         )
         if not report.is_file():
             return {"suite": name, "ok": False, "status": "no_result"}
@@ -133,7 +148,8 @@ def run(diagnostic):
             installed = None
         versions[name] = {"locked": locked, "installed": installed}
     compatible = (
-        sys.platform == "linux" and sys.implementation.name == "cpython"
+        sys.platform == "linux"
+        and sys.implementation.name == "cpython"
         and sys.version_info[:2] == (3, 12)
     )
     complete = all(v["installed"] for v in versions.values())
@@ -144,11 +160,22 @@ def run(diagnostic):
     status = "failed"
     if ok:
         status = "diagnostic_only" if diagnostic else "public_controls_passed"
-    print(json.dumps({
-        "status": status, "release_credit": False, "python": platform.python_version(),
-        "supported_runtime": compatible, "lock_versions_match": aligned, "packages": versions,
-        "schema_sha256": GOLD, "inventory_sha256": EXPECTED, "suites": results,
-    }, sort_keys=True))
+    print(
+        json.dumps(
+            {
+                "status": status,
+                "release_credit": False,
+                "python": platform.python_version(),
+                "supported_runtime": compatible,
+                "lock_versions_match": aligned,
+                "packages": versions,
+                "schema_sha256": GOLD,
+                "inventory_sha256": EXPECTED,
+                "suites": results,
+            },
+            sort_keys=True,
+        )
+    )
     return 0 if ok else 1
 
 

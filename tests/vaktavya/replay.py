@@ -24,8 +24,7 @@ OPS = "b7d17c18cb353cecc74d4f2807ed6271547d9adeba3b8463e06d46d244c15b4e"
 BOOKS = {
     "local/reports/operations_workbook.xlsx": OPS,
     "s3/reports/operations_workbook.xlsx": OPS,
-    "sharepoint/finance/billing_snapshot.xlsx":
-        "06923c951400e6244f6cc0eb7323e6e0552d1624f169965bfc869f3f3c0b5716",
+    "sharepoint/finance/billing_snapshot.xlsx": "06923c951400e6244f6cc0eb7323e6e0552d1624f169965bfc869f3f3c0b5716",
 }
 
 
@@ -51,8 +50,12 @@ def git(*args, output=subprocess.PIPE):
     if not executable:
         raise RuntimeError("git unavailable")
     return subprocess.run(  # noqa: S603 - fixed Git operations on pinned objects
-        [executable, "--no-replace-objects", *args], cwd=ROOT, stdout=output,
-        check=True, timeout=90, env={"GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0"},
+        [executable, "--no-replace-objects", *args],
+        cwd=ROOT,
+        stdout=output,
+        check=True,
+        timeout=90,
+        env={"GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0"},
     ).stdout
 
 
@@ -66,15 +69,23 @@ def export(folder):
             with tarfile.open(fileobj=buf) as archive:
                 if any(not (e.isfile() or e.isdir()) for e in archive):
                     raise ValueError("unexpected archive member")
-                archive.extractall(folder / label, filter="data")  # noqa: S202
+                archive.extractall(folder / label, filter="data")
 
 
 def command(cwd, *args, stdin=None):
     return subprocess.run(  # noqa: S603 - trusted interpreter, fixed test commands
-        [sys.executable, "-B", *args], cwd=cwd, input=stdin, capture_output=True,
-        env={"HOME": str(cwd.parent), "TMPDIR": str(cwd.parent), "PYTHONNOUSERSITE": "1",
-             "PYTHONPATH": "logic/src:dataplane/src:knowledge/src"},
-        timeout=120, check=False,
+        [sys.executable, "-B", *args],
+        cwd=cwd,
+        input=stdin,
+        capture_output=True,
+        env={
+            "HOME": str(cwd.parent),
+            "TMPDIR": str(cwd.parent),
+            "PYTHONNOUSERSITE": "1",
+            "PYTHONPATH": "logic/src:dataplane/src:knowledge/src",
+        },
+        timeout=120,
+        check=False,
     )
 
 
@@ -82,10 +93,16 @@ def collect(folder, label):
     cwd = folder / label
     fetch = command(cwd, "-I", "infra/scripts/test_fetch_datasets.py")
     probe = command(cwd, "-", stdin=(HERE / "public_probe.py").read_bytes())
-    load = command(cwd, "-I", "../draft/scripts/bench_load_gate.py",
-                   "--implementation", "tests/load/thresholds.py")
+    load = command(
+        cwd,
+        "-I",
+        "../draft/scripts/bench_load_gate.py",
+        "--implementation",
+        "tests/load/thresholds.py",
+    )
     results = {
-        "ref": REFS[label], "tree": git("rev-parse", REFS[label] + "^{tree}").decode().strip(),
+        "ref": REFS[label],
+        "tree": git("rev-parse", REFS[label] + "^{tree}").decode().strip(),
         "exits": [fetch.returncode, probe.returncode, load.returncode],
         "fetch": [s for s in fetch.stdout.decode().splitlines() if s.startswith("PASS ")],
         "locks": {p: digest((cwd / p).read_bytes()) for p in ("uv.lock", "web/pnpm-lock.yaml")},
@@ -103,6 +120,7 @@ def collect(folder, label):
 
 def verify(label, evidence):
     """Refuse missing evidence, unexpected successes and drift. Never award release credit."""
+
     def require(condition, check):
         if not condition:
             raise ValueError(f"{label} baseline drift: {check}")
@@ -115,8 +133,11 @@ def verify(label, evidence):
     load = evidence["load"]
     require(load["total"] == len(load["results"]) == 8, "verdict count")
     require(load["matched"] == (3 if main_ref else 8), "verdict matches")
-    require(load["fixture_sha256"] ==
-            "be46ac73acb3ba219bc95aee06d2c70ef1a593ea2d7e58b7aa58e29d789bab41", "fixture")
+    require(
+        load["fixture_sha256"]
+        == "be46ac73acb3ba219bc95aee06d2c70ef1a593ea2d7e58b7aa58e29d789bab41",
+        "fixture",
+    )
     expected = [0, 1, 1, 1, 2, 2, 2, 1]
     require([c["expected"] for c in load["results"]] == expected, "verdict oracle")
     observed = [0, 1, 0, 0, 0, 0, 0, 1] if main_ref else expected
@@ -124,17 +145,27 @@ def verify(label, evidence):
     probe = evidence["probe"]
     vectors = probe["vectors"]
     require(len(vectors) == 65 and all(v[2] == v[3] for v in vectors), "rule vectors")
-    require([row[-2:] for row in probe["r1"]] == [
-        [False, "WITHIN_TOLERANCE"], [True, "GAP"], [True, "MISSING_GOODS"],
-        [False, "AWAITING_GR"], [False, "SKIPPED_FLOW"], [False, "SKIPPED_FLOW"],
-        [False, "WITHIN_TOLERANCE"],
-    ], "R1")
+    require(
+        [row[-2:] for row in probe["r1"]]
+        == [
+            [False, "WITHIN_TOLERANCE"],
+            [True, "GAP"],
+            [True, "MISSING_GOODS"],
+            [False, "AWAITING_GR"],
+            [False, "SKIPPED_FLOW"],
+            [False, "SKIPPED_FLOW"],
+            [False, "WITHIN_TOLERANCE"],
+        ],
+        "R1",
+    )
     require(probe["r1"][-1][2:5] == ["100", "500", "500"], "over-order")
     require(probe["r2"] == [[False, False, "NO_CLEARING"], [True, True, "PAID_BEFORE_GR"]], "R2")
     require(probe["keys"] == ["inv.sim.A-B"] * 3, "key collision")
-    require(probe["books"] == [
-        [OPS, [4, 2, 24], 4], [OPS, [4, 2, 24], 4], [list(BOOKS.values())[2], [4, 96], 4]
-    ], "worksheets")
+    require(
+        probe["books"]
+        == [[OPS, [4, 2, 24], 4], [OPS, [4, 2, 24], 4], [list(BOOKS.values())[2], [4, 96], 4]],
+        "worksheets",
+    )
     routes = probe["routes"]
     names = ["invoices_on_hold", "open_invoice_value"] if main_ref else ["invoice_summary"] * 2
     require([q["params"]["metric"] for q in routes] == [*names, "open_invoice_value"], "metrics")
@@ -143,8 +174,11 @@ def verify(label, evidence):
         require("450.00 EUR" in probe["count_answer"], "count shown as money")
     else:
         require([q["measure"] for q in routes] == ["count", "average", "sum"], "measure")
-        require([q["params"]["params"] for q in routes[:2]] ==
-                [{"population": "held"}, {"population": "open"}], "population")
+        require(
+            [q["params"]["params"] for q in routes[:2]]
+            == [{"population": "held"}, {"population": "open"}],
+            "population",
+        )
 
     # Independent public diagnostic snapshots. These are not secret or release oracles.
     fingerprints = {
@@ -176,13 +210,19 @@ def main():
                 before = time.monotonic()
                 results = collect(folder, label)
                 receipt = {
-                    "protocol": "M1.public.v1", "release_credit": False,
+                    "protocol": "M1.public.v1",
+                    "release_credit": False,
                     "iteration": iteration,
-                    "started": started, "elapsed_ms": round((time.monotonic() - before) * 1000),
-                    "python": platform.python_version(), "openpyxl": version("openpyxl"),
-                    "fixtures": BOOKS, "evidence": results,
-                    "tools": {p.name: digest(p.read_bytes()) for p in
-                              [HERE / "public_probe.py", Path(__file__)]},
+                    "started": started,
+                    "elapsed_ms": round((time.monotonic() - before) * 1000),
+                    "python": platform.python_version(),
+                    "openpyxl": version("openpyxl"),
+                    "fixtures": BOOKS,
+                    "evidence": results,
+                    "tools": {
+                        p.name: digest(p.read_bytes())
+                        for p in [HERE / "public_probe.py", Path(__file__)]
+                    },
                 }
                 path = args.output / f"{label}-{iteration}.json"
                 path.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")

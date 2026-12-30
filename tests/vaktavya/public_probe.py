@@ -39,21 +39,36 @@ def observe():
         ("sim", three, "500", "500"),
     ]:
         row = {
-            "item_id": "item", "po_id": "order", "supplier_id": "supplier",
-            "src_system": source, "flow_type": flow, "net_value_eur": Decimal(100),
-            "inv_sum": Decimal(invoice), "n_inv": 1, "n_gr": int(receipt is not None),
-            "receipt_eur": Decimal(receipt or "100"), "last_inv_at": now,
-            "last_gr_at": now if receipt else None, "invoice_ids": ["i"],
-            "gr_ids": ["g"] if receipt else [], "target_invoice_id": "i",
+            "item_id": "item",
+            "po_id": "order",
+            "supplier_id": "supplier",
+            "src_system": source,
+            "flow_type": flow,
+            "net_value_eur": Decimal(100),
+            "inv_sum": Decimal(invoice),
+            "n_inv": 1,
+            "n_gr": int(receipt is not None),
+            "receipt_eur": Decimal(receipt or "100"),
+            "last_inv_at": now,
+            "last_gr_at": now if receipt else None,
+            "invoice_ids": ["i"],
+            "gr_ids": ["g"] if receipt else [],
+            "target_invoice_id": "i",
         }
         verdict = engine.decide("R1", SPEC.to_candidate(row, context).inputs)
         witnesses.append([source, flow, "100", invoice, receipt, verdict.fire, verdict.reason])
     timing = []
     for visible in (False, True):
-        verdict = engine.decide("R2", {
-            "clear_visible": visible, "flow_type": "THREE_WAY_INV_BEFORE_GR",
-            "is_service": False, "clear_before_gr": True, "value_cents": 10000,
-        })
+        verdict = engine.decide(
+            "R2",
+            {
+                "clear_visible": visible,
+                "flow_type": "THREE_WAY_INV_BEFORE_GR",
+                "is_service": False,
+                "clear_before_gr": True,
+                "value_cents": 10000,
+            },
+        )
         timing.append([visible, verdict.fire, verdict.reason])
     books = []
     for index in range(3):
@@ -75,7 +90,10 @@ def observe():
         "What is the total value of open invoices?",
     )
     observations = {
-        "vectors": vectors, "r1": witnesses, "r2": timing, "books": books,
+        "vectors": vectors,
+        "r1": witnesses,
+        "r2": timing,
+        "books": books,
         "routes": [asdict(route(q)) for q in questions],
         "keys": [make_key("inv", "sim", value) for value in ("A:B", "A B", "A-B")],
     }
@@ -83,8 +101,10 @@ def observe():
         from ct_knowledge.answer import MetricEvidence, build
 
         evidence = MetricEvidence(
-            "invoices_on_hold", "kl.v_metric_invoices_on_hold",
-            ({"invoice_count": 3, "total_amount_eur": "450.00"},), "total_amount_eur",
+            "invoices_on_hold",
+            "kl.v_metric_invoices_on_hold",
+            ({"invoice_count": 3, "total_amount_eur": "450.00"},),
+            "total_amount_eur",
         )
         observations["count_answer"] = build("sql", questions[0], [evidence]).text
     return observations

@@ -6,7 +6,6 @@ from copy import deepcopy
 from pathlib import Path
 
 from jsonschema import Draft202012Validator, FormatChecker
-
 from replay import BOOKS, HERE, REFS, ROOT, digest, verify
 
 SCHEMA = ROOT / "contracts/vaktavya/v1/manifest.schema.json"

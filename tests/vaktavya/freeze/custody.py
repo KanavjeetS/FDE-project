@@ -8,7 +8,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from jsonschema import Draft202012Validator, FormatChecker
-
 from receipt import (
     COHORTS,
     GOLD,
@@ -29,9 +28,19 @@ from receipt import (
 )
 
 FILES = {
-    "gold.jsonl", "groups.jsonl", "sources.json", "locations.json", "generator.bin",
-    "seeds.json", "oracle.bin", "evaluator.bin", "acl.json", "clock.json", "grading.json",
-    "adjudication.json", "isolation.json",
+    "gold.jsonl",
+    "groups.jsonl",
+    "sources.json",
+    "locations.json",
+    "generator.bin",
+    "seeds.json",
+    "oracle.bin",
+    "evaluator.bin",
+    "acl.json",
+    "clock.json",
+    "grading.json",
+    "adjudication.json",
+    "isolation.json",
 }
 MAX_BYTES = 64 * 1024 * 1024
 
@@ -39,8 +48,10 @@ MAX_BYTES = 64 * 1024 * 1024
 def normalize(value):
     require(isinstance(value, str) and len(value) <= 16_384, "invalid string")
     text = " ".join(unicodedata.normalize("NFKC", value).casefold().split())
-    require(text and not any(unicodedata.category(c) in {"Cf", "Cs"} for c in text),
-            "invalid identifier")
+    require(
+        text and not any(unicodedata.category(c) in {"Cf", "Cs"} for c in text),
+        "invalid identifier",
+    )
     return text
 
 
@@ -71,8 +82,10 @@ def catalog(folder, sources, seeds):
     require(type(sources) is dict and type(seeds) is dict, "registry shape")
     require(2 <= len(sources) <= LIMIT and 3 <= len(seeds) <= LIMIT, "registry size")
     for identity, seed in seeds.items():
-        require(isinstance(seed, str) and seed.strip() and token_of(seed) == identity,
-                "invalid seed reference")
+        require(
+            isinstance(seed, str) and seed.strip() and token_of(seed) == identity,
+            "invalid seed reference",
+        )
     expected = set()
     size = 0
     result = {}
@@ -105,8 +118,21 @@ def population(gold, groups, validator, catalog_entries, seed_entries):
     datasets, seeds = set(), set()
     for case, meta in zip(records(gold), records(groups), strict=True):
         require(validator.is_valid(case), "invalid gold schema")
-        fields(meta, ("case_id", "cohort", "entity_clusters", "related_families",
-                      "question_cluster", "dataset", "seed", "primary", "lanes", "negatives"))
+        fields(
+            meta,
+            (
+                "case_id",
+                "cohort",
+                "entity_clusters",
+                "related_families",
+                "question_cluster",
+                "dataset",
+                "seed",
+                "primary",
+                "lanes",
+                "negatives",
+            ),
+        )
         cohort = meta["cohort"]
         require(cohort in cohorts, "unknown cohort")
         required_split = "development" if cohort == "validation" else cohort
@@ -121,8 +147,14 @@ def population(gold, groups, validator, catalog_entries, seed_entries):
         fingerprint(case["adjudication_receipt"])
         # Check the timestamp even where jsonschema has no optional RFC3339 checker.
         when = case["as_of"]
-        require(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
-                             r"(?:[.][0-9]+)?(?:Z|[+-][0-9]{2}:[0-9]{2})", when), "bad clock")
+        require(
+            re.fullmatch(
+                r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+                r"(?:[.][0-9]+)?(?:Z|[+-][0-9]{2}:[0-9]{2})",
+                when,
+            ),
+            "bad clock",
+        )
         require(datetime.fromisoformat(when).tzinfo is not None, "naive clock")
         for dim in ("entity_clusters", "related_families"):
             require(isinstance(meta[dim], list) and len(meta[dim]) <= 256, "bad cluster list")
@@ -137,8 +169,10 @@ def population(gold, groups, validator, catalog_entries, seed_entries):
         unique_labels(meta["lanes"], LANES)
         unique_labels(meta["negatives"], NEGATIVES)
         if cohort != "blind_release":
-            require(meta["primary"] is None and not meta["lanes"] and not meta["negatives"],
-                    "blind labels outside release")
+            require(
+                meta["primary"] is None and not meta["lanes"] and not meta["negatives"],
+                "blind labels outside release",
+            )
             continue
         require(meta["primary"] in meta["lanes"], "missing primary")
         primary[meta["primary"]] += 1
@@ -151,18 +185,28 @@ def population(gold, groups, validator, catalog_entries, seed_entries):
             for lane in meta["negatives"]:
                 negatives[lane] += 1
     return {
-        "cohorts": cohorts, "primary": primary, "marginal": marginal,
-        "negative_cases": negative_count, "negative_lanes": negatives,
-        "datasets": len(datasets), "seeds": len(seeds),
+        "cohorts": cohorts,
+        "primary": primary,
+        "marginal": marginal,
+        "negative_cases": negative_count,
+        "negative_lanes": negatives,
+        "datasets": len(datasets),
+        "seeds": len(seeds),
     }
 
 
 def prepare(root, purpose):
     require(root.is_dir() and not root.is_symlink(), "invalid input directory")
-    require({path.name for path in root.iterdir()} == FILES | {
-                "manifest.json", "gold.schema.json", "objects",
-            },
-            "snapshot membership")
+    require(
+        {path.name for path in root.iterdir()}
+        == FILES
+        | {
+            "manifest.json",
+            "gold.schema.json",
+            "objects",
+        },
+        "snapshot membership",
+    )
     schema = read(root / "gold.schema.json", 64 * 1024)
     require(sha(schema) == GOLD, "untrusted schema")
     validator = Draft202012Validator(decode(schema), format_checker=FormatChecker())
@@ -187,12 +231,18 @@ def prepare(root, purpose):
             if name in ("sources.json", "seeds.json"):
                 inputs[name] = artifact
     sources = catalog(root / "objects", inputs["sources.json"], inputs["seeds.json"])
-    result = population(inputs["gold.jsonl"], inputs["groups.jsonl"], validator,
-                        sources, inputs["seeds.json"])
+    result = population(
+        inputs["gold.jsonl"], inputs["groups.jsonl"], validator, sources, inputs["seeds.json"]
+    )
     receipt = {
-        "protocol": PROTOCOL, "handoff": HANDOFF, "gold_schema": GOLD, "rules": RULES,
-        "purpose": purpose, "created_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "commitment": sha(manifest), **result,
+        "protocol": PROTOCOL,
+        "handoff": HANDOFF,
+        "gold_schema": GOLD,
+        "rules": RULES,
+        "purpose": purpose,
+        "created_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "commitment": sha(manifest),
+        **result,
     }
     validate(receipt, purpose)
     return encode(receipt)

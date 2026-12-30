@@ -83,7 +83,9 @@ def finite(value):
 
 def decode(data):
     return json.loads(
-        data.decode("utf-8"), object_pairs_hook=unique, parse_constant=reject_constant,
+        data.decode("utf-8"),
+        object_pairs_hook=unique,
+        parse_constant=reject_constant,
         parse_float=finite,
     )
 
@@ -97,8 +99,10 @@ def fields(obj, names):
 
 
 def timestamp(value):
-    require(isinstance(value, str) and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", value),
-            "UTC timestamp")
+    require(
+        isinstance(value, str) and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", value),
+        "UTC timestamp",
+    )
     return datetime.fromisoformat(value)
 
 
@@ -110,9 +114,25 @@ def counts(obj, minimums, maximum):
 
 
 def validate(row, purpose):
-    fields(row, ("protocol", "handoff", "gold_schema", "rules", "purpose", "created_utc",
-                 "commitment", "cohorts", "primary", "marginal", "negative_cases",
-                 "negative_lanes", "datasets", "seeds"))
+    fields(
+        row,
+        (
+            "protocol",
+            "handoff",
+            "gold_schema",
+            "rules",
+            "purpose",
+            "created_utc",
+            "commitment",
+            "cohorts",
+            "primary",
+            "marginal",
+            "negative_cases",
+            "negative_lanes",
+            "datasets",
+            "seeds",
+        ),
+    )
     require(row["protocol"] == PROTOCOL and row["handoff"] == HANDOFF, "wrong protocol")
     require(row["gold_schema"] == GOLD and row["rules"] == RULES, "wrong handoff contract")
     require(row["purpose"] == purpose and purpose in {"rehearsal", "custody"}, "wrong purpose")
@@ -157,8 +177,14 @@ def main():
     args = parser.parse_args()
     purpose = "rehearsal" if args.rehearsal else "custody"
     try:
-        verify(read(args.receipt, 8192), read(args.signature, 64), read(args.public_key, 32),
-               args.key_sha256, args.receipt_sha256, purpose)
+        verify(
+            read(args.receipt, 8192),
+            read(args.signature, 64),
+            read(args.public_key, 32),
+            args.key_sha256,
+            args.receipt_sha256,
+            purpose,
+        )
     except (InvalidSignature, ValueError, OSError, TypeError, OverflowError, RecursionError):
         sys.exit("Rejected public receipt. E01 remains unverified.")
     print(f"Verified {purpose} signature and aggregate constraints only. E01 remains unverified.")

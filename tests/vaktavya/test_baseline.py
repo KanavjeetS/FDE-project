@@ -19,9 +19,8 @@ class AdmissionTests(unittest.TestCase):
             self.assertEqual(list((root / "books").iterdir()), [])
 
     def test_missing_placement_rejected(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            with self.assertRaises(FileNotFoundError):
-                stage(Path(tmp), Path(tmp) / "books")
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(FileNotFoundError):
+            stage(Path(tmp), Path(tmp) / "books")
 
     def test_symlink_escape_rejected_before_read(self):
         with tempfile.TemporaryDirectory() as tmp:
